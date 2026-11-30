@@ -1,2 +1,0 @@
-# authchainjs.github.io
-AuthChainJS
