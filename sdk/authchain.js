@@ -902,9 +902,12 @@
             return 'https://authchainjs.github.io'
         }
 
+        // Endereço hardcoded do primeiro backnode da rede AuthChainJS
+        const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
+
         const state = {
             portalUrl: detectDefaultPortalUrl(),
-            nodes: [],
+            nodes: [DEFAULT_BACKBONE_URL],
             activeNodeUrl: null,
             scopes: ['nickname', 'avatar', 'publicEmail', 'links'],
             storageKey: 'authchain_site_session_v1',
@@ -953,16 +956,23 @@
 
         async function resolveHealthyNode(preferredNode) {
             const candidates = []
-            if (preferredNode) candidates.push(preferredNode)
-            if (state.activeNodeUrl) candidates.push(state.activeNodeUrl)
+            const pushCandidate = (u) => {
+                const clean = String(u || '').trim().replace(/\/+$/, '')
+                if (clean && !candidates.includes(clean)) candidates.push(clean)
+            }
+            if (preferredNode) pushCandidate(preferredNode)
+            if (state.activeNodeUrl) pushCandidate(state.activeNodeUrl)
+            const hasCustomNodes = state.nodes.some(n => String(n || '').trim().replace(/\/+$/, '') !== DEFAULT_BACKBONE_URL)
             for (const n of state.nodes) {
-                if (n && !candidates.includes(n)) candidates.push(n)
+                if (n && String(n).trim().replace(/\/+$/, '') !== DEFAULT_BACKBONE_URL) {
+                    pushCandidate(n)
+                }
             }
-            if (typeof window !== 'undefined' && candidates.length === 0) {
-                candidates.push(window.location.origin)
+            if (typeof window !== 'undefined' && window.location && !window.location.hostname.endsWith('github.io') && !hasCustomNodes) {
+                pushCandidate(window.location.origin)
             }
-            for (const rawUrl of candidates) {
-                const base = String(rawUrl).replace(/\/+$/, '')
+            pushCandidate(DEFAULT_BACKBONE_URL)
+            for (const base of candidates) {
                 try {
                     const res = await fetch(`${base}/health`)
                     if (res.ok) {
@@ -975,7 +985,7 @@
                 } catch (_) {}
             }
             if (candidates[0]) {
-                return String(candidates[0]).replace(/\/+$/, '')
+                return candidates[0]
             }
             throw new Error('Nenhum nó AuthChainJS configurado ou acessível')
         }
@@ -1287,15 +1297,17 @@
         }
 
         return {
+            DEFAULT_BACKBONE_URL,
+
             init(options = {}) {
+                state.activeNodeUrl = null
                 if (options.portalUrl) {
                     state.portalUrl = String(options.portalUrl).replace(/\/+$/, '')
                 }
-                if (Array.isArray(options.nodes)) {
-                    state.nodes = options.nodes.slice()
-                } else if (options.serverUrl) {
-                    state.nodes = [options.serverUrl]
-                }
+                const customNodes = Array.isArray(options.nodes)
+                    ? options.nodes.filter(Boolean)
+                    : (options.serverUrl ? [options.serverUrl] : [])
+                state.nodes = Array.from(new Set([...customNodes, DEFAULT_BACKBONE_URL]))
                 if (Array.isArray(options.scopes)) {
                     state.scopes = options.scopes.slice()
                 }

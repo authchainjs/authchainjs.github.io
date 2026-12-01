@@ -4,6 +4,8 @@
  * @license The MIT License (MIT)
  */
 (function (root) {
+    // Endereço hardcoded do primeiro backnode da rede AuthChainJS
+    const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
     const WALLET_KEY = 'authchain_wallet_v1'
     const DB_NAME = 'authchain_messenger_db'
     const DB_VERSION = 1
@@ -110,6 +112,10 @@
                 const origin = sanitizeNodeUrl(window.location.origin)
                 if (origin) list.push(origin)
             }
+        }
+        const hardcoded = sanitizeNodeUrl(DEFAULT_BACKBONE_URL)
+        if (hardcoded && !list.includes(hardcoded)) {
+            list.push(hardcoded)
         }
         return list
     }
@@ -300,6 +306,7 @@
         if (typeof window !== 'undefined' && window.location && !window.location.hostname.endsWith('github.io')) {
             addCandidate(window.location.origin)
         }
+        addCandidate(DEFAULT_BACKBONE_URL)
 
         for (const base of candidates) {
             try {
@@ -447,6 +454,7 @@
     }
 
     const exported = {
+        DEFAULT_BACKBONE_URL,
         loadWallet,
         saveWallet,
         createEmptyWallet,
