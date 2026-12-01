@@ -14,8 +14,8 @@
       --wa-active: #ebebeb;
       --wa-out: #d9fdd3;
       --wa-in: #ffffff;
-      --wa-accent: #008069;
-      --wa-accent-hover: #016b58;
+      --wa-accent: #00a884;
+      --wa-accent-dark: #008069;
       --wa-check-read: #53bdeb;
     }
 
@@ -28,7 +28,9 @@
 
     /* Unlock Screen */
     .wa-unlock-screen {
-      height: 100%;
+      position: fixed;
+      inset: 0;
+      height: 100dvh;
       overflow-y: auto;
       display: flex;
       align-items: center;
@@ -55,8 +57,8 @@
     }
 
     .wa-avatar {
-      width: 42px;
-      height: 42px;
+      width: 40px;
+      height: 40px;
       border-radius: 50%;
       background: #dfe5e7;
       color: #3b4a54;
@@ -64,7 +66,7 @@
       align-items: center;
       justify-content: center;
       font-weight: 700;
-      font-size: 15px;
+      font-size: 14px;
       overflow: hidden;
       flex-shrink: 0;
     }
@@ -83,29 +85,35 @@
       display: block;
     }
 
-    /* Main WhatsApp-like Shell */
+    /* Main WhatsApp-style Shell pinned to viewport */
     .wa-app {
-      height: 100vh;
+      position: fixed;
+      inset: 0;
       width: 100%;
+      height: 100dvh;
       display: grid;
-      grid-template-columns: 340px 1fr;
+      grid-template-columns: 350px minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
       background: var(--wa-panel);
+      overflow: hidden;
     }
 
-    /* Left Pane: Chats List */
+    /* Left Pane: Conversations List */
     .wa-sidebar {
       display: flex;
       flex-direction: column;
-      border-right: 1px solid var(--border);
-      background: var(--wa-panel);
+      height: 100%;
       min-height: 0;
+      border-right: 1px solid #d1d7db;
+      background: var(--wa-panel);
+      overflow: hidden;
     }
 
     .wa-bar {
       height: 60px;
       padding: 0 14px;
       background: var(--wa-header);
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid #e2e8f0;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -123,7 +131,7 @@
     .wa-user-name {
       font-size: 15px;
       font-weight: 700;
-      color: var(--text);
+      color: #111b21;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -132,7 +140,7 @@
     .wa-bar-actions {
       display: flex;
       align-items: center;
-      gap: 4px;
+      gap: 2px;
       flex-shrink: 0;
     }
 
@@ -149,30 +157,35 @@
       cursor: pointer;
       padding: 0;
       text-decoration: none;
+      flex-shrink: 0;
+      transition: background 0.15s ease, color 0.15s ease;
     }
 
     .wa-icon-btn:hover {
-      background: rgba(15, 23, 42, 0.06);
-      color: var(--text);
+      background: rgba(15, 23, 42, 0.08);
+      color: #111b21;
     }
 
-    .wa-icon-btn:disabled {
+    .wa-icon-btn:disabled,
+    .wa-icon-btn.disabled {
       opacity: 0.4;
       cursor: not-allowed;
+      pointer-events: none;
     }
 
     .wa-icon-btn.active {
-      color: var(--wa-accent);
-      background: rgba(0, 128, 105, 0.1);
+      color: var(--wa-accent-dark);
+      background: rgba(0, 168, 132, 0.14);
     }
 
     .wa-search-wrap {
       padding: 8px 12px;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid #e9edef;
       background: var(--wa-panel);
       display: flex;
       flex-direction: column;
       gap: 8px;
+      flex-shrink: 0;
     }
 
     .wa-search-box {
@@ -182,7 +195,7 @@
       background: var(--wa-header);
       border-radius: 10px;
       padding: 0 12px;
-      height: 38px;
+      height: 36px;
     }
 
     .wa-search-box input {
@@ -192,7 +205,7 @@
       width: 100%;
       font-family: inherit;
       font-size: 13px;
-      color: var(--text);
+      color: #111b21;
     }
 
     .wa-new-chat-bar {
@@ -203,23 +216,26 @@
 
     .wa-new-chat-bar input {
       flex: 1;
+      min-width: 0;
       height: 36px;
       padding: 6px 10px;
-      border: 1px solid var(--border);
+      border: 1px solid #d1d7db;
       border-radius: 10px;
       font-size: 13px;
       font-family: inherit;
+      background: #ffffff;
     }
 
     .wa-chat-list {
       flex: 1;
+      min-height: 0;
       overflow-y: auto;
     }
 
     .wa-chat-item {
       width: 100%;
       border: none;
-      border-bottom: 1px solid #f1f5f9;
+      border-bottom: 1px solid #f0f2f5;
       background: transparent;
       padding: 12px 14px;
       display: flex;
@@ -254,7 +270,7 @@
     .wa-chat-title {
       font-size: 15px;
       font-weight: 600;
-      color: var(--text);
+      color: #111b21;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -262,13 +278,13 @@
 
     .wa-chat-time {
       font-size: 11px;
-      color: var(--text-soft);
+      color: #667781;
       flex-shrink: 0;
     }
 
     .wa-chat-preview {
       font-size: 13px;
-      color: var(--text-muted);
+      color: #667781;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -278,9 +294,12 @@
     .wa-thread {
       display: flex;
       flex-direction: column;
-      background: var(--wa-canvas);
+      height: 100%;
       min-height: 0;
+      background-color: var(--wa-canvas);
+      background-image: url("data:image/svg+xml,%3Csvg width='80' height='80' viewBox='0 0 80 80' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23d1c9be' stroke-width='1' stroke-opacity='0.38'%3E%3Ccircle cx='18' cy='18' r='5'/%3E%3Cpath d='M52 14h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8l-5 4v-4h-1a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3z'/%3E%3Cpath d='M16 56l6-6 6 6-6 6z'/%3E%3Ccircle cx='60' cy='58' r='4'/%3E%3C/g%3E%3C/svg%3E");
       position: relative;
+      overflow: hidden;
     }
 
     .wa-back-btn {
@@ -303,7 +322,7 @@
       margin: 0;
       font-size: 15px;
       font-weight: 700;
-      color: var(--text);
+      color: #111b21;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -311,7 +330,7 @@
 
     .wa-peer-status {
       font-size: 12px;
-      color: var(--text-soft);
+      color: #667781;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -319,7 +338,7 @@
 
     .wa-incoming-banner {
       background: #ffffff;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid #e2e8f0;
       padding: 12px 16px;
       display: flex;
       align-items: center;
@@ -327,12 +346,14 @@
       gap: 12px;
       flex-wrap: wrap;
       font-size: 13px;
+      flex-shrink: 0;
     }
 
     .wa-messages {
       flex: 1;
+      min-height: 0;
       overflow-y: auto;
-      padding: 20px 28px;
+      padding: 18px 24px;
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -341,13 +362,21 @@
     .wa-empty-state {
       margin: auto;
       text-align: center;
-      max-width: 340px;
-      background: rgba(255, 255, 255, 0.9);
+      max-width: 360px;
+      background: rgba(255, 255, 255, 0.94);
       padding: 22px 24px;
       border-radius: 18px;
       border: 1px solid rgba(15, 23, 42, 0.08);
-      color: var(--text-muted);
+      color: #475569;
       font-size: 14px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+
+    .wa-empty-title {
+      margin: 0 0 6px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #111b21;
     }
 
     .wa-bubble {
@@ -358,10 +387,11 @@
       color: #111b21;
       font-size: 14px;
       line-height: 1.45;
-      box-shadow: 0 1px 1px rgba(15, 23, 42, 0.08);
+      box-shadow: 0 1px 1px rgba(15, 23, 42, 0.1);
       align-self: flex-start;
       border-top-left-radius: 4px;
       word-break: break-word;
+      white-space: pre-wrap;
     }
 
     .wa-bubble.mine {
@@ -387,6 +417,7 @@
       margin-top: 3px;
       font-size: 11px;
       color: #667781;
+      white-space: nowrap;
     }
 
     .wa-tick {
@@ -399,42 +430,207 @@
       color: var(--wa-check-read);
     }
 
-    /* Bottom Composer */
-    .wa-composer {
-      background: var(--wa-header);
-      border-top: 1px solid var(--border);
-      padding: 10px 14px;
+    /* Emoji Picker Pop-up (WhatsApp Clone Style) */
+    .wa-emoji-popup {
+      position: absolute;
+      bottom: 72px;
+      left: 12px;
+      width: min(360px, calc(100% - 24px));
+      height: 330px;
+      background: #ffffff;
+      border: 1px solid #d1d7db;
+      border-radius: 16px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 40;
+    }
+
+    .wa-emoji-tabs {
       display: flex;
       align-items: center;
-      gap: 8px;
+      justify-content: space-between;
+      padding: 4px 6px 0;
+      background: var(--wa-header);
+      border-bottom: 1px solid #e2e8f0;
+      flex-shrink: 0;
+      overflow-x: auto;
+    }
+
+    .wa-emoji-tab {
+      flex: 1;
+      min-width: 34px;
+      height: 38px;
+      border: none;
+      border-bottom: 3px solid transparent;
+      background: transparent;
+      font-size: 17px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 2px;
+      opacity: 0.7;
+    }
+
+    .wa-emoji-tab:hover {
+      opacity: 1;
+      background: rgba(15, 23, 42, 0.04);
+    }
+
+    .wa-emoji-tab.active {
+      opacity: 1;
+      border-bottom-color: var(--wa-accent-dark);
+    }
+
+    .wa-emoji-search-wrap {
+      padding: 8px 10px;
+      border-bottom: 1px solid #f0f2f5;
+      background: #ffffff;
       flex-shrink: 0;
     }
 
-    .wa-msg-input {
-      flex: 1;
-      min-width: 0;
-      height: 42px;
-      padding: 10px 16px;
-      border: 1px solid transparent;
-      border-radius: 22px;
-      background: #ffffff;
-      color: var(--text);
+    .wa-emoji-search {
+      width: 100%;
+      height: 34px;
+      padding: 0 12px;
+      border: 1px solid #d1d7db;
+      border-radius: 18px;
+      background: var(--wa-header);
       font-family: inherit;
-      font-size: 14px;
+      font-size: 13px;
+      color: #111b21;
       outline: none;
     }
 
-    .wa-msg-input:focus {
-      border-color: #cbd5e1;
+    .wa-emoji-search:focus {
+      border-color: var(--wa-accent-dark);
+      background: #ffffff;
+    }
+
+    .wa-emoji-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 8px 10px 12px;
+    }
+
+    .wa-emoji-cat-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: #667781;
+      margin: 4px 2px 6px;
+    }
+
+    .wa-emoji-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 2px;
+    }
+
+    .wa-emoji-cell {
+      height: 36px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      font-size: 22px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .wa-emoji-cell:hover {
+      background: #f0f2f5;
+      transform: scale(1.1);
+    }
+
+    /* Bottom Composer Bar */
+    .wa-composer {
+      background: var(--wa-header);
+      border-top: 1px solid #d1d7db;
+      padding: 8px 12px;
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+      flex-shrink: 0;
+      z-index: 20;
+    }
+
+    .wa-editor-box {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: flex-end;
+      background: #ffffff;
+      border: 1px solid #d1d7db;
+      border-radius: 22px;
+      padding: 4px 12px;
+      min-height: 44px;
+    }
+
+    .wa-editor-box:focus-within {
+      border-color: var(--wa-accent-dark);
+    }
+
+    .wa-msg-input {
+      width: 100%;
+      min-height: 24px;
+      max-height: 116px;
+      padding: 6px 2px;
+      border: none;
+      background: transparent;
+      color: #111b21;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.4;
+      resize: none;
+      outline: none;
+      overflow-y: auto;
+    }
+
+    .wa-msg-input::placeholder {
+      color: #667781;
     }
 
     .wa-send-btn {
+      width: 44px;
+      height: 44px;
+      border: none;
+      border-radius: 50%;
+      background: var(--wa-accent-dark);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      padding: 0;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+
+    .wa-send-btn:hover {
+      background: #016b58;
+    }
+
+    .wa-send-btn:disabled {
+      background: #94a3b8;
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .wa-mic-btn {
       width: 42px;
       height: 42px;
       border: none;
       border-radius: 50%;
-      background: var(--wa-accent);
-      color: #ffffff;
+      background: transparent;
+      color: #54656f;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -443,17 +639,19 @@
       padding: 0;
     }
 
-    .wa-send-btn:hover {
-      background: var(--wa-accent-hover);
+    .wa-mic-btn:hover {
+      background: rgba(15, 23, 42, 0.08);
+      color: #111b21;
     }
 
-    .wa-send-btn:disabled {
-      opacity: 0.45;
+    .wa-mic-btn:disabled {
+      opacity: 0.4;
       cursor: not-allowed;
     }
 
-    .wa-send-btn.recording {
+    .wa-mic-btn.recording {
       background: var(--danger);
+      color: #ffffff;
     }
 
     .wa-status-toast {
@@ -461,12 +659,13 @@
       bottom: 72px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(15, 23, 42, 0.86);
+      background: rgba(15, 23, 42, 0.88);
       color: #ffffff;
       font-size: 12px;
-      padding: 6px 12px;
+      padding: 6px 14px;
       border-radius: 16px;
       pointer-events: none;
+      z-index: 30;
     }
 
     @media (max-width: 820px) {
@@ -488,12 +687,21 @@
       .wa-bubble {
         max-width: 86%;
       }
+      .wa-emoji-popup {
+        left: 8px;
+        right: 8px;
+        width: auto;
+        height: 290px;
+      }
+      .wa-emoji-grid {
+        grid-template-columns: repeat(7, 1fr);
+      }
     }
   </style>
 </head>
 <body>
-  <!-- UNLOCK SCREEN -->
-  <div id="unlockGate" class="wa-unlock-screen">
+  <!-- UNLOCK SCREEN (ONLY IF NO ACTIVE SESSION IN THIS BROWSER) -->
+  <div id="unlockGate" class="wa-unlock-screen hidden">
     <div class="wa-unlock-card">
       <div class="wa-unlock-head">
         <div class="wa-avatar lg" id="unlockAvatarBox">
@@ -541,7 +749,7 @@
             </button>
           </div>
         </div>
-        <button type="submit" id="btnUnlockChat" class="btn btn-primary" style="width:100%;background:var(--wa-accent);border-color:var(--wa-accent);">
+        <button type="submit" id="btnUnlockChat" class="btn btn-primary" style="width:100%;background:var(--wa-accent-dark);border-color:var(--wa-accent-dark);">
           Entrar
         </button>
       </form>
@@ -577,6 +785,12 @@
               <path d="M16 12h4"></path>
             </svg>
           </a>
+          <button type="button" id="btnLockChat" class="wa-icon-btn" title="Bloquear mensageiro" aria-label="Bloquear mensageiro">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+          </button>
         </div>
       </div>
 
@@ -591,7 +805,7 @@
 
         <form id="newChatForm" class="wa-new-chat-bar hidden">
           <input id="quickPeerId" type="text" placeholder="Cole o ID do contato para conversar" aria-label="ID do contato" />
-          <button type="submit" id="btnCallNewPeer" class="btn btn-sm btn-primary" style="background:var(--wa-accent);border-color:var(--wa-accent);">Abrir</button>
+          <button type="submit" id="btnCallNewPeer" class="btn btn-sm btn-primary" style="background:var(--wa-accent-dark);border-color:var(--wa-accent-dark);">Abrir</button>
         </form>
       </div>
 
@@ -608,10 +822,10 @@
               <polyline points="12 19 5 12 12 5"></polyline>
             </svg>
           </button>
-          <div class="wa-avatar" id="activePeerAvatar">?</div>
+          <div class="wa-avatar" id="activePeerAvatar">AC</div>
           <div class="wa-peer-text">
             <h2 class="wa-peer-name" id="activePeerTitle">Suas mensagens</h2>
-            <div class="wa-peer-status" id="activePeerMeta">Escolha uma conversa ao lado</div>
+            <div class="wa-peer-status" id="activePeerMeta">Escolha ou inicie uma conversa</div>
           </div>
         </div>
       </div>
@@ -619,20 +833,40 @@
       <div id="incomingCallBanner" class="wa-incoming-banner hidden">
         <span id="incomingCallText" style="font-weight:600;"></span>
         <div class="btn-row">
-          <button type="button" id="btnAcceptAdd" class="btn btn-sm btn-primary" style="background:var(--wa-accent);border-color:var(--wa-accent);">Aceitar</button>
+          <button type="button" id="btnAcceptAdd" class="btn btn-sm btn-primary" style="background:var(--wa-accent-dark);border-color:var(--wa-accent-dark);">Aceitar</button>
           <button type="button" id="btnRejectBlock" class="btn btn-sm btn-danger">Recusar</button>
         </div>
       </div>
 
       <div class="wa-messages" id="messagesList">
         <div class="wa-empty-state">
-          Selecione uma conversa ou toque no ícone de nova conversa para começar a enviar mensagens.
+          <h3 class="wa-empty-title">Suas mensagens privadas</h3>
+          <p style="margin:0;">Escolha uma conversa ao lado ou clique no botão de nova conversa para conversar com um contato.</p>
         </div>
       </div>
 
       <div id="transferStatus" class="wa-status-toast hidden"></div>
 
+      <!-- UNICODE EMOJI PICKER POPUP (WHATSAPP STYLE) -->
+      <div id="emojiPickerPopup" class="wa-emoji-popup hidden" role="dialog" aria-label="Seletor de emojis">
+        <div class="wa-emoji-tabs" id="emojiCategoryTabs" role="tablist"></div>
+        <div class="wa-emoji-search-wrap">
+          <input id="emojiSearchInput" class="wa-emoji-search" type="search" placeholder="Pesquisar emoji..." aria-label="Pesquisar emoji" />
+        </div>
+        <div class="wa-emoji-body" id="emojiGridContainer"></div>
+      </div>
+
+      <!-- BOTTOM MESSAGE COMPOSER -->
       <div class="wa-composer">
+        <button type="button" id="btnEmojiPicker" class="wa-icon-btn" title="Emojis" aria-label="Abrir seletor de emojis" aria-expanded="false">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="M8 14s1.5 2 4 2 4-2 4-2"></path>
+            <line x1="9" y1="9" x2="9.01" y2="9"></line>
+            <line x1="15" y1="9" x2="15.01" y2="9"></line>
+          </svg>
+        </button>
+
         <label class="wa-icon-btn" id="attachBtnLabel" title="Anexar foto, áudio ou vídeo" aria-label="Anexar arquivo">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
@@ -640,10 +874,19 @@
           <input id="mediaFileInput" type="file" accept="audio/*,video/*,image/png,image/jpeg,image/webp,image/gif" class="hidden" disabled />
         </label>
 
-        <input id="msgInput" class="wa-msg-input" type="text" placeholder="Mensagem" disabled />
+        <div class="wa-editor-box">
+          <textarea
+            id="msgInput"
+            class="wa-msg-input"
+            rows="1"
+            placeholder="Digite uma mensagem"
+            aria-label="Digite uma mensagem"
+            disabled
+          ></textarea>
+        </div>
 
-        <button type="button" id="btnRecordAudio" class="wa-send-btn" title="Gravar áudio" aria-label="Gravar áudio" disabled>
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button type="button" id="btnRecordAudio" class="wa-mic-btn" title="Gravar áudio" aria-label="Gravar áudio" disabled>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
             <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
             <line x1="12" y1="19" x2="12" y2="23"></line>
@@ -651,8 +894,8 @@
           </svg>
         </button>
 
-        <button type="button" id="btnSendText" class="wa-send-btn hidden" title="Enviar mensagem" aria-label="Enviar mensagem" disabled>
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button type="button" id="btnSendText" class="wa-send-btn" title="Enviar mensagem" aria-label="Enviar mensagem" disabled>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="22" y1="2" x2="11" y2="13"></line>
             <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
           </svg>
@@ -681,6 +924,352 @@
     let mediaRecorder = null;
     let recordedChunks = [];
     let filterQuery = '';
+
+    // Standard Unicode.org Emoji Catalog (WhatsApp-style categories + search tags)
+    const RECENT_EMOJIS_KEY = 'authchain_recent_emojis_v1';
+    const EMOJI_CATEGORIES = [
+      {
+        id: 'recent',
+        icon: '🕒',
+        label: 'Recentes',
+        items: []
+      },
+      {
+        id: 'smileys',
+        icon: '😀',
+        label: 'Rostos e gestos',
+        items: [
+          ['😀', 'feliz sorriso alegre'], ['😃', 'feliz sorriso aberto'], ['😄', 'sorrindo alegre'],
+          ['😁', 'dentes feliz'], ['😆', 'rindo gargalhada'], ['😅', 'suor alivio'],
+          ['😂', 'rindo chorando lol'], ['🤣', 'rolando rir'], ['😊', 'timido feliz'],
+          ['😇', 'anjo santo'], ['🙂', 'leve sorriso'], ['🙃', 'invertido'],
+          ['😉', 'piscada wink'], ['😌', 'aliviado paz'], ['😍', 'apaixonado amor coracao'],
+          ['🥰', 'carinho amor coracoes'], ['😘', 'beijo amor'], ['😗', 'beijinho'],
+          ['😙', 'beijo feliz'], ['😚', 'beijo fechado'], ['😋', 'delicia gostoso'],
+          ['😛', 'lingua'], ['😝', 'lingua brincando'], ['😜', 'piscando lingua'],
+          ['🤪', 'maluco divertido'], ['🤨', 'desconfiado sobrancelha'], ['🧐', 'monoculo curioso'],
+          ['🤓', 'nerd oculos'], ['😎', 'oculos escuro legal top'], ['🥸', 'disfarce'],
+          ['🤩', 'estrelas encantado uau'], ['🥳', 'festa aniversario parabens'], ['😏', 'malicioso'],
+          ['😒', 'tedio chato'], ['😞', 'triste decepcionado'], ['😔', 'pensativo triste'],
+          ['😟', 'preocupado'], ['😕', 'confuso'], ['🙁', 'triste'],
+          ['☹️', 'muito triste'], ['😣', 'esforco'], ['😖', 'frustrado'],
+          ['😫', 'cansado'], ['😩', 'exausto'], ['🥺', 'pidonho fofo'],
+          ['😢', 'lagrima chorando triste'], ['😭', 'chorando muito'], ['😤', 'bravo bufando'],
+          ['😠', 'raiva bravo'], ['😡', 'muito bravo vermelho'], ['🤬', 'xingando raiva'],
+          ['🤯', 'explodindo mente surpreso'], ['😳', 'corado surpreso'], ['🥵', 'calor quente'],
+          ['🥶', 'frio gelado'], ['😱', 'susto medo'], ['😨', 'assustado'],
+          ['😰', 'ansioso suor'], ['😥', 'aliviado triste'], ['😓', 'suor cansado'],
+          ['🤗', 'abraco carinho'], ['🤔', 'pensando duvida'], ['🤭', 'risadinha segredo'],
+          ['🤫', 'silencio segredo shh'], ['🤥', 'mentira pinoquio'], ['😶', 'sem palavras'],
+          ['😐', 'neutro serio'], ['😑', 'sem expressao'], ['😬', 'sem graca'],
+          ['🙄', 'revirando olhos'], ['😯', 'surpreso'], ['😦', 'boquiaberto'],
+          ['😧', 'angustiado'], ['😮', 'espantado'], ['😲', 'chocado'],
+          ['🥱', 'bocejo sono'], ['😴', 'dormindo sono'], ['🤤', 'babando'],
+          ['😪', 'sonolento'], ['😵', 'tonto'], ['🤐', 'boca fechada'],
+          ['🥴', 'zonzo'], ['🤢', 'enjoado'], ['🤮', 'vomitando'],
+          ['🤧', 'espirro resfriado'], ['😷', 'mascara doente'], ['🤒', 'febre doente'],
+          ['🤕', 'machucado'], ['🤑', 'dinheiro rico'], ['🤠', 'cowboy chapeu'],
+          ['😈', 'diabinho'], ['👿', 'diabo bravo'], ['👹', 'ogro'],
+          ['👺', 'mascara'], ['🤡', 'palhaco'], ['💩', 'coco'],
+          ['👻', 'fantasma'], ['💀', 'caveira'], ['☠️', 'caveira ossos'],
+          ['👽', 'alien'], ['👾', 'jogo monstro'], ['🤖', 'robo'],
+          ['🎃', 'abobora halloween'], ['👋', 'tchau ola oi aceno'], ['🤚', 'mao levantada'],
+          ['🖐️', 'cinco dedos mao'], ['✋', 'pare mao'], ['🖖', 'saudacao'],
+          ['👌', 'ok perfeito'], ['🤌', 'italiano mao'], ['🤏', 'pouquinho'],
+          ['✌️', 'paz vitoria'], ['🤞', 'dedos cruzados sorte'], ['🤟', 'amo voce'],
+          ['🤘', 'rock'], ['🤙', 'hang loose ligar'], ['👈', 'esquerda'],
+          ['👉', 'direita'], ['👆', 'cima'], ['👇', 'baixo'],
+          ['☝️', 'atencao um'], ['👍', 'joinha ok curtir positivo'], ['👎', 'negativo nao'],
+          ['✊', 'punho forca'], ['👊', 'soco'], ['👏', 'palmas parabens'],
+          ['🙌', 'comemorar maos'], ['👐', 'maos abertas'], ['🤲', 'concha maos'],
+          ['🤝', 'aperto maos acordo'], ['🙏', 'obrigado rezar por favor'], ['💪', 'forca musculo']
+        ]
+      },
+      {
+        id: 'nature',
+        icon: '🐻',
+        label: 'Animais e natureza',
+        items: [
+          ['🐶', 'cachorro cao pet'], ['🐱', 'gato miau'], ['🐭', 'rato'],
+          ['🐹', 'hamster'], ['🐰', 'coelho'], ['🦊', 'raposa'],
+          ['🐻', 'urso'], ['🐼', 'panda'], ['🐨', 'coala'],
+          ['🐯', 'tigre'], ['🦁', 'leao'], ['🐮', 'vaca'],
+          ['🐷', 'porco'], ['🐸', 'sapo'], ['🐵', 'macaco'],
+          ['🙈', 'macaco nao ve'], ['🙉', 'macaco nao ouve'], ['🙊', 'macaco nao fala'],
+          ['🐔', 'galinha'], ['🐧', 'pinguim'], ['🐦', 'passaro'],
+          ['🐤', 'pintinho'], ['🦆', 'pato'], ['🦅', 'aguia'],
+          ['🦉', 'coruja'], ['🐺', 'lobo'], ['🐴', 'cavalo'],
+          ['🦄', 'unicornio'], ['🐝', 'abelha mel'], ['🦋', 'borboleta'],
+          ['🐞', 'joaninha'], ['🐢', 'tartaruga'], ['🐍', 'cobra'],
+          ['🦖', 'dinossauro'], ['🐙', 'polvo'], ['🐬', 'golfinho'],
+          ['🐳', 'baleia'], ['🦈', 'tubarao'], ['🐊', 'jacare'],
+          ['🌱', 'planta broto'], ['🌲', 'arvore pinheiro'], ['🌳', 'arvore'],
+          ['🌴', 'palmeira praia'], ['🌵', 'cacto'], ['🌷', 'tulipa flor'],
+          ['🌸', 'flor cerejeira'], ['🌹', 'rosa flor amor'], ['🌺', 'hibisco flor'],
+          ['🌻', 'girassol flor'], ['🌼', 'margarida flor'], ['🌞', 'sol'],
+          ['🌝', 'lua cheia'], ['🌙', 'lua noite'], ['⭐', 'estrela'],
+          ['🌟', 'estrela brilho'], ['✨', 'brilho magia'], ['⚡', 'raio energia'],
+          ['🔥', 'fogo quente top'], ['💧', 'agua gota'], ['🌊', 'onda mar'],
+          ['🌈', 'arco iris'], ['☀️', 'sol dia'], ['⛅', 'sol nuvem'],
+          ['☁️', 'nuvem'], ['🌧️', 'chuva'], ['❄️', 'neve frio']
+        ]
+      },
+      {
+        id: 'food',
+        icon: '🍔',
+        label: 'Comidas e bebidas',
+        items: [
+          ['🍏', 'maca verde'], ['🍎', 'maca vermelha'], ['🍐', 'pera'],
+          ['🍊', 'laranja'], ['🍋', 'limao'], ['🍌', 'banana'],
+          ['🍉', 'melancia'], ['🍇', 'uva'], ['🍓', 'morango'],
+          ['🫐', 'mirtilo'], ['🍒', 'cereja'], ['🍑', 'pessego'],
+          ['🥭', 'manga'], ['🍍', 'abacaxi'], ['🥥', 'coco'],
+          ['🥑', 'abacate'], ['🍅', 'tomate'], ['🥕', 'cenoura'],
+          ['🌽', 'milho'], ['🌶️', 'pimenta'], ['🍄', 'cogumelo'],
+          ['🍞', 'pao'], ['🥐', 'croissant'], ['🧀', 'queijo'],
+          ['🥚', 'ovo'], ['🍳', 'ovo frito'], ['🥞', 'panqueca'],
+          ['🥓', 'bacon'], ['🥩', 'carne churrasco'], ['🍗', 'frango'],
+          ['🌭', 'cachorro quente'], ['🍔', 'hamburguer lanche'], ['🍟', 'batata frita'],
+          ['🍕', 'pizza'], ['🥪', 'sanduiche'], ['🌮', 'taco'],
+          ['🥗', 'salada'], ['🍿', 'pipoca cinema'], ['🍱', 'marmita'],
+          ['🍚', 'arroz'], ['🍜', 'lamen sopa'], ['🍝', 'macarrao massa'],
+          ['🍣', 'sushi'], ['🍦', 'sorvete'], ['🍩', 'rosquinha donut'],
+          ['🍪', 'biscoito cookie'], ['🎂', 'bolo aniversario'], ['🍰', 'fatia bolo'],
+          ['🧁', 'cupcake'], ['🍫', 'chocolate'], ['🍬', 'bala doce'],
+          ['🍭', 'pirulito'], ['🍯', 'mel'], ['☕', 'cafe manha'],
+          ['🍵', 'cha'], ['🧃', 'suco'], ['🥤', 'refrigerante'],
+          ['🍺', 'cerveja chope'], ['🍻', 'brinde cerveja'], ['🥂', 'champanhe brinde'],
+          ['🍷', 'vinho'], ['🍸', 'drink coquetel'], ['🍹', 'drink tropical']
+        ]
+      },
+      {
+        id: 'activities',
+        icon: '⚽',
+        label: 'Atividades e festa',
+        items: [
+          ['⚽', 'futebol bola gol'], ['🏀', 'basquete'], ['🏈', 'futebol americano'],
+          ['⚾', 'beisebol'], ['🎾', 'tenis'], ['🏐', 'volei'],
+          ['🎱', 'sinuca'], ['🏓', 'ping pong'], ['🏸', 'peteca'],
+          ['🥊', 'boxe luta'], ['🎯', 'alvo meta'], ['🎮', 'videogame jogo'],
+          ['🕹️', 'joystick'], ['🎲', 'dado jogo'], ['🧩', 'quebra cabeca'],
+          ['🎨', 'arte pintura'], ['🎭', 'teatro'], ['🎬', 'cinema filme'],
+          ['🎤', 'microfone cantar'], ['🎧', 'fone musica'], ['🎼', 'musica partitura'],
+          ['🎹', 'piano teclado'], ['🥁', 'bateria'], ['🎷', 'saxofone'],
+          ['🎺', 'trompete'], ['🎸', 'guitarra violao'], ['🎻', 'violino'],
+          ['🏆', 'trofeu campeao vitoria'], ['🥇', 'ouro primeiro'], ['🥈', 'prata'],
+          ['🥉', 'bronze'], ['🏅', 'medalha'], ['🎉', 'festa parabens confete'],
+          ['🎊', 'confete festa'], ['🎈', 'balao festa'], ['🎁', 'presente aniversario'],
+          ['🎀', 'laco']
+        ]
+      },
+      {
+        id: 'travel',
+        icon: '🚗',
+        label: 'Viagens e lugares',
+        items: [
+          ['🚗', 'carro automovel'], ['🚕', 'taxi'], ['🚙', 'carro suv'],
+          ['🚌', 'onibus'], ['🏎️', 'corrida'], ['🚓', 'policia'],
+          ['🚑', 'ambulancia'], ['🚒', 'bombeiro'], ['🚚', 'caminhao'],
+          ['🛵', 'moto'], ['🏍️', 'motocicleta'], ['🚲', 'bicicleta'],
+          ['🚀', 'foguete espaco lancamento'], ['🛸', 'ovni'], ['🚁', 'helicoptero'],
+          ['⛵', 'barco vela'], ['🚤', 'lancha'], ['✈️', 'aviao viagem'],
+          ['🚂', 'trem'], ['🚆', 'metro trem'], ['🏠', 'casa lar'],
+          ['🏡', 'casa jardim'], ['🏢', 'predio escritorio'], ['🏥', 'hospital'],
+          ['🏦', 'banco'], ['🏨', 'hotel'], ['🏫', 'escola'],
+          ['⛪', 'igreja'], ['🗺️', 'mapa'], ['🧭', 'bussola'],
+          ['🏖️', 'praia ferias'], ['🏝️', 'ilha'], ['⛰️', 'montanha'],
+          ['🏕️', 'acampamento'], ['🌍', 'mundo terra'], ['🌎', 'americas mundo']
+        ]
+      },
+      {
+        id: 'objects',
+        icon: '💡',
+        label: 'Objetos e trabalho',
+        items: [
+          ['⌚', 'relogio hora'], ['📱', 'celular telefone'], ['💻', 'notebook computador'],
+          ['⌨️', 'teclado'], ['🖥️', 'computador monitor'], ['📷', 'camera foto'],
+          ['📹', 'video filmadora'], ['📞', 'telefone ligacao'], ['📺', 'tv televisao'],
+          ['📻', 'radio'], ['⏰', 'despertador alarme'], ['🔋', 'bateria'],
+          ['🔌', 'tomada'], ['💡', 'ideia lampada'], ['🔦', 'lanterna'],
+          ['🕯️', 'vela'], ['💸', 'dinheiro voando'], ['💵', 'dolar dinheiro'],
+          ['💳', 'cartao credito'], ['💰', 'saco dinheiro'], ['💎', 'diamante joia'],
+          ['🔧', 'ferramenta chave'], ['🔨', 'martelo'], ['⚙️', 'engrenagem config'],
+          ['🔒', 'cadeado fechado seguranca'], ['🔓', 'cadeado aberto'], ['🔑', 'chave acesso'],
+          ['✉️', 'email carta mensagem'], ['📦', 'caixa pacote'], ['📝', 'nota escrever'],
+          ['✏️', 'lapis'], ['📅', 'calendario data'], ['📌', 'alfinete fixar'],
+          ['📎', 'clipe anexo'], ['✂️', 'tesoura'], ['📚', 'livros estudo'],
+          ['📖', 'livro'], ['🔍', 'lupa buscar pesquisa']
+        ]
+      },
+      {
+        id: 'symbols',
+        icon: '❤️',
+        label: 'Corações e símbolos',
+        items: [
+          ['❤️', 'coracao amor vermelho'], ['🧡', 'coracao laranja'], ['💛', 'coracao amarelo'],
+          ['💚', 'coracao verde'], ['💙', 'coracao azul'], ['💜', 'coracao roxo'],
+          ['🖤', 'coracao preto'], ['🤍', 'coracao branco'], ['🤎', 'coracao marrom'],
+          ['💔', 'coracao partido'], ['❣️', 'coracao exclamacao'], ['💕', 'dois coracoes amor'],
+          ['💞', 'coracoes girando'], ['💓', 'coracao batendo'], ['💗', 'coracao crescendo'],
+          ['💖', 'coracao brilhando'], ['💘', 'coracao flecha'], ['💝', 'coracao presente'],
+          ['✅', 'certo aprovado ok check'], ['☑️', 'marcado'], ['✔️', 'confere ok'],
+          ['❌', 'errado fechar x'], ['➕', 'mais somar'], ['➖', 'menos'],
+          ['❓', 'pergunta duvida'], ['❗', 'exclamacao atencao'], ['💯', 'cem perfeito nota 10'],
+          ['💥', 'explosao'], ['💢', 'raiva'], ['💤', 'sono zzz'],
+          ['♻️', 'reciclar'], ['⚠️', 'aviso alerta'], ['🚫', 'proibido'],
+          ['🎵', 'nota musical'], ['🎶', 'musica'], ['🔔', 'sino notificacao'],
+          ['🔕', 'silenciar sino']
+        ]
+      },
+      {
+        id: 'flags',
+        icon: '🇧🇷',
+        label: 'Bandeiras',
+        items: [
+          ['🇧🇷', 'brasil br bandeira'], ['🇵🇹', 'portugal pt'], ['🇺🇸', 'estados unidos eua usa'],
+          ['🇬🇧', 'reino unido uk inglaterra'], ['🇪🇸', 'espanha es'], ['🇫🇷', 'franca fr'],
+          ['🇩🇪', 'alemanha de'], ['🇮🇹', 'italia it'], ['🇯🇵', 'japao jp'],
+          ['🇨🇦', 'canada ca'], ['🇦🇷', 'argentina ar'], ['🇺🇾', 'uruguai uy'],
+          ['🇨🇱', 'chile cl'], ['🇨🇴', 'colombia co'], ['🇲🇽', 'mexico mx'],
+          ['🇨🇳', 'china cn'], ['🇰🇷', 'coreia kr'], ['🇮🇳', 'india in'],
+          ['🇦🇺', 'australia au'], ['🇪🇺', 'uniao europeia eu'], ['🏳️', 'bandeira branca'],
+          ['🏴', 'bandeira preta'], ['🏁', 'chegada corrida']
+        ]
+      }
+    ];
+
+    let activeEmojiCat = 'smileys';
+
+    function loadRecentEmojis() {
+      try {
+        const raw = localStorage.getItem(RECENT_EMOJIS_KEY);
+        const arr = raw ? JSON.parse(raw) : null;
+        if (Array.isArray(arr) && arr.length) return arr.slice(0, 24);
+      } catch (_) {}
+      return ['😀', '😂', '❤️', '👍', '🙏', '🔥', '😍', '🎉', '😊', '😎', '✅', '🚀'];
+    }
+
+    function recordRecentEmoji(ch) {
+      const list = loadRecentEmojis().filter(item => item !== ch);
+      list.unshift(ch);
+      try {
+        localStorage.setItem(RECENT_EMOJIS_KEY, JSON.stringify(list.slice(0, 24)));
+      } catch (_) {}
+    }
+
+    function renderEmojiPopup() {
+      const tabsEl = document.getElementById('emojiCategoryTabs');
+      const bodyEl = document.getElementById('emojiGridContainer');
+      const query = (document.getElementById('emojiSearchInput').value || '').trim().toLowerCase();
+
+      tabsEl.textContent = '';
+      EMOJI_CATEGORIES.forEach(cat => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `wa-emoji-tab ${activeEmojiCat === cat.id && !query ? 'active' : ''}`;
+        btn.textContent = cat.icon;
+        btn.title = cat.label;
+        btn.setAttribute('aria-label', cat.label);
+        btn.onclick = () => {
+          document.getElementById('emojiSearchInput').value = '';
+          activeEmojiCat = cat.id;
+          renderEmojiPopup();
+        };
+        tabsEl.appendChild(btn);
+      });
+
+      bodyEl.textContent = '';
+
+      const appendSection = (titleText, emojiChars) => {
+        if (!emojiChars.length) return;
+        const title = document.createElement('div');
+        title.className = 'wa-emoji-cat-title';
+        title.textContent = titleText;
+        bodyEl.appendChild(title);
+
+        const grid = document.createElement('div');
+        grid.className = 'wa-emoji-grid';
+        emojiChars.forEach(ch => {
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = 'wa-emoji-cell';
+          cell.textContent = ch;
+          cell.setAttribute('aria-label', ch);
+          cell.onclick = () => insertEmojiIntoComposer(ch);
+          grid.appendChild(cell);
+        });
+        bodyEl.appendChild(grid);
+      };
+
+      if (query) {
+        const matches = [];
+        for (const cat of EMOJI_CATEGORIES) {
+          if (cat.id === 'recent') continue;
+          for (const [ch, keywords] of cat.items) {
+            if (keywords.includes(query) || ch === query) {
+              matches.push(ch);
+            }
+          }
+        }
+        if (matches.length) {
+          appendSection('Resultados da busca', matches);
+        } else {
+          const none = document.createElement('div');
+          none.style.padding = '24px 8px';
+          none.style.textAlign = 'center';
+          none.style.fontSize = '13px';
+          none.style.color = '#667781';
+          none.textContent = 'Nenhum emoji encontrado.';
+          bodyEl.appendChild(none);
+        }
+        return;
+      }
+
+      if (activeEmojiCat === 'recent') {
+        appendSection('Usados recentemente', loadRecentEmojis());
+        return;
+      }
+
+      const selectedCat = EMOJI_CATEGORIES.find(c => c.id === activeEmojiCat) || EMOJI_CATEGORIES[1];
+      appendSection(selectedCat.label, selectedCat.items.map(item => item[0]));
+    }
+
+    function setEmojiPopupOpen(open) {
+      const popup = document.getElementById('emojiPickerPopup');
+      const btn = document.getElementById('btnEmojiPicker');
+      popup.classList.toggle('hidden', !open);
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.classList.toggle('active', open);
+      if (open) {
+        renderEmojiPopup();
+      }
+    }
+
+    function autoSizeComposer() {
+      const textarea = document.getElementById('msgInput');
+      textarea.style.height = 'auto';
+      textarea.style.height = `${Math.min(textarea.scrollHeight, 116)}px`;
+    }
+
+    function insertEmojiIntoComposer(emoji) {
+      const input = document.getElementById('msgInput');
+      if (input.disabled) {
+        setToast('Abra ou selecione uma conversa antes de escrever.');
+        setTimeout(() => setToast(''), 2200);
+        return;
+      }
+      const start = Number.isInteger(input.selectionStart) ? input.selectionStart : input.value.length;
+      const end = Number.isInteger(input.selectionEnd) ? input.selectionEnd : input.value.length;
+      const before = input.value.slice(0, start);
+      const after = input.value.slice(end);
+      input.value = `${before}${emoji}${after}`;
+      const caret = start + emoji.length;
+      input.focus();
+      input.setSelectionRange(caret, caret);
+      recordRecentEmoji(emoji);
+      autoSizeComposer();
+      syncComposerActionButtons();
+    }
 
     function generateMsgId() {
       if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -730,10 +1319,10 @@
       const hasTarget = Boolean(activePeerId);
       const hasText = document.getElementById('msgInput').value.trim().length > 0;
       const isRecording = Boolean(mediaRecorder && mediaRecorder.state === 'recording');
-      document.getElementById('btnSendText').classList.toggle('hidden', !hasText || isRecording);
-      document.getElementById('btnRecordAudio').classList.toggle('hidden', hasText && !isRecording);
-      document.getElementById('btnSendText').disabled = !hasTarget || !hasText;
+      document.getElementById('btnSendText').disabled = !hasTarget || !hasText || isRecording;
       document.getElementById('btnRecordAudio').disabled = !hasTarget;
+      document.getElementById('btnEmojiPicker').disabled = !hasTarget;
+      document.getElementById('attachBtnLabel').classList.toggle('disabled', !hasTarget);
     }
 
     function syncPresenceButton() {
@@ -756,21 +1345,6 @@
         btnEl.querySelector('.icon-eye-open').classList.toggle('hidden', show);
         btnEl.querySelector('.icon-eye-off').classList.toggle('hidden', !show);
       });
-    })();
-
-    (function initGate() {
-      if (!wallet.identity || !wallet.encryptedPrivateKey) {
-        document.getElementById('noWalletMsg').classList.remove('hidden');
-        document.getElementById('unlockForm').classList.add('hidden');
-        return;
-      }
-      const nick = (wallet.profile && wallet.profile.nickname) || 'Sua conta está pronta';
-      document.getElementById('unlockIdentityName').textContent = nick;
-      setAvatarContent(document.getElementById('unlockAvatarBox'), wallet.profile && wallet.profile.avatar, nick);
-      syncPresenceButton();
-      if (initialTargetId) {
-        document.getElementById('quickPeerId').value = initialTargetId;
-      }
     })();
 
     function findContact(id) {
@@ -864,7 +1438,7 @@
         empty.style.padding = '28px 18px';
         empty.style.textAlign = 'center';
         empty.style.fontSize = '13px';
-        empty.style.color = 'var(--text-soft)';
+        empty.style.color = '#667781';
         empty.textContent = query
           ? 'Nenhuma conversa encontrada.'
           : 'Nenhuma conversa ainda. Toque no ícone de nova conversa acima para começar.';
@@ -930,20 +1504,44 @@
       const metaEl = document.getElementById('activePeerMeta');
       const avatarEl = document.getElementById('activePeerAvatar');
       const listEl = document.getElementById('messagesList');
+      const msgInput = document.getElementById('msgInput');
       const hasTarget = Boolean(activePeerId);
 
-      document.getElementById('msgInput').disabled = !hasTarget;
+      msgInput.disabled = !hasTarget;
+      msgInput.placeholder = hasTarget
+        ? 'Digite uma mensagem'
+        : 'Selecione ou inicie uma conversa para digitar...';
       document.getElementById('mediaFileInput').disabled = !hasTarget;
       syncComposerActionButtons();
 
       if (!hasTarget) {
         titleEl.textContent = 'Suas mensagens';
-        metaEl.textContent = 'Escolha uma conversa ao lado';
-        avatarEl.textContent = 'AC';
+        metaEl.textContent = 'Escolha ou inicie uma conversa';
+        setAvatarContent(avatarEl, '', 'AC');
         listEl.textContent = '';
+
         const empty = document.createElement('div');
         empty.className = 'wa-empty-state';
-        empty.textContent = 'Selecione uma conversa ou toque no ícone de nova conversa para enviar mensagens.';
+        const h3 = document.createElement('h3');
+        h3.className = 'wa-empty-title';
+        h3.textContent = 'Nenhuma conversa aberta';
+        const p = document.createElement('p');
+        p.style.margin = '0 0 12px';
+        p.textContent = 'Selecione uma conversa na lista ou cole o ID do contato para começar a conversar.';
+        const startBtn = document.createElement('button');
+        startBtn.type = 'button';
+        startBtn.className = 'btn btn-sm btn-primary';
+        startBtn.style.background = 'var(--wa-accent-dark)';
+        startBtn.style.borderColor = 'var(--wa-accent-dark)';
+        startBtn.textContent = 'Nova conversa';
+        startBtn.onclick = () => {
+          document.getElementById('chatWorkspace').setAttribute('data-mobile-view', 'list');
+          document.getElementById('newChatForm').classList.remove('hidden');
+          document.getElementById('quickPeerId').focus();
+        };
+        empty.appendChild(h3);
+        empty.appendChild(p);
+        empty.appendChild(startBtn);
         listEl.appendChild(empty);
         return;
       }
@@ -966,7 +1564,7 @@
       if (!threadMsgs.length) {
         const empty = document.createElement('div');
         empty.className = 'wa-empty-state';
-        empty.textContent = 'Nenhuma mensagem ainda. Escreva abaixo para iniciar a conversa.';
+        empty.textContent = 'Nenhuma mensagem ainda. Digite sua mensagem no campo abaixo para enviar.';
         listEl.appendChild(empty);
         return;
       }
@@ -1138,6 +1736,207 @@
       });
     }
 
+    async function enterMessengerWithBundle(bundle) {
+      keyBundle = bundle;
+      activeNodeUrl = await WalletStore.resolveNodeUrl();
+      const wsUrl = activeNodeUrl.replace(/^http/i, 'ws') + '/signaling';
+
+      client = new AuthChainClient({
+        serverUrl: activeNodeUrl,
+        wsUrl,
+        onPresenceUpdate: ({ id, online }) => {
+          if (!WalletStore.isValidHexId(id)) return;
+          const normId = id.toLowerCase();
+          peerPresence.set(normId, Boolean(online));
+          renderContactsSidebar();
+          if (activePeerId === normId) renderThread();
+          if (online && findContact(normId)?.status === 'accepted') {
+            WalletStore.outbox.list().then(items => {
+              if (items.some(o => o.toId === normId) && !client.isPeerOpen(normId)) {
+                initiateCallToPeer(normId).catch(() => {});
+              }
+            });
+          }
+        },
+        onPresenceSnapshot: (snap) => {
+          Object.entries(snap || {}).forEach(([id, on]) => {
+            if (WalletStore.isValidHexId(id)) peerPresence.set(id.toLowerCase(), Boolean(on));
+          });
+          renderContactsSidebar();
+          renderThread();
+        },
+        onCallRequest: async (req) => {
+          if (!req || !WalletStore.isValidHexId(req.from)) return;
+          const fromId = req.from.toLowerCase();
+          const existing = findContact(fromId);
+          if (existing && existing.status === 'blocked') {
+            client.rejectCall(fromId, 'blocked');
+            return;
+          }
+          try {
+            const peerPub = await resolvePeerPublicKey(fromId);
+            let verifiedNick = (existing && existing.nickname) || `Contato ${fromId.slice(0, 6)}`;
+            let verifiedAvatar = (existing && existing.avatar) || '';
+            if (req.profileText && req.profileSignature) {
+              const ok = await AuthChainClient.verifyPayload(peerPub, req.profileText, req.profileSignature);
+              if (ok) {
+                const parsed = JSON.parse(req.profileText);
+                if (parsed && parsed.profile && (!parsed.id || String(parsed.id).toLowerCase() === fromId)) {
+                  verifiedNick = WalletStore.cleanText(parsed.profile.nickname || '', 80) || verifiedNick;
+                  verifiedAvatar = WalletStore.sanitizeAvatarUrl(parsed.profile.avatar || '') || verifiedAvatar;
+                }
+              }
+            }
+            if (existing && existing.status === 'accepted') {
+              client.acceptCall(fromId, {});
+              return;
+            }
+            pendingIncomingCall = {
+              id: fromId,
+              x: peerPub.x,
+              y: peerPub.y,
+              nickname: verifiedNick,
+              avatar: verifiedAvatar
+            };
+            document.getElementById('incomingCallText').textContent = `${verifiedNick} quer conversar com você.`;
+            document.getElementById('incomingCallBanner').classList.remove('hidden');
+          } catch (_) {}
+        },
+        onCallAccept: async ({ from }) => {
+          if (!WalletStore.isValidHexId(from)) return;
+          try {
+            await client.connectToPeer(from.toLowerCase());
+          } catch (_) {}
+        },
+        onDataChannelOpen: async (peerId) => {
+          renderContactsSidebar();
+          renderThread();
+          await flushOutboxForPeer(peerId);
+        },
+        onDataChannelClose: () => {
+          renderContactsSidebar();
+          renderThread();
+        },
+        onDataMessage: async (peerId, msg) => {
+          if (!msg || typeof msg !== 'object' || !WalletStore.isValidHexId(peerId)) return;
+          const normPeer = peerId.toLowerCase();
+          const existingContact = findContact(normPeer);
+          if (existingContact && existingContact.status === 'blocked') return;
+
+          if (msg.type === 'ack' && typeof msg.msgId === 'string' && msg.msgId.length <= 128) {
+            const all = await WalletStore.messages.listAll();
+            const found = all.find(m => m.msgId === msg.msgId && m.peerId === normPeer && m.direction === 'out');
+            if (found) {
+              await WalletStore.outbox.remove(msg.msgId);
+              found.acked = true;
+              await WalletStore.messages.save(found);
+              if (activePeerId === normPeer) renderThread();
+            }
+            return;
+          }
+
+          if (msg.type === 'e2ee-msg' && msg.envelope && typeof msg.msgId === 'string' && msg.msgId.length > 0 && msg.msgId.length <= 128) {
+            const scopedMsgId = `in_${normPeer}_${msg.msgId}`;
+            if (processedInboundIds.has(scopedMsgId)) return;
+            try {
+              const peerPub = await resolvePeerPublicKey(normPeer);
+              const plainText = await AuthChainClient.decryptE2EE({
+                myPrivateKeyJwk: keyBundle.privateKeyJwk,
+                peerPublicKey: peerPub,
+                envelope: msg.envelope
+              });
+              const clear = JSON.parse(plainText);
+              if (!clear || typeof clear !== 'object') return;
+
+              const allowedKinds = new Set(['text', 'audio', 'video', 'file']);
+              const kind = allowedKinds.has(clear.kind) ? clear.kind : 'text';
+              const safeDataUrl = kind === 'text' ? '' : WalletStore.sanitizeMediaDataUrl(clear.dataUrl || '', kind);
+              const safeFileName = WalletStore.sanitizeFileName(clear.fileName || '', 'arquivo');
+
+              processedInboundIds.add(scopedMsgId);
+              ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
+              await WalletStore.messages.save({
+                msgId: scopedMsgId,
+                peerId: normPeer,
+                direction: 'in',
+                kind,
+                text: typeof clear.text === 'string' ? clear.text.slice(0, 16000) : '',
+                dataUrl: safeDataUrl,
+                fileName: safeFileName,
+                createdAt: Number.isFinite(clear.createdAt) ? clear.createdAt : Date.now(),
+                acked: true
+              });
+              if (client.isPeerOpen(normPeer)) {
+                client.sendData(normPeer, { type: 'ack', msgId: msg.msgId });
+              }
+              await renderContactsSidebar();
+              if (!activePeerId) selectPeer(normPeer);
+              else if (activePeerId === normPeer) renderThread();
+            } catch (_) {
+              setToast('Não foi possível ler uma mensagem recebida.');
+              setTimeout(() => setToast(''), 3000);
+            }
+          }
+        }
+      });
+
+      await client.connect({
+        id: wallet.identity.id,
+        privateKey: keyBundle.signingKey,
+        announcePresence: Boolean(wallet.settings && wallet.settings.announcePresence)
+      });
+
+      const selfName = (wallet.profile && wallet.profile.nickname) || 'Minha conta';
+      document.getElementById('selfHeaderInfo').textContent = selfName;
+      setAvatarContent(document.getElementById('selfAvatarBox'), wallet.profile && wallet.profile.avatar, selfName);
+      document.getElementById('unlockGate').classList.add('hidden');
+      document.getElementById('chatWorkspace').classList.remove('hidden');
+
+      const acceptedContacts = (wallet.contacts || []).filter(c => c.status !== 'blocked');
+      const ids = acceptedContacts.map(c => c.id);
+      if (ids.length) client.checkPresence(ids);
+
+      await renderContactsSidebar();
+      if (activePeerId) {
+        selectPeer(activePeerId);
+      } else if (acceptedContacts.length && !(window.matchMedia && window.matchMedia('(max-width: 820px)').matches)) {
+        selectPeer(acceptedContacts[0].id);
+      } else {
+        await renderThread();
+      }
+    }
+
+    (async function bootMessenger() {
+      wallet = WalletStore.loadWallet();
+      if (!wallet.identity || !wallet.encryptedPrivateKey) {
+        document.getElementById('unlockGate').classList.remove('hidden');
+        document.getElementById('noWalletMsg').classList.remove('hidden');
+        document.getElementById('unlockForm').classList.add('hidden');
+        return;
+      }
+
+      const nick = (wallet.profile && wallet.profile.nickname) || 'Sua conta está pronta';
+      document.getElementById('unlockIdentityName').textContent = nick;
+      setAvatarContent(document.getElementById('unlockAvatarBox'), wallet.profile && wallet.profile.avatar, nick);
+      syncPresenceButton();
+      if (initialTargetId) {
+        document.getElementById('quickPeerId').value = initialTargetId;
+      }
+
+      // Auto-enter if already unlocked/logged in during this browser session
+      const cachedBundle = await WalletStore.loadSessionKeys(wallet.identity.id).catch(() => null);
+      if (cachedBundle && cachedBundle.signingKey && cachedBundle.privateKeyJwk) {
+        try {
+          await enterMessengerWithBundle(cachedBundle);
+          return;
+        } catch (_) {
+          // Fall back to passphrase screen if connection failed
+        }
+      }
+
+      document.getElementById('unlockGate').classList.remove('hidden');
+    })();
+
     document.getElementById('unlockForm').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const btn = document.getElementById('btnUnlockChat');
@@ -1151,174 +1950,29 @@
       btn.disabled = true;
       showUnlockNotice('Conectando...', 'info');
       try {
-        keyBundle = await AuthChainClient.unlockKeyBundle(wallet.encryptedPrivateKey, pass);
+        const bundle = await AuthChainClient.unlockKeyBundle(wallet.encryptedPrivateKey, pass);
         passEl.value = '';
-        activeNodeUrl = await WalletStore.resolveNodeUrl();
-        const wsUrl = activeNodeUrl.replace(/^http/i, 'ws') + '/signaling';
-
-        client = new AuthChainClient({
-          serverUrl: activeNodeUrl,
-          wsUrl,
-          onPresenceUpdate: ({ id, online }) => {
-            if (!WalletStore.isValidHexId(id)) return;
-            const normId = id.toLowerCase();
-            peerPresence.set(normId, Boolean(online));
-            renderContactsSidebar();
-            if (activePeerId === normId) renderThread();
-            if (online && findContact(normId)?.status === 'accepted') {
-              WalletStore.outbox.list().then(items => {
-                if (items.some(o => o.toId === normId) && !client.isPeerOpen(normId)) {
-                  initiateCallToPeer(normId).catch(() => {});
-                }
-              });
-            }
-          },
-          onPresenceSnapshot: (snap) => {
-            Object.entries(snap || {}).forEach(([id, on]) => {
-              if (WalletStore.isValidHexId(id)) peerPresence.set(id.toLowerCase(), Boolean(on));
-            });
-            renderContactsSidebar();
-            renderThread();
-          },
-          onCallRequest: async (req) => {
-            if (!req || !WalletStore.isValidHexId(req.from)) return;
-            const fromId = req.from.toLowerCase();
-            const existing = findContact(fromId);
-            if (existing && existing.status === 'blocked') {
-              client.rejectCall(fromId, 'blocked');
-              return;
-            }
-            try {
-              const peerPub = await resolvePeerPublicKey(fromId);
-              let verifiedNick = (existing && existing.nickname) || `Contato ${fromId.slice(0, 6)}`;
-              let verifiedAvatar = (existing && existing.avatar) || '';
-              if (req.profileText && req.profileSignature) {
-                const ok = await AuthChainClient.verifyPayload(peerPub, req.profileText, req.profileSignature);
-                if (ok) {
-                  const parsed = JSON.parse(req.profileText);
-                  if (parsed && parsed.profile && (!parsed.id || String(parsed.id).toLowerCase() === fromId)) {
-                    verifiedNick = WalletStore.cleanText(parsed.profile.nickname || '', 80) || verifiedNick;
-                    verifiedAvatar = WalletStore.sanitizeAvatarUrl(parsed.profile.avatar || '') || verifiedAvatar;
-                  }
-                }
-              }
-              if (existing && existing.status === 'accepted') {
-                client.acceptCall(fromId, {});
-                return;
-              }
-              pendingIncomingCall = {
-                id: fromId,
-                x: peerPub.x,
-                y: peerPub.y,
-                nickname: verifiedNick,
-                avatar: verifiedAvatar
-              };
-              document.getElementById('incomingCallText').textContent = `${verifiedNick} quer conversar com você.`;
-              document.getElementById('incomingCallBanner').classList.remove('hidden');
-            } catch (_) {}
-          },
-          onCallAccept: async ({ from }) => {
-            if (!WalletStore.isValidHexId(from)) return;
-            try {
-              await client.connectToPeer(from.toLowerCase());
-            } catch (_) {}
-          },
-          onDataChannelOpen: async (peerId) => {
-            renderContactsSidebar();
-            renderThread();
-            await flushOutboxForPeer(peerId);
-          },
-          onDataChannelClose: () => {
-            renderContactsSidebar();
-            renderThread();
-          },
-          onDataMessage: async (peerId, msg) => {
-            if (!msg || typeof msg !== 'object' || !WalletStore.isValidHexId(peerId)) return;
-            const normPeer = peerId.toLowerCase();
-            const existingContact = findContact(normPeer);
-            if (existingContact && existingContact.status === 'blocked') return;
-
-            if (msg.type === 'ack' && typeof msg.msgId === 'string' && msg.msgId.length <= 128) {
-              const all = await WalletStore.messages.listAll();
-              const found = all.find(m => m.msgId === msg.msgId && m.peerId === normPeer && m.direction === 'out');
-              if (found) {
-                await WalletStore.outbox.remove(msg.msgId);
-                found.acked = true;
-                await WalletStore.messages.save(found);
-                if (activePeerId === normPeer) renderThread();
-              }
-              return;
-            }
-
-            if (msg.type === 'e2ee-msg' && msg.envelope && typeof msg.msgId === 'string' && msg.msgId.length > 0 && msg.msgId.length <= 128) {
-              const scopedMsgId = `in_${normPeer}_${msg.msgId}`;
-              if (processedInboundIds.has(scopedMsgId)) return;
-              try {
-                const peerPub = await resolvePeerPublicKey(normPeer);
-                const plainText = await AuthChainClient.decryptE2EE({
-                  myPrivateKeyJwk: keyBundle.privateKeyJwk,
-                  peerPublicKey: peerPub,
-                  envelope: msg.envelope
-                });
-                const clear = JSON.parse(plainText);
-                if (!clear || typeof clear !== 'object') return;
-
-                const allowedKinds = new Set(['text', 'audio', 'video', 'file']);
-                const kind = allowedKinds.has(clear.kind) ? clear.kind : 'text';
-                const safeDataUrl = kind === 'text' ? '' : WalletStore.sanitizeMediaDataUrl(clear.dataUrl || '', kind);
-                const safeFileName = WalletStore.sanitizeFileName(clear.fileName || '', 'arquivo');
-
-                processedInboundIds.add(scopedMsgId);
-                ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
-                await WalletStore.messages.save({
-                  msgId: scopedMsgId,
-                  peerId: normPeer,
-                  direction: 'in',
-                  kind,
-                  text: typeof clear.text === 'string' ? clear.text.slice(0, 16000) : '',
-                  dataUrl: safeDataUrl,
-                  fileName: safeFileName,
-                  createdAt: Number.isFinite(clear.createdAt) ? clear.createdAt : Date.now(),
-                  acked: true
-                });
-                if (client.isPeerOpen(normPeer)) {
-                  client.sendData(normPeer, { type: 'ack', msgId: msg.msgId });
-                }
-                await renderContactsSidebar();
-                if (!activePeerId) selectPeer(normPeer);
-                else if (activePeerId === normPeer) renderThread();
-              } catch (_) {
-                setToast('Não foi possível ler uma mensagem recebida.');
-                setTimeout(() => setToast(''), 3000);
-              }
-            }
-          }
-        });
-
-        await client.connect({
-          id: wallet.identity.id,
-          privateKey: keyBundle.signingKey,
-          announcePresence: Boolean(wallet.settings && wallet.settings.announcePresence)
-        });
-
-        const selfName = (wallet.profile && wallet.profile.nickname) || 'Minha conta';
-        document.getElementById('selfHeaderInfo').textContent = selfName;
-        setAvatarContent(document.getElementById('selfAvatarBox'), wallet.profile && wallet.profile.avatar, selfName);
-        document.getElementById('unlockGate').classList.add('hidden');
-        document.getElementById('chatWorkspace').classList.remove('hidden');
-
-        const ids = (wallet.contacts || []).map(c => c.id);
-        if (ids.length) client.checkPresence(ids);
-
-        await renderContactsSidebar();
-        if (activePeerId) {
-          selectPeer(activePeerId);
-        }
+        await WalletStore.saveSessionKeys(wallet.identity.id, bundle).catch(() => {});
+        await enterMessengerWithBundle(bundle);
       } catch (_) {
         btn.disabled = false;
         showUnlockNotice('Passphrase incorreta ou erro ao conectar.', 'error');
       }
     });
+
+    document.getElementById('btnLockChat').onclick = async () => {
+      await WalletStore.clearSessionKeys().catch(() => {});
+      if (client) {
+        try { client.disconnect(); } catch (_) {}
+        client = null;
+      }
+      keyBundle = null;
+      setEmojiPopupOpen(false);
+      document.getElementById('chatWorkspace').classList.add('hidden');
+      document.getElementById('unlockNotice').classList.add('hidden');
+      document.getElementById('btnUnlockChat').disabled = false;
+      document.getElementById('unlockGate').classList.remove('hidden');
+    };
 
     document.getElementById('btnPresenceToggle').onclick = () => {
       wallet.settings.announcePresence = !(wallet.settings && wallet.settings.announcePresence);
@@ -1343,6 +1997,7 @@
     });
 
     document.getElementById('btnBackToList').onclick = () => {
+      setEmojiPopupOpen(false);
       document.getElementById('chatWorkspace').setAttribute('data-mobile-view', 'list');
     };
 
@@ -1395,21 +2050,53 @@
       renderContactsSidebar();
     };
 
-    document.getElementById('msgInput').addEventListener('input', syncComposerActionButtons);
+    // Emoji picker popup wiring
+    document.getElementById('btnEmojiPicker').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const popup = document.getElementById('emojiPickerPopup');
+      setEmojiPopupOpen(popup.classList.contains('hidden'));
+    });
+
+    document.getElementById('emojiSearchInput').addEventListener('input', () => {
+      renderEmojiPopup();
+    });
+
+    document.addEventListener('click', (e) => {
+      const popup = document.getElementById('emojiPickerPopup');
+      const btn = document.getElementById('btnEmojiPicker');
+      if (!popup.classList.contains('hidden') && !popup.contains(e.target) && !btn.contains(e.target)) {
+        setEmojiPopupOpen(false);
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        setEmojiPopupOpen(false);
+      }
+    });
+
+    document.getElementById('msgInput').addEventListener('input', () => {
+      autoSizeComposer();
+      syncComposerActionButtons();
+    });
 
     document.getElementById('btnSendText').onclick = async () => {
       const input = document.getElementById('msgInput');
       const text = input.value.trim();
       if (!text) return;
       input.value = '';
+      autoSizeComposer();
       syncComposerActionButtons();
+      setEmojiPopupOpen(false);
       await queueAndSendMessage('text', { text });
     };
 
     document.getElementById('msgInput').addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
-        document.getElementById('btnSendText').click();
+        if (!document.getElementById('btnSendText').disabled) {
+          document.getElementById('btnSendText').click();
+        }
       }
     });
 

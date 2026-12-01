@@ -60,10 +60,11 @@
         <label>Dados autorizados para compartilhar neste site:</label>
         <div id="scopesChecklist"></div>
       </div>
-      <div class="field">
+      <div class="field" id="loginPassField">
         <label for="loginPassphrase">Digite sua passphrase para assinar o desafio</label>
         <input id="loginPassphrase" type="password" autocomplete="current-password" placeholder="Sua senha da carteira" />
       </div>
+      <div id="loginUnlockedHint" class="notice ok hidden">Sessão desbloqueada neste navegador. Clique abaixo para autorizar.</div>
       <div class="btn-row">
         <button type="button" id="btnCancelLogin" class="btn">Cancelar</button>
         <button type="button" id="btnApproveLogin" class="btn btn-primary" style="flex:1;">Autorizar e Entrar</button>
@@ -81,10 +82,11 @@
         <label>Conteúdo que será assinado:</label>
         <pre class="code-box" id="signPayloadPreview"></pre>
       </div>
-      <div class="field">
+      <div class="field" id="signPassField">
         <label for="signPassphrase">Passphrase da carteira</label>
         <input id="signPassphrase" type="password" autocomplete="current-password" placeholder="Digite sua senha para assinar" />
       </div>
+      <div id="signUnlockedHint" class="notice ok hidden">Sessão desbloqueada neste navegador. Clique abaixo para assinar.</div>
       <div class="btn-row">
         <button type="button" id="btnCancelSign" class="btn">Cancelar</button>
         <button type="button" id="btnApproveSign" class="btn btn-primary" style="flex:1;">Assinar Ação</button>
@@ -178,7 +180,7 @@
       return true;
     }
 
-    function showModeView() {
+    async function showModeView() {
       const w = WalletStore.loadWallet();
       const hasWallet = Boolean(w.identity && w.identity.id && w.encryptedPrivateKey);
 
@@ -220,8 +222,28 @@
           label.appendChild(span);
           listEl.appendChild(label);
         });
+        const cached = await WalletStore.loadSessionKeys(w.identity.id).catch(() => null);
+        if (cached && cached.signingKey) {
+          activeSigningBundle = cached;
+        }
+        const loginPassField = document.getElementById('loginPassField');
+        const loginHint = document.getElementById('loginUnlockedHint');
+        if (loginPassField && loginHint) {
+          loginPassField.classList.toggle('hidden', Boolean(activeSigningBundle));
+          loginHint.classList.toggle('hidden', !activeSigningBundle);
+        }
         document.getElementById('viewLogin').classList.remove('hidden');
       } else if (mode === 'sign') {
+        const cached = await WalletStore.loadSessionKeys(w.identity.id).catch(() => null);
+        if (cached && cached.signingKey) {
+          activeSigningBundle = cached;
+        }
+        const signPassField = document.getElementById('signPassField');
+        const signHint = document.getElementById('signUnlockedHint');
+        if (signPassField && signHint) {
+          signPassField.classList.toggle('hidden', Boolean(activeSigningBundle));
+          signHint.classList.toggle('hidden', !activeSigningBundle);
+        }
         document.getElementById('signReasonText').textContent = `${validatedTargetOrigin} — ${reasonParam}`;
         document.getElementById('signPayloadPreview').textContent = pendingSignPayload
           ? (typeof pendingSignPayload === 'string' ? pendingSignPayload : JSON.stringify(pendingSignPayload, null, 2))
@@ -272,12 +294,18 @@
         WalletStore.saveWallet(w);
         passEl.value = '';
 
-        activeSigningBundle = { signingKey: gen.keyPair.privateKey };
+        activeSigningBundle = {
+          signingKey: gen.keyPair.privateKey,
+          privateKeyJwk: gen.privateKeyJwk,
+          x: gen.x,
+          y: gen.y
+        };
+        await WalletStore.saveSessionKeys(reg.id, activeSigningBundle).catch(() => {});
         showMsg(`Identidade criada no Bloco #${reg.block}! Finalizando autorização...`, 'ok');
         if (mode === 'login') {
           await startLoginHandshake(passphrase);
         } else {
-          showModeView();
+          await showModeView();
         }
       } catch (err) {
         showMsg(err.message || 'Erro ao criar carteira', 'error');
@@ -314,7 +342,8 @@
       const pass = passOverride !== undefined ? passOverride : passEl.value;
       if (!activeSigningBundle) {
         const bundle = await AuthChainClient.unlockKeyBundle(w.encryptedPrivateKey, pass);
-        activeSigningBundle = { signingKey: bundle.signingKey };
+        activeSigningBundle = bundle;
+        await WalletStore.saveSessionKeys(w.identity.id, bundle).catch(() => {});
       }
       passEl.value = '';
       const checked = Array.from(document.querySelectorAll('#scopesChecklist input[type="checkbox"]:checked'))
@@ -348,7 +377,10 @@
       const w = WalletStore.loadWallet();
       btn.disabled = true;
       try {
-        const bundle = await AuthChainClient.unlockKeyBundle(w.encryptedPrivateKey, pass);
+        const bundle = activeSigningBundle && activeSigningBundle.signingKey
+          ? activeSigningBundle
+          : await AuthChainClient.unlockKeyBundle(w.encryptedPrivateKey, pass);
+        await WalletStore.saveSessionKeys(w.identity.id, bundle).catch(() => {});
         passEl.value = '';
         const payloadText = typeof pendingSignPayload === 'string' ? pendingSignPayload : JSON.stringify(pendingSignPayload);
         const signature = await AuthChainClient.signPayload(bundle.signingKey, payloadText);

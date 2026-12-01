@@ -8,7 +8,9 @@
     const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
     const WALLET_KEY = 'authchain_wallet_v1'
     const DB_NAME = 'authchain_messenger_db'
-    const DB_VERSION = 1
+    const DB_VERSION = 2
+    const SESSION_KEY_ID = 'active_session'
+    const SESSION_TTL_MS = 12 * 60 * 60 * 1000
 
     const HEX_ID_RE = /^[0-9a-f]{64}$/i
     const B64U_COORD_RE = /^[A-Za-z0-9_-]{42,46}$/
@@ -417,6 +419,9 @@
                     const msgs = db.createObjectStore('messages', { keyPath: 'msgId' })
                     msgs.createIndex('peerId', 'peerId', { unique: false })
                 }
+                if (!db.objectStoreNames.contains('session')) {
+                    db.createObjectStore('session', { keyPath: 'id' })
+                }
             }
             req.onsuccess = () => resolve(req.result)
             req.onerror = () => reject(req.error)
@@ -453,6 +458,88 @@
         })
     }
 
+    async function dbGet(storeName, key) {
+        const db = await openDb()
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, 'readonly')
+            const req = tx.objectStore(storeName).get(key)
+            req.onsuccess = () => resolve(req.result || null)
+            req.onerror = () => reject(req.error)
+        })
+    }
+
+    async function saveSessionKeys(identityId, keyBundle) {
+        if (!isValidHexId(identityId) || !keyBundle || !keyBundle.privateKeyJwk) {
+            return false
+        }
+        if (typeof indexedDB === 'undefined' || typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
+            return false
+        }
+        const subtle = globalThis.crypto.subtle
+        const wrappingKey = await subtle.generateKey(
+            { name: 'AES-GCM', length: 256 },
+            false,
+            ['encrypt', 'decrypt']
+        )
+        const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
+        const encoded = new TextEncoder().encode(JSON.stringify(keyBundle.privateKeyJwk))
+        const ciphertext = await subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, encoded)
+        await dbPut('session', {
+            id: SESSION_KEY_ID,
+            identityId: identityId.trim().toLowerCase(),
+            wrappingKey,
+            iv,
+            ciphertext,
+            expiresAt: Date.now() + SESSION_TTL_MS
+        })
+        return true
+    }
+
+    async function loadSessionKeys(expectedIdentityId) {
+        if (!isValidHexId(expectedIdentityId)) return null
+        if (typeof indexedDB === 'undefined' || typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
+            return null
+        }
+        try {
+            const rec = await dbGet('session', SESSION_KEY_ID)
+            if (!rec || rec.identityId !== expectedIdentityId.trim().toLowerCase()) {
+                return null
+            }
+            if (!rec.expiresAt || Date.now() > rec.expiresAt || !rec.wrappingKey || !rec.iv || !rec.ciphertext) {
+                await dbDelete('session', SESSION_KEY_ID).catch(() => {})
+                return null
+            }
+            const subtle = globalThis.crypto.subtle
+            const decrypted = await subtle.decrypt(
+                { name: 'AES-GCM', iv: rec.iv },
+                rec.wrappingKey,
+                rec.ciphertext
+            )
+            const privateKeyJwk = JSON.parse(new TextDecoder().decode(decrypted))
+            const signingKey = await subtle.importKey(
+                'jwk',
+                privateKeyJwk,
+                { name: 'ECDSA', namedCurve: 'P-256' },
+                true,
+                ['sign']
+            )
+            return {
+                signingKey,
+                privateKeyJwk,
+                x: privateKeyJwk.x,
+                y: privateKeyJwk.y
+            }
+        } catch (_) {
+            await dbDelete('session', SESSION_KEY_ID).catch(() => {})
+            return null
+        }
+    }
+
+    async function clearSessionKeys() {
+        if (typeof indexedDB === 'undefined') return
+        await dbDelete('session', SESSION_KEY_ID).catch(() => {})
+    }
+
     const exported = {
         DEFAULT_BACKBONE_URL,
         loadWallet,
@@ -470,6 +557,9 @@
         sanitizeMediaDataUrl,
         sanitizeFileName,
         cleanText,
+        saveSessionKeys,
+        loadSessionKeys,
+        clearSessionKeys,
         outbox: {
             add: (item) => dbPut('outbox', item),
             remove: (msgId) => dbDelete('outbox', msgId),

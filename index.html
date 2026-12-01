@@ -388,6 +388,12 @@
         wallet.identity = { id: reg.id, block: reg.block, x: reg.x, y: reg.y };
         wallet.encryptedPrivateKey = gen.encryptedPrivateKey;
         WalletStore.saveWallet(wallet);
+        await WalletStore.saveSessionKeys(reg.id, {
+          signingKey: gen.keyPair.privateKey,
+          privateKeyJwk: gen.privateKeyJwk,
+          x: gen.x,
+          y: gen.y
+        }).catch(() => {});
 
         passInput.value = '';
         resetCreatePassEye();
@@ -408,7 +414,10 @@
       const w = WalletStore.loadWallet();
       if (!pass || !w.encryptedPrivateKey) return;
       try {
-        await AuthChainClient.unlockKeyBundle(w.encryptedPrivateKey, pass);
+        const bundle = await AuthChainClient.unlockKeyBundle(w.encryptedPrivateKey, pass);
+        if (w.identity && w.identity.id) {
+          await WalletStore.saveSessionKeys(w.identity.id, bundle).catch(() => {});
+        }
         input.value = '';
         resetVerifyPassEye();
         showNotice('Passphrase confirmada com sucesso.', 'ok');
@@ -450,6 +459,7 @@
         return;
       }
       localStorage.removeItem('authchain_wallet_v1');
+      WalletStore.clearSessionKeys().catch(() => {});
       wipeArmed = false;
       btn.textContent = 'Remover deste Navegador';
       showNotice('Carteira removida deste navegador.', 'info');
