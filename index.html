@@ -77,28 +77,62 @@
       <div class="wallet-container">
         <div id="globalNotice" class="notice hidden" role="status" aria-live="polite"></div>
 
-        <!-- UNREGISTERED: ROUNDED USER-ACCOUNT BANNER + PASSPHRASE WITH EYE ICON -->
+        <!-- UNREGISTERED: ROUNDED USER-ACCOUNT BANNER + AVATAR CAMERA PICKER + USERNAME + PASSPHRASE -->
         <section id="createWalletView" class="onboarding-card" aria-labelledby="bannerTitle">
           <div class="account-banner">
-            <div class="account-avatar">
-              <img
-                id="walletBannerImg"
-                src="./assets/wallet-avatar.svg"
-                alt="Avatar da carteira"
-                referrerpolicy="no-referrer"
-              />
-            </div>
+            <button
+              type="button"
+              id="btnPickCreateAvatar"
+              class="account-avatar-btn"
+              title="Escolher imagem de avatar"
+              aria-label="Escolher imagem de avatar"
+            >
+              <div class="account-avatar" id="createAvatarBox">
+                <img
+                  id="walletBannerImg"
+                  src="./assets/wallet-avatar.svg"
+                  alt="Avatar da carteira"
+                  referrerpolicy="no-referrer"
+                />
+              </div>
+              <span class="avatar-camera-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                  <circle cx="12" cy="13" r="4"></circle>
+                </svg>
+              </span>
+            </button>
             <div class="account-banner-info">
               <h1 id="bannerTitle" class="account-name">AuthChainJS</h1>
-              <p class="account-alias mono">@identidade-soberana</p>
+              <p class="account-alias mono" id="bannerAliasPreview">@identidade-soberana</p>
             </div>
           </div>
 
+          <input
+            id="walletAvatarFileInput"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            class="hidden"
+            aria-hidden="true"
+            tabindex="-1"
+          />
+
           <p class="banner-invite">
-            Crie sua carteira pessoal para autenticar-se com privacidade. Tudo é configurado automaticamente em segundos.
+            Escolha seu avatar e nome de usuário para criar sua carteira. Tudo é configurado automaticamente em segundos.
           </p>
 
           <form id="createWalletForm" novalidate>
+            <div class="field">
+              <label for="walletDisplayName">Nome de usuário</label>
+              <input
+                id="walletDisplayName"
+                type="text"
+                maxlength="80"
+                autocomplete="username"
+                placeholder="Como você quer aparecer nos aplicativos"
+                required
+              />
+            </div>
             <div class="field">
               <label for="newPassphrase">Passphrase da carteira</label>
               <div class="password-input-wrap">
@@ -137,12 +171,36 @@
         <!-- REGISTERED: ROUNDED USER-ACCOUNT WALLET DATA -->
         <section id="activeWalletView" class="panel hidden" aria-labelledby="walletNameView">
           <div class="account-banner">
-            <div class="account-avatar" id="walletAvatarBox">AC</div>
+            <button
+              type="button"
+              id="btnPickActiveAvatar"
+              class="account-avatar-btn"
+              title="Alterar imagem de avatar"
+              aria-label="Alterar imagem de avatar"
+            >
+              <div class="account-avatar" id="walletAvatarBox">AC</div>
+              <span class="avatar-camera-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                  <circle cx="12" cy="13" r="4"></circle>
+                </svg>
+              </span>
+            </button>
             <div class="account-banner-info">
               <h1 class="account-name" id="walletNameView">Minha Carteira</h1>
               <p class="account-alias mono" id="walletBlockMeta">Bloco #0 · Identidade ativa</p>
             </div>
           </div>
+
+          <form id="profileNameForm" novalidate>
+            <div class="field">
+              <label for="editDisplayName">Nome de usuário</label>
+              <div class="input-group">
+                <input id="editDisplayName" type="text" maxlength="80" placeholder="Seu nome de usuário" />
+                <button type="submit" id="btnSaveDisplayName" class="btn">Salvar</button>
+              </div>
+            </div>
+          </form>
 
           <div class="field">
             <label for="walletIdFull">Identificador na Rede</label>
@@ -285,6 +343,51 @@
       }
     }
 
+    let pendingAvatarDataUrl = '';
+    const avatarFileInput = document.getElementById('walletAvatarFileInput');
+    const displayNameInput = document.getElementById('walletDisplayName');
+
+    function openAvatarPicker() {
+      avatarFileInput.click();
+    }
+
+    document.getElementById('btnPickCreateAvatar').addEventListener('click', openAvatarPicker);
+    document.getElementById('btnPickActiveAvatar').addEventListener('click', openAvatarPicker);
+
+    displayNameInput.addEventListener('input', () => {
+      const clean = WalletStore.cleanText(displayNameInput.value, 80);
+      document.getElementById('bannerTitle').textContent = clean || 'AuthChainJS';
+      const slug = clean
+        ? '@' + clean.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
+        : '@identidade-soberana';
+      document.getElementById('bannerAliasPreview').textContent = slug === '@' ? '@identidade-soberana' : slug;
+    });
+
+    avatarFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const resized = await WalletStore.resizeImageToDataUrl(file, 128);
+        const safeAvatar = WalletStore.sanitizeAvatarUrl(resized);
+        if (!safeAvatar) throw new Error('Imagem de avatar inválida.');
+
+        const w = WalletStore.loadWallet();
+        if (w.identity && w.encryptedPrivateKey) {
+          w.profile.avatar = safeAvatar;
+          WalletStore.saveWallet(w);
+          renderWalletView();
+          showNotice('Avatar atualizado na sua carteira.', 'ok');
+        } else {
+          pendingAvatarDataUrl = safeAvatar;
+          renderAvatar(document.getElementById('createAvatarBox'), safeAvatar, displayNameInput.value || 'AC');
+        }
+      } catch (err) {
+        showNotice(err.message || 'Não foi possível carregar a imagem.', 'error');
+      } finally {
+        e.target.value = '';
+      }
+    });
+
     function renderWalletView() {
       const w = WalletStore.loadWallet();
       const hasWallet = Boolean(w.identity && w.identity.id && w.encryptedPrivateKey);
@@ -297,11 +400,13 @@
         document.getElementById('headerIdentityMeta').textContent = `Bloco #${w.identity.block} · ${w.identity.id.slice(0, 12)}...`;
         document.getElementById('walletBlockMeta').textContent = `Bloco #${w.identity.block} · ${w.identity.id.slice(0, 12)}...`;
         document.getElementById('walletNameView').textContent = displayName;
+        document.getElementById('editDisplayName').value = w.profile.nickname || '';
         document.getElementById('walletIdFull').value = w.identity.id;
         document.getElementById('walletCoordsBox').textContent = JSON.stringify({ x: w.identity.x, y: w.identity.y }, null, 2);
         renderAvatar(document.getElementById('walletAvatarBox'), w.profile.avatar, displayName);
       } else {
         document.getElementById('headerIdentityMeta').textContent = 'Sem identidade';
+        renderAvatar(document.getElementById('createAvatarBox'), pendingAvatarDataUrl, displayNameInput.value || 'AC');
       }
     }
 
@@ -361,8 +466,15 @@
     document.getElementById('createWalletForm').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const btn = document.getElementById('btnCreateWallet');
+      const nickname = WalletStore.cleanText(displayNameInput.value, 80);
       const passInput = document.getElementById('newPassphrase');
       const passphrase = passInput.value;
+
+      if (!nickname) {
+        showNotice('Escolha um nome de usuário para a sua carteira.', 'error');
+        displayNameInput.focus();
+        return;
+      }
 
       if (!passphrase || passphrase.length < 4) {
         showNotice('Defina uma passphrase com pelo menos 4 caracteres para proteger sua carteira.', 'error');
@@ -387,15 +499,22 @@
         const wallet = WalletStore.loadWallet();
         wallet.identity = { id: reg.id, block: reg.block, x: reg.x, y: reg.y };
         wallet.encryptedPrivateKey = gen.encryptedPrivateKey;
+        wallet.profile.nickname = nickname;
+        if (pendingAvatarDataUrl) {
+          wallet.profile.avatar = WalletStore.sanitizeAvatarUrl(pendingAvatarDataUrl);
+        }
         WalletStore.saveWallet(wallet);
-        await WalletStore.saveSessionKeys(reg.id, {
-          signingKey: gen.keyPair.privateKey,
-          privateKeyJwk: gen.privateKeyJwk,
-          x: gen.x,
-          y: gen.y
-        }).catch(() => {});
+        if (typeof WalletStore.saveSessionKeys === 'function') {
+          await WalletStore.saveSessionKeys(reg.id, {
+            signingKey: gen.keyPair.privateKey,
+            privateKeyJwk: gen.privateKeyJwk,
+            x: gen.x,
+            y: gen.y
+          }).catch(() => {});
+        }
 
         passInput.value = '';
+        pendingAvatarDataUrl = '';
         resetCreatePassEye();
         showNotice('Carteira criada e ativada com sucesso.', 'ok');
         renderWalletView();
@@ -407,6 +526,23 @@
       }
     });
 
+    document.getElementById('profileNameForm').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const input = document.getElementById('editDisplayName');
+      const nickname = WalletStore.cleanText(input.value, 80);
+      if (!nickname) {
+        showNotice('Informe um nome de usuário válido.', 'error');
+        input.focus();
+        return;
+      }
+      const w = WalletStore.loadWallet();
+      if (!w.identity) return;
+      w.profile.nickname = nickname;
+      WalletStore.saveWallet(w);
+      renderWalletView();
+      showNotice('Nome de usuário atualizado.', 'ok');
+    });
+
     document.getElementById('verifyPassForm').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const input = document.getElementById('verifyPassphrase');
@@ -415,7 +551,7 @@
       if (!pass || !w.encryptedPrivateKey) return;
       try {
         const bundle = await AuthChainClient.unlockKeyBundle(w.encryptedPrivateKey, pass);
-        if (w.identity && w.identity.id) {
+        if (w.identity && w.identity.id && typeof WalletStore.saveSessionKeys === 'function') {
           await WalletStore.saveSessionKeys(w.identity.id, bundle).catch(() => {});
         }
         input.value = '';
@@ -459,7 +595,9 @@
         return;
       }
       localStorage.removeItem('authchain_wallet_v1');
-      WalletStore.clearSessionKeys().catch(() => {});
+      if (typeof WalletStore.clearSessionKeys === 'function') {
+        WalletStore.clearSessionKeys().catch(() => {});
+      }
       wipeArmed = false;
       btn.textContent = 'Remover deste Navegador';
       showNotice('Carteira removida deste navegador.', 'info');

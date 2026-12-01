@@ -905,6 +905,9 @@
         // Endereço hardcoded do primeiro backnode da rede AuthChainJS
         const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
 
+        const SDK_VERSION = '2026.12.01-c'
+        const boundTargets = new WeakSet()
+
         const state = {
             portalUrl: detectDefaultPortalUrl(),
             nodes: [DEFAULT_BACKBONE_URL],
@@ -1297,6 +1300,7 @@
         }
 
         return {
+            version: SDK_VERSION,
             DEFAULT_BACKBONE_URL,
 
             init(options = {}) {
@@ -1328,18 +1332,21 @@
                     if (el && typeof el.addEventListener === 'function') {
                         state.targetEl = el
                         syncTargetState()
-                        el.addEventListener('click', (ev) => {
-                            ev.preventDefault()
-                            if (state.session) {
-                                if (state.popoverOpen) {
-                                    closePopover()
+                        if (!boundTargets.has(el)) {
+                            boundTargets.add(el)
+                            el.addEventListener('click', (ev) => {
+                                ev.preventDefault()
+                                if (state.session) {
+                                    if (state.popoverOpen) {
+                                        closePopover()
+                                    } else {
+                                        openPopover()
+                                    }
                                 } else {
-                                    openPopover()
+                                    AuthChain.login().catch(() => {})
                                 }
-                            } else {
-                                AuthChain.login().catch(() => {})
-                            }
-                        })
+                            })
+                        }
                     }
                 }
 

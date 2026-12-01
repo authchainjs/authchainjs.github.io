@@ -28,8 +28,39 @@
         <span class="meta-line">1ª visita</span>
       </div>
       <p class="meta-line" style="margin-top:0;">Você ainda não tem uma carteira AuthChainJS neste navegador. Crie agora ou importe seu backup para continuar.</p>
+      <div class="account-banner" style="padding:14px 16px;margin-bottom:16px;">
+        <button
+          type="button"
+          id="btnPickObAvatar"
+          class="account-avatar-btn"
+          title="Escolher imagem de avatar"
+          aria-label="Escolher imagem de avatar"
+        >
+          <div class="account-avatar" id="obAvatarBox">
+            <img src="./assets/wallet-avatar.svg" alt="Avatar" referrerpolicy="no-referrer" />
+          </div>
+          <span class="avatar-camera-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+          </span>
+        </button>
+        <div class="account-banner-info">
+          <div class="account-name" id="obBannerTitle" style="font-size:16px;">Nova Identidade</div>
+          <div class="account-alias mono">Toque no avatar para escolher uma foto</div>
+        </div>
+      </div>
+      <input
+        id="obAvatarFileInput"
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        class="hidden"
+        aria-hidden="true"
+        tabindex="-1"
+      />
       <div class="field">
-        <label for="obNickname">Seu apelido (Nickname)</label>
+        <label for="obNickname">Nome de usuário</label>
         <input id="obNickname" type="text" maxlength="80" placeholder="Ex.: Visitante" />
       </div>
       <div class="field">
@@ -222,7 +253,9 @@
           label.appendChild(span);
           listEl.appendChild(label);
         });
-        const cached = await WalletStore.loadSessionKeys(w.identity.id).catch(() => null);
+        const cached = typeof WalletStore.loadSessionKeys === 'function'
+          ? await WalletStore.loadSessionKeys(w.identity.id).catch(() => null)
+          : null;
         if (cached && cached.signingKey) {
           activeSigningBundle = cached;
         }
@@ -234,7 +267,9 @@
         }
         document.getElementById('viewLogin').classList.remove('hidden');
       } else if (mode === 'sign') {
-        const cached = await WalletStore.loadSessionKeys(w.identity.id).catch(() => null);
+        const cached = typeof WalletStore.loadSessionKeys === 'function'
+          ? await WalletStore.loadSessionKeys(w.identity.id).catch(() => null)
+          : null;
         if (cached && cached.signingKey) {
           activeSigningBundle = cached;
         }
@@ -256,6 +291,35 @@
         document.getElementById('viewPlugin').classList.remove('hidden');
       }
     }
+
+    let pendingObAvatar = '';
+    const obAvatarFileInput = document.getElementById('obAvatarFileInput');
+    document.getElementById('btnPickObAvatar').onclick = () => obAvatarFileInput.click();
+    document.getElementById('obNickname').addEventListener('input', (e) => {
+      const clean = WalletStore.cleanText(e.target.value, 80);
+      document.getElementById('obBannerTitle').textContent = clean || 'Nova Identidade';
+    });
+    obAvatarFileInput.onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const resized = await WalletStore.resizeImageToDataUrl(file, 128);
+        const safe = WalletStore.sanitizeAvatarUrl(resized);
+        if (!safe) throw new Error('Imagem de avatar inválida.');
+        pendingObAvatar = safe;
+        const box = document.getElementById('obAvatarBox');
+        box.textContent = '';
+        const img = document.createElement('img');
+        img.src = safe;
+        img.alt = 'Avatar';
+        img.referrerPolicy = 'no-referrer';
+        box.appendChild(img);
+      } catch (err) {
+        showMsg(err.message || 'Erro ao carregar avatar', 'error');
+      } finally {
+        e.target.value = '';
+      }
+    };
 
     // First-time wallet creation right inside popup
     document.getElementById('btnOnboardCreate').onclick = async () => {
@@ -291,8 +355,10 @@
         w.identity = { id: reg.id, block: reg.block, x: reg.x, y: reg.y };
         w.encryptedPrivateKey = gen.encryptedPrivateKey;
         if (nickname) w.profile.nickname = nickname;
+        if (pendingObAvatar) w.profile.avatar = pendingObAvatar;
         WalletStore.saveWallet(w);
         passEl.value = '';
+        pendingObAvatar = '';
 
         activeSigningBundle = {
           signingKey: gen.keyPair.privateKey,
@@ -300,7 +366,9 @@
           x: gen.x,
           y: gen.y
         };
-        await WalletStore.saveSessionKeys(reg.id, activeSigningBundle).catch(() => {});
+        if (typeof WalletStore.saveSessionKeys === 'function') {
+          await WalletStore.saveSessionKeys(reg.id, activeSigningBundle).catch(() => {});
+        }
         showMsg(`Identidade criada no Bloco #${reg.block}! Finalizando autorização...`, 'ok');
         if (mode === 'login') {
           await startLoginHandshake(passphrase);
@@ -343,7 +411,9 @@
       if (!activeSigningBundle) {
         const bundle = await AuthChainClient.unlockKeyBundle(w.encryptedPrivateKey, pass);
         activeSigningBundle = bundle;
-        await WalletStore.saveSessionKeys(w.identity.id, bundle).catch(() => {});
+        if (typeof WalletStore.saveSessionKeys === 'function') {
+          await WalletStore.saveSessionKeys(w.identity.id, bundle).catch(() => {});
+        }
       }
       passEl.value = '';
       const checked = Array.from(document.querySelectorAll('#scopesChecklist input[type="checkbox"]:checked'))
@@ -380,7 +450,9 @@
         const bundle = activeSigningBundle && activeSigningBundle.signingKey
           ? activeSigningBundle
           : await AuthChainClient.unlockKeyBundle(w.encryptedPrivateKey, pass);
-        await WalletStore.saveSessionKeys(w.identity.id, bundle).catch(() => {});
+        if (typeof WalletStore.saveSessionKeys === 'function') {
+          await WalletStore.saveSessionKeys(w.identity.id, bundle).catch(() => {});
+        }
         passEl.value = '';
         const payloadText = typeof pendingSignPayload === 'string' ? pendingSignPayload : JSON.stringify(pendingSignPayload);
         const signature = await AuthChainClient.signPayload(bundle.signingKey, payloadText);

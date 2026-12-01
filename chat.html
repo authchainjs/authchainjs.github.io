@@ -1924,7 +1924,9 @@
       }
 
       // Auto-enter if already unlocked/logged in during this browser session
-      const cachedBundle = await WalletStore.loadSessionKeys(wallet.identity.id).catch(() => null);
+      const cachedBundle = typeof WalletStore.loadSessionKeys === 'function'
+        ? await WalletStore.loadSessionKeys(wallet.identity.id).catch(() => null)
+        : null;
       if (cachedBundle && cachedBundle.signingKey && cachedBundle.privateKeyJwk) {
         try {
           await enterMessengerWithBundle(cachedBundle);
@@ -1952,7 +1954,9 @@
       try {
         const bundle = await AuthChainClient.unlockKeyBundle(wallet.encryptedPrivateKey, pass);
         passEl.value = '';
-        await WalletStore.saveSessionKeys(wallet.identity.id, bundle).catch(() => {});
+        if (typeof WalletStore.saveSessionKeys === 'function') {
+          await WalletStore.saveSessionKeys(wallet.identity.id, bundle).catch(() => {});
+        }
         await enterMessengerWithBundle(bundle);
       } catch (_) {
         btn.disabled = false;
@@ -1961,7 +1965,9 @@
     });
 
     document.getElementById('btnLockChat').onclick = async () => {
-      await WalletStore.clearSessionKeys().catch(() => {});
+      if (typeof WalletStore.clearSessionKeys === 'function') {
+        await WalletStore.clearSessionKeys().catch(() => {});
+      }
       if (client) {
         try { client.disconnect(); } catch (_) {}
         client = null;
