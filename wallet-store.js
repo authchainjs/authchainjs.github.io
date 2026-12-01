@@ -8,12 +8,107 @@
     const DB_NAME = 'authchain_messenger_db'
     const DB_VERSION = 1
 
+    const HEX_ID_RE = /^[0-9a-f]{64}$/i
+    const B64U_COORD_RE = /^[A-Za-z0-9_-]{42,46}$/
+    const B64U_TOKEN_RE = /^[A-Za-z0-9_-]{12,16384}$/
+    const PLUGIN_ID_RE = /^[A-Za-z0-9._-]{1,80}$/
+    const ALLOWED_SCOPES = new Set(['nickname', 'avatar', 'publicEmail', 'links', 'bio', 'plugins'])
+
+    const RASTER_DATA_URL_RE = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i
+    const AUDIO_DATA_URL_RE = /^data:audio\/(?:webm|ogg|mpeg|mp3|wav|mp4|aac|flac)(?:;\s*codecs=[A-Za-z0-9.,_-]+)?;base64,[A-Za-z0-9+/=]+$/i
+    const VIDEO_DATA_URL_RE = /^data:video\/(?:webm|mp4|ogg)(?:;\s*codecs=[A-Za-z0-9.,_-]+)?;base64,[A-Za-z0-9+/=]+$/i
+    const SAFE_FILE_DATA_URL_RE = /^data:(?:image\/(?:png|jpeg|jpg|webp|gif)|application\/(?:pdf|octet-stream)|text\/plain);base64,[A-Za-z0-9+/=]+$/i
+
+    function isSafeString(val, maxLen = 512) {
+        return typeof val === 'string' && val.length <= maxLen
+    }
+
+    function cleanText(val, maxLen = 256) {
+        if (typeof val !== 'string') return ''
+        return val.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, maxLen)
+    }
+
+    function isValidHexId(id) {
+        return typeof id === 'string' && HEX_ID_RE.test(id.trim())
+    }
+
+    function isLoopbackHost(hostname) {
+        const h = String(hostname || '').toLowerCase()
+        return h === 'localhost' || h === '127.0.0.1' || h === '[::1]'
+    }
+
+    function sanitizeNodeUrl(rawUrl) {
+        if (typeof rawUrl !== 'string') return ''
+        const trimmed = rawUrl.trim()
+        if (!trimmed || trimmed.length > 512) return ''
+        try {
+            const parsed = new URL(trimmed)
+            if (parsed.username || parsed.password) return ''
+            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return ''
+            if (typeof window !== 'undefined' && window.location && window.location.protocol === 'https:') {
+                if (parsed.protocol !== 'https:' && !isLoopbackHost(parsed.hostname)) {
+                    return ''
+                }
+            }
+            return parsed.origin
+        } catch (_) {
+            return ''
+        }
+    }
+
+    function sanitizeHttpUrl(rawUrl, maxLen = 512) {
+        if (typeof rawUrl !== 'string') return ''
+        const trimmed = rawUrl.trim()
+        if (!trimmed || trimmed.length > maxLen) return ''
+        try {
+            const parsed = new URL(trimmed)
+            if (parsed.username || parsed.password) return ''
+            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return ''
+            return parsed.href
+        } catch (_) {
+            return ''
+        }
+    }
+
+    function sanitizeAvatarUrl(rawUrl) {
+        if (typeof rawUrl !== 'string') return ''
+        const trimmed = rawUrl.trim()
+        if (!trimmed || trimmed.length > 262144) return ''
+        if (RASTER_DATA_URL_RE.test(trimmed)) {
+            return trimmed
+        }
+        return sanitizeHttpUrl(trimmed, 1024)
+    }
+
+    function sanitizeMediaDataUrl(rawUrl, kind = 'file') {
+        if (typeof rawUrl !== 'string') return ''
+        const trimmed = rawUrl.trim()
+        if (!trimmed || trimmed.length > 16 * 1024 * 1024) return ''
+        if (kind === 'audio') {
+            return AUDIO_DATA_URL_RE.test(trimmed) ? trimmed : ''
+        }
+        if (kind === 'video') {
+            return VIDEO_DATA_URL_RE.test(trimmed) ? trimmed : ''
+        }
+        return (RASTER_DATA_URL_RE.test(trimmed) || AUDIO_DATA_URL_RE.test(trimmed) || VIDEO_DATA_URL_RE.test(trimmed) || SAFE_FILE_DATA_URL_RE.test(trimmed))
+            ? trimmed
+            : ''
+    }
+
+    function sanitizeFileName(name, fallback = 'arquivo') {
+        const base = String(name || '').split(/[/\\]/).pop() || ''
+        const cleaned = cleanText(base, 120)
+            .replace(/[:*?"<>|]/g, '_')
+            .replace(/^\.+/, '')
+        return cleaned || fallback
+    }
+
     function defaultNodes() {
         const list = []
         if (typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http')) {
-            // If hosted locally alongside the signaling node (/portal/), include current origin first
             if (!window.location.hostname.endsWith('github.io')) {
-                list.push(window.location.origin)
+                const origin = sanitizeNodeUrl(window.location.origin)
+                if (origin) list.push(origin)
             }
         }
         return list
@@ -44,29 +139,133 @@
         }
     }
 
-    function normalizeWallet(raw) {
-        const base = createEmptyWallet()
-        if (!raw || typeof raw !== 'object') {
-            return base
+    function normalizeIdentity(rawId) {
+        if (!rawId || typeof rawId !== 'object' || Array.isArray(rawId)) return null
+        const id = typeof rawId.id === 'string' ? rawId.id.trim().toLowerCase() : ''
+        const block = Number(rawId.block)
+        const x = typeof rawId.x === 'string' ? rawId.x.trim() : ''
+        const y = typeof rawId.y === 'string' ? rawId.y.trim() : ''
+        if (!HEX_ID_RE.test(id)) return null
+        if (!Number.isInteger(block) || block < 0) return null
+        if (!B64U_COORD_RE.test(x) || !B64U_COORD_RE.test(y)) return null
+        return { id, block, x, y }
+    }
+
+    function normalizeEncryptedKey(rawKey) {
+        if (!rawKey || typeof rawKey !== 'object' || Array.isArray(rawKey)) return null
+        const iterations = Number(rawKey.iterations)
+        if (rawKey.kdf !== 'PBKDF2' || rawKey.hash !== 'SHA-256') return null
+        if (!Number.isInteger(iterations) || iterations < 1000 || iterations > 5000000) return null
+        if (!B64U_TOKEN_RE.test(String(rawKey.salt || '')) ||
+            !B64U_TOKEN_RE.test(String(rawKey.iv || '')) ||
+            !B64U_TOKEN_RE.test(String(rawKey.ciphertext || ''))) {
+            return null
         }
         return {
-            ...base,
-            ...raw,
-            nodes: Array.isArray(raw.nodes) && raw.nodes.length ? raw.nodes : base.nodes,
+            kdf: 'PBKDF2',
+            hash: 'SHA-256',
+            iterations,
+            salt: String(rawKey.salt),
+            iv: String(rawKey.iv),
+            ciphertext: String(rawKey.ciphertext)
+        }
+    }
+
+    function normalizeContacts(rawContacts) {
+        if (!Array.isArray(rawContacts)) return []
+        const seen = new Set()
+        const out = []
+        for (const item of rawContacts) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+            const id = typeof item.id === 'string' ? item.id.trim().toLowerCase() : ''
+            if (!HEX_ID_RE.test(id) || seen.has(id)) continue
+            seen.add(id)
+            const x = B64U_COORD_RE.test(String(item.x || '')) ? String(item.x) : ''
+            const y = B64U_COORD_RE.test(String(item.y || '')) ? String(item.y) : ''
+            const status = item.status === 'blocked' ? 'blocked' : 'accepted'
+            out.push({
+                id,
+                x,
+                y,
+                nickname: cleanText(item.nickname || '', 80),
+                avatar: sanitizeAvatarUrl(item.avatar || ''),
+                status,
+                addedAt: isSafeString(item.addedAt, 64) ? item.addedAt : new Date().toISOString()
+            })
+            if (out.length >= 250) break
+        }
+        return out
+    }
+
+    function normalizePlugins(rawPlugins) {
+        if (!Array.isArray(rawPlugins)) return []
+        const seen = new Set()
+        const out = []
+        for (const item of rawPlugins) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+            const id = cleanText(item.id || '', 80)
+            if (!PLUGIN_ID_RE.test(id) || seen.has(id)) continue
+            seen.add(id)
+            const origin = sanitizeNodeUrl(item.origin || '')
+            const scopes = Array.isArray(item.scopes)
+                ? Array.from(new Set(item.scopes.map(s => cleanText(String(s || ''), 40)).filter(s => ALLOWED_SCOPES.has(s))))
+                : ['nickname', 'avatar']
+            out.push({
+                id,
+                name: cleanText(item.name || id, 80),
+                origin,
+                entryUrl: sanitizeHttpUrl(item.entryUrl || '', 512),
+                scopes,
+                enabled: item.enabled !== false,
+                addedAt: isSafeString(item.addedAt, 64) ? item.addedAt : new Date().toISOString(),
+                data: {}
+            })
+            if (out.length >= 100) break
+        }
+        return out
+    }
+
+    function normalizeWallet(raw) {
+        const base = createEmptyWallet()
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            return base
+        }
+
+        const rawNodes = Array.isArray(raw.nodes) ? raw.nodes : base.nodes
+        const nodes = []
+        for (const candidate of rawNodes) {
+            const clean = sanitizeNodeUrl(candidate)
+            if (clean && !nodes.includes(clean)) {
+                nodes.push(clean)
+            }
+            if (nodes.length >= 20) break
+        }
+
+        const rawProfile = (raw.profile && typeof raw.profile === 'object' && !Array.isArray(raw.profile)) ? raw.profile : {}
+        const rawLinks = (rawProfile.links && typeof rawProfile.links === 'object' && !Array.isArray(rawProfile.links)) ? rawProfile.links : {}
+        const rawSettings = (raw.settings && typeof raw.settings === 'object' && !Array.isArray(raw.settings)) ? raw.settings : {}
+
+        return {
+            version: 1,
+            nodes: nodes.length ? nodes : base.nodes,
+            identity: normalizeIdentity(raw.identity),
+            encryptedPrivateKey: normalizeEncryptedKey(raw.encryptedPrivateKey),
             profile: {
-                ...base.profile,
-                ...(raw.profile || {}),
+                nickname: cleanText(rawProfile.nickname || '', 80),
+                avatar: sanitizeAvatarUrl(rawProfile.avatar || ''),
+                publicEmail: cleanText(rawProfile.publicEmail || '', 120),
                 links: {
-                    ...base.profile.links,
-                    ...((raw.profile && raw.profile.links) || {})
-                }
+                    website: sanitizeHttpUrl(rawLinks.website || '', 256),
+                    github: sanitizeHttpUrl(rawLinks.github || '', 256),
+                    social: sanitizeHttpUrl(rawLinks.social || '', 256)
+                },
+                bio: cleanText(rawProfile.bio || '', 300)
             },
             settings: {
-                ...base.settings,
-                ...(raw.settings || {})
+                announcePresence: Boolean(rawSettings.announcePresence)
             },
-            contacts: Array.isArray(raw.contacts) ? raw.contacts : [],
-            plugins: Array.isArray(raw.plugins) ? raw.plugins : []
+            contacts: normalizeContacts(raw.contacts),
+            plugins: normalizePlugins(raw.plugins)
         }
     }
 
@@ -89,19 +288,20 @@
     async function resolveNodeUrl(preferredUrl = '') {
         const wallet = loadWallet()
         const candidates = []
-        if (preferredUrl) candidates.push(preferredUrl)
-        for (const n of wallet.nodes) {
-            if (n && !candidates.includes(n)) candidates.push(n)
-        }
-        if (typeof window !== 'undefined' && !window.location.hostname.endsWith('github.io')) {
-            if (!candidates.includes(window.location.origin)) {
-                candidates.push(window.location.origin)
+        const addCandidate = (raw) => {
+            const clean = sanitizeNodeUrl(raw)
+            if (clean && !candidates.includes(clean)) {
+                candidates.push(clean)
             }
         }
 
-        for (const candidate of candidates) {
-            const base = String(candidate).trim().replace(/\/+$/, '')
-            if (!base) continue
+        if (preferredUrl) addCandidate(preferredUrl)
+        for (const n of wallet.nodes) addCandidate(n)
+        if (typeof window !== 'undefined' && window.location && !window.location.hostname.endsWith('github.io')) {
+            addCandidate(window.location.origin)
+        }
+
+        for (const base of candidates) {
             try {
                 const res = await fetch(`${base}/health`)
                 if (res.ok) {
@@ -113,9 +313,9 @@
             } catch (_) {}
         }
         if (candidates.length > 0) {
-            return String(candidates[0]).trim().replace(/\/+$/, '')
+            return candidates[0]
         }
-        throw new Error('Configure pelo menos um nó AuthChainJS ativo (ex.: https://seu-servidor.com) na aba Rede.')
+        throw new Error('Nenhum servidor AuthChainJS disponível no momento.')
     }
 
     function filterProfileByScopes(wallet, scopes = []) {
@@ -123,11 +323,18 @@
         const has = (name) => allowAll || scopes.includes(name)
         const p = wallet.profile || {}
         const out = {}
-        if (has('nickname')) out.nickname = p.nickname || ''
-        if (has('avatar')) out.avatar = p.avatar || ''
-        if (has('publicEmail')) out.publicEmail = p.publicEmail || ''
-        if (has('links')) out.links = p.links || {}
-        if (has('bio') || allowAll) out.bio = p.bio || ''
+        if (has('nickname')) out.nickname = cleanText(p.nickname || '', 80)
+        if (has('avatar')) out.avatar = sanitizeAvatarUrl(p.avatar || '')
+        if (has('publicEmail')) out.publicEmail = cleanText(p.publicEmail || '', 120)
+        if (has('links')) {
+            const links = p.links || {}
+            out.links = {
+                website: sanitizeHttpUrl(links.website || '', 256),
+                github: sanitizeHttpUrl(links.github || '', 256),
+                social: sanitizeHttpUrl(links.social || '', 256)
+            }
+        }
+        if (has('bio') || allowAll) out.bio = cleanText(p.bio || '', 300)
 
         const enabledPlugins = has('plugins')
             ? (wallet.plugins || []).filter(pl => pl && pl.enabled !== false)
@@ -159,6 +366,10 @@
 
     function resizeImageToDataUrl(file, maxSize = 128) {
         return new Promise((resolve, reject) => {
+            if (!file || typeof file.type !== 'string' || !file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+                reject(new Error('Formato de imagem não suportado.'))
+                return
+            }
             const reader = new FileReader()
             reader.onload = () => {
                 const img = new Image()
@@ -235,7 +446,7 @@
         })
     }
 
-    root.WalletStore = {
+    const exported = {
         loadWallet,
         saveWallet,
         createEmptyWallet,
@@ -244,6 +455,13 @@
         filterProfileByScopes,
         buildSignedProfilePackage,
         resizeImageToDataUrl,
+        isValidHexId,
+        sanitizeNodeUrl,
+        sanitizeHttpUrl,
+        sanitizeAvatarUrl,
+        sanitizeMediaDataUrl,
+        sanitizeFileName,
+        cleanText,
         outbox: {
             add: (item) => dbPut('outbox', item),
             remove: (msgId) => dbDelete('outbox', msgId),
@@ -253,5 +471,10 @@
             save: (msg) => dbPut('messages', msg),
             listAll: () => dbGetAll('messages')
         }
+    }
+
+    root.WalletStore = exported
+    if (typeof module === 'object' && module.exports) {
+        module.exports = exported
     }
 }(typeof window !== 'undefined' ? window : globalThis))

@@ -3,303 +3,213 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AuthChainJS — Carteira & Identidade Descentralizada</title>
+  <title>AuthChainJS — Carteira</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <a href="./index.html" class="topbar-brand">AuthChainJS</a>
-    <nav class="topbar-nav" aria-label="Navegação da Carteira">
-      <button type="button" class="nav-tab active" data-tab="wallet">Carteira</button>
-      <button type="button" class="nav-tab" data-tab="profile">Perfil</button>
-      <button type="button" class="nav-tab" data-tab="contacts">Contatos</button>
-      <button type="button" class="nav-tab" data-tab="plugins">Plugins</button>
-      <button type="button" class="nav-tab" data-tab="network">Rede</button>
-    </nav>
+    <div class="topbar-brand-group">
+      <a href="./index.html" class="topbar-brand">AuthChainJS</a>
+      <span class="topbar-meta mono" id="headerIdentityMeta">Sem identidade</span>
+    </div>
     <div class="topbar-action">
-      <a href="./chat.html" target="authchain_messenger" class="btn btn-primary">Abrir Mensageiro</a>
+      <button
+        type="button"
+        id="btnToggleSidebar"
+        class="btn btn-sm"
+        aria-expanded="true"
+        aria-controls="networkSidebar"
+      >
+        Informações da Rede
+      </button>
     </div>
   </header>
 
-  <main class="container">
-    <div class="page-header">
-      <div>
-        <h1>Carteira de Identidade</h1>
-        <p id="walletSubtitle">Suas chaves ECDSA P-256 cifradas localmente com PBKDF2 + Salt.</p>
-      </div>
-      <div class="meta-line mono" id="headerIdentityMeta">Nenhuma chave registrada</div>
-    </div>
+  <div id="appShell" class="app-shell">
+    <main class="wallet-main">
+      <div class="wallet-container">
+        <div id="globalNotice" class="notice hidden" role="status" aria-live="polite"></div>
 
-    <div id="globalNotice" class="notice hidden"></div>
+        <!-- UNREGISTERED: BANNER + PASSPHRASE ONLY -->
+        <section id="createWalletView" class="onboarding-card" aria-labelledby="bannerTitle">
+          <div class="banner-media">
+            <img
+              id="walletBannerImg"
+              src="./assets/wallet-banner.jpg"
+              alt="Ilustração arquitetônica representando identidade digital soberana"
+              referrerpolicy="no-referrer"
+            />
+          </div>
+          <div class="banner-body">
+            <p class="identity-kicker">AuthChainJS · <span class="mono">@identidade-soberana</span></p>
+            <h1 id="bannerTitle" class="banner-title">Crie sua carteira AuthChainJS</h1>
+            <p class="banner-copy">
+              Proteja sua identidade pessoal com uma passphrase única. Sua chave é criada localmente e registrada automaticamente na rede.
+            </p>
 
-    <!-- TAB: WALLET -->
-    <section id="tab-wallet" class="tab-view">
-      <div id="createWalletPanel" class="panel">
-        <div class="panel-header">
-          <h2 class="panel-title">Criar Nova Identidade na Blockchain</h2>
-          <span class="meta-line">ECDSA P-256 · PBKDF2 + Salt · Proof-of-Work</span>
-        </div>
-        <div class="grid-2">
-          <div>
-            <div class="field">
-              <label for="newNickname">Apelido inicial (salvo só na sua carteira)</label>
-              <input id="newNickname" type="text" placeholder="Ex.: Lauro" />
-            </div>
-            <div class="field">
-              <label for="newPassphrase">Senha da carteira (PBKDF2 com 300.000 iterações + Salt)</label>
-              <input id="newPassphrase" type="password" placeholder="Mínimo recomendado: 8 caracteres" />
-            </div>
-            <div class="field">
-              <label for="newNodeUrl">Nó AuthChainJS para registro</label>
-              <input id="newNodeUrl" type="url" placeholder="https://seu-servidor.com" />
-            </div>
-            <div class="btn-row">
-              <button type="button" id="btnCreateWallet" class="btn btn-primary">Gerar Chave, Resolver PoW e Registrar</button>
-            </div>
-          </div>
-          <div>
-            <div class="notice">
-              A chave privada nunca sai do seu navegador. Ela é cifrada localmente com <strong>AES-256-GCM</strong> derivada por <strong>PBKDF2 + Salt</strong>. Apenas as coordenadas públicas <span class="mono">(x, y)</span> vão para o ledger após resolver o desafio anti-spam (PoW).
-            </div>
-            <div class="field">
-              <label for="importJsonFile">Já tem uma carteira? Importar Backup (.json)</label>
-              <input id="importJsonFile" type="file" accept="application/json,.json" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div id="existingWalletPanel" class="panel hidden">
-        <div class="panel-header">
-          <h2 class="panel-title">Identidade Ativa</h2>
-          <span class="meta-line mono" id="walletBlockMeta">Bloco #0</span>
-        </div>
-        <div class="grid-2">
-          <div>
-            <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;">
-              <div class="avatar-preview" id="walletAvatarBox">AC</div>
-              <div style="min-width:0;">
-                <div style="font-size:17px;font-weight:700;" id="walletNameView">Sem apelido</div>
-                <div class="meta-line mono" id="walletIdShort" style="word-break:break-all;"></div>
-              </div>
-            </div>
-            <div class="field">
-              <label>ID completo na Blockchain</label>
-              <input id="walletIdFull" type="text" readonly class="mono" />
-            </div>
-            <div class="field">
-              <label>Coordenada Pública X / Y</label>
-              <pre class="code-box" id="walletCoordsBox"></pre>
-            </div>
-          </div>
-          <div>
-            <div class="field">
-              <label for="verifyPassphrase">Testar desbloqueio da chave privada local</label>
-              <input id="verifyPassphrase" type="password" placeholder="Digite sua passphrase para testar" />
-            </div>
-            <div class="btn-row" style="margin-bottom:18px;">
-              <button type="button" id="btnTestUnlock" class="btn">Desbloquear e Testar</button>
-              <button type="button" id="btnCopyId" class="btn">Copiar ID</button>
-            </div>
-            <div class="panel-header" style="margin-top:8px;">
-              <h3 class="panel-title" style="font-size:14px;">Backup e Portabilidade</h3>
-            </div>
-            <div class="btn-row">
-              <button type="button" id="btnExportBackup" class="btn btn-dark">Exportar Backup (.json)</button>
-              <label class="btn" style="margin:0;">
-                Importar outro Backup
-                <input id="reimportJsonFile" type="file" accept="application/json,.json" class="hidden" />
-              </label>
-              <button type="button" id="btnWipeWallet" class="btn btn-danger">Apagar deste Navegador</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB: PROFILE -->
-    <section id="tab-profile" class="tab-view hidden">
-      <div class="panel">
-        <div class="panel-header">
-          <h2 class="panel-title">Perfil Público Portátil</h2>
-          <span class="meta-line">Armazenado localmente · Compartilhado apenas sob consentimento no login</span>
-        </div>
-        <div class="grid-2">
-          <div>
-            <div class="field">
-              <label for="profNickname">Nickname / Nome de exibição</label>
-              <input id="profNickname" type="text" placeholder="Como você quer aparecer nos sites e chat" />
-            </div>
-            <div class="field">
-              <label for="profEmail">E-mail público (opcional)</label>
-              <input id="profEmail" type="email" placeholder="contato@seudominio.com" />
-            </div>
-            <div class="field">
-              <label for="profBio">Bio curta</label>
-              <textarea id="profBio" placeholder="Desenvolvedor, autor, etc."></textarea>
-            </div>
-          </div>
-          <div>
-            <div class="field">
-              <label>Avatar (URL ou envio de imagem redimensionada no navegador para 128px)</label>
-              <div style="display:flex;gap:12px;align-items:center;margin-bottom:10px;">
-                <div class="avatar-preview" id="profAvatarPreview">AC</div>
-                <div style="flex:1;">
-                  <input id="profAvatarUrl" type="text" placeholder="https://... ou data:image/..." style="margin-bottom:8px;" />
-                  <input id="profAvatarFile" type="file" accept="image/*" />
+            <form id="createWalletForm" novalidate>
+              <div class="field">
+                <label for="newPassphrase">Passphrase da carteira</label>
+                <div class="input-group">
+                  <input
+                    id="newPassphrase"
+                    type="password"
+                    autocomplete="new-password"
+                    placeholder="Defina uma passphrase (mínimo 4 caracteres)"
+                    required
+                  />
+                  <button type="button" id="btnTogglePass" class="btn" aria-label="Mostrar ou ocultar passphrase">Mostrar</button>
                 </div>
               </div>
-            </div>
-            <div class="field">
-              <label for="profWebsite">Site pessoal</label>
-              <input id="profWebsite" type="url" placeholder="https://subversivo58.github.io" />
-            </div>
-            <div class="field">
-              <label for="profGithub">GitHub</label>
-              <input id="profGithub" type="url" placeholder="https://github.com/..." />
-            </div>
-            <div class="field">
-              <label for="profSocial">Outro link social</label>
-              <input id="profSocial" type="url" placeholder="https://..." />
-            </div>
+              <button type="submit" id="btnCreateWallet" class="btn btn-primary" style="width:100%;">
+                Criar Carteira
+              </button>
+            </form>
           </div>
-        </div>
-        <div class="btn-row">
-          <button type="button" id="btnSaveProfile" class="btn btn-primary">Salvar Perfil na Carteira</button>
-        </div>
-      </div>
-    </section>
+        </section>
 
-    <!-- TAB: CONTACTS & PRESENCE -->
-    <section id="tab-contacts" class="tab-view hidden">
-      <div class="panel">
-        <div class="panel-header">
-          <h2 class="panel-title">Presença e Contatos P2P</h2>
-          <span class="meta-line">Chaves públicas verificadas na blockchain para E2EE</span>
-        </div>
-        <div class="list-row" style="padding-top:0;">
-          <div>
-            <div style="font-weight:600;">Anunciar quando estiver online na rede federada</div>
-            <div class="meta-line">Quando desligado, seu status permanece oculto (modo discreto).</div>
-          </div>
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px;">
-            <input id="chkAnnouncePresence" type="checkbox" style="width:18px;height:18px;" />
-            <span id="presenceLabel">Desativado</span>
-          </label>
-        </div>
-        <div class="grid-2" style="margin-top:16px;">
-          <div>
-            <div class="field">
-              <label for="addContactId">Adicionar contato pelo ID da Blockchain</label>
-              <input id="addContactId" type="text" class="mono" placeholder="Hash SHA-256 de 64 caracteres do bloco" />
+        <!-- REGISTERED: WALLET DATA -->
+        <section id="activeWalletView" class="panel hidden" aria-labelledby="walletNameView">
+          <div class="panel-header">
+            <div>
+              <h1 class="panel-title">Minha Carteira</h1>
+              <span class="meta-line mono" id="walletBlockMeta">Bloco #0</span>
             </div>
-            <div class="field">
-              <label for="addContactNickname">Apelido local para o contato</label>
-              <input id="addContactNickname" type="text" placeholder="Ex.: Maria" />
-            </div>
-            <button type="button" id="btnAddContact" class="btn btn-primary">Buscar Chave na Blockchain e Adicionar</button>
+            <span class="meta-line">Identidade registrada</span>
           </div>
-          <div>
-            <h3 class="panel-title" style="font-size:14px;margin-bottom:8px;">Contatos Salvos</h3>
-            <div id="contactsList"></div>
-          </div>
-        </div>
-      </div>
-    </section>
 
-    <!-- TAB: PLUGINS -->
-    <section id="tab-plugins" class="tab-view hidden">
-      <div class="panel">
-        <div class="panel-header">
-          <h2 class="panel-title">Integrações e Plugins (plugaddin.github.io)</h2>
-          <span class="meta-line">Campo <span class="mono">plugins[]</span> da carteira · Isolado sem acesso à chave privada</span>
-        </div>
-        <div class="grid-2">
-          <div>
-            <div class="field">
-              <label for="plugId">ID do Plugin</label>
-              <input id="plugId" type="text" placeholder="Ex.: plugaddin-comments" />
-            </div>
-            <div class="field">
-              <label for="plugName">Nome</label>
-              <input id="plugName" type="text" placeholder="Ex.: PlugAddin Comments" />
-            </div>
-            <div class="field">
-              <label for="plugOrigin">Origem (URL base)</label>
-              <input id="plugOrigin" type="url" placeholder="https://plugaddin.github.io" />
-            </div>
-            <div class="field">
-              <label for="plugScopes">Escopos permitidos (separados por vírgula)</label>
-              <input id="plugScopes" type="text" value="nickname, avatar" />
-            </div>
-            <button type="button" id="btnAddPlugin" class="btn btn-primary">Adicionar ao Array de Plugins</button>
-          </div>
-          <div>
-            <h3 class="panel-title" style="font-size:14px;margin-bottom:8px;">Plugins Registrados na Carteira</h3>
-            <div id="pluginsList"></div>
-            <div class="field" style="margin-top:16px;">
-              <label>Objeto JSON atual (<span class="mono">wallet.plugins</span>)</label>
-              <pre class="code-box" id="pluginsJsonBox">[]</pre>
+          <div class="identity-head">
+            <div class="avatar-preview" id="walletAvatarBox">AC</div>
+            <div style="min-width:0;flex:1;">
+              <h2 class="wallet-name" id="walletNameView">Identidade Pessoal</h2>
+              <div class="meta-line mono" id="walletIdShort" style="word-break:break-all;"></div>
             </div>
           </div>
-        </div>
-      </div>
-    </section>
 
-    <!-- TAB: NETWORK -->
-    <section id="tab-network" class="tab-view hidden">
-      <div class="panel">
-        <div class="panel-header">
-          <h2 class="panel-title">Servidores Federados Configurados</h2>
-          <span class="meta-line">Fallback automático entre nós com o mesmo ledger</span>
-        </div>
-        <div class="grid-2">
-          <div>
+          <div class="field">
+            <label for="walletIdFull">Identificador na Rede</label>
+            <div class="input-group">
+              <input id="walletIdFull" type="text" readonly class="mono" />
+              <button type="button" id="btnCopyId" class="btn">Copiar ID</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Chave Pública</label>
+            <pre class="code-box" id="walletCoordsBox"></pre>
+          </div>
+
+          <hr class="wallet-divider" />
+
+          <form id="verifyPassForm" novalidate>
             <div class="field">
-              <label for="addNodeInput">Adicionar URL de servidor AuthChainJS (HTTPS recomendado)</label>
-              <input id="addNodeInput" type="url" placeholder="https://node2.seudominio.com" />
+              <label for="verifyPassphrase">Verificar passphrase local</label>
+              <div class="input-group">
+                <input
+                  id="verifyPassphrase"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="Digite sua passphrase para confirmar"
+                />
+                <button type="submit" id="btnTestUnlock" class="btn">Verificar</button>
+              </div>
             </div>
-            <div class="btn-row">
-              <button type="button" id="btnAddNode" class="btn btn-primary">Adicionar Servidor</button>
-              <button type="button" id="btnRefreshNet" class="btn">Consultar Rede Agora</button>
-            </div>
-            <div id="nodesList" style="margin-top:16px;"></div>
+          </form>
+
+          <div class="btn-row">
+            <button type="button" id="btnExportBackup" class="btn btn-dark">Exportar Backup</button>
+            <button type="button" id="btnWipeWallet" class="btn btn-danger">Remover deste Navegador</button>
           </div>
-          <div>
-            <h3 class="panel-title" style="font-size:14px;margin-bottom:8px;">Estado do Nó Ativo</h3>
-            <pre class="code-box" id="networkStatusBox">Clique em "Consultar Rede Agora" para inspecionar o nó e últimos blocos.</pre>
+        </section>
+      </div>
+    </main>
+
+    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- COLLAPSIBLE SIDEBAR: NETWORK INFO ONLY -->
+    <aside id="networkSidebar" class="network-sidebar" aria-label="Informações da Rede">
+      <div class="sidebar-inner">
+        <div class="sidebar-header">
+          <h2 class="sidebar-title">Informações da Rede</h2>
+          <button type="button" id="btnCloseSidebar" class="btn btn-sm sidebar-close-btn" aria-label="Fechar painel da rede">Fechar</button>
+        </div>
+
+        <div class="net-stat-list">
+          <div class="net-stat">
+            <div class="net-label">Estado</div>
+            <div class="net-value" id="netStatusText">Consultando rede...</div>
+          </div>
+
+          <div class="net-stat">
+            <div class="net-label">Nó Conectado</div>
+            <div class="net-value mono" id="netNodeText">—</div>
+          </div>
+
+          <div class="net-stat">
+            <div class="net-label">Blocos Registrados</div>
+            <div class="net-value mono" id="netChainLength">—</div>
+          </div>
+
+          <div class="net-stat">
+            <div class="net-label">Último Bloco</div>
+            <div class="net-value mono" id="netLastBlock">—</div>
+          </div>
+
+          <div class="net-stat">
+            <div class="net-label">Peers na Federação</div>
+            <div class="net-value mono" id="netPeersCount">0</div>
+            <ul id="netPeersList" class="net-peers-list"></ul>
           </div>
         </div>
+
+        <button type="button" id="btnRefreshNet" class="btn btn-sm">Atualizar Rede</button>
       </div>
-    </section>
-  </main>
+    </aside>
+  </div>
 
   <script src="./sdk/authchain.js"></script>
   <script src="./wallet-store.js"></script>
   <script>
+    const appShell = document.getElementById('appShell');
+    const toggleSidebarBtn = document.getElementById('btnToggleSidebar');
+    const closeSidebarBtn = document.getElementById('btnCloseSidebar');
+    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
     const noticeEl = document.getElementById('globalNotice');
+    const bannerImg = document.getElementById('walletBannerImg');
+
+    bannerImg.onerror = () => {
+      bannerImg.style.display = 'none';
+    };
+
     function showNotice(msg, kind = 'info') {
       noticeEl.textContent = msg;
       noticeEl.className = `notice ${kind === 'ok' ? 'ok' : (kind === 'error' ? 'error' : '')}`;
       noticeEl.classList.remove('hidden');
     }
 
-    // Tabs
-    document.querySelectorAll('.nav-tab').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        const target = btn.dataset.tab;
-        document.querySelectorAll('.tab-view').forEach(v => v.classList.add('hidden'));
-        document.getElementById(`tab-${target}`).classList.remove('hidden');
-      });
+    function setSidebarOpen(open) {
+      appShell.classList.toggle('sidebar-collapsed', !open);
+      toggleSidebarBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    // Start collapsed on mobile, open on desktop
+    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 900px)').matches) {
+      setSidebarOpen(false);
+    }
+
+    toggleSidebarBtn.addEventListener('click', () => {
+      const isCollapsed = appShell.classList.contains('sidebar-collapsed');
+      setSidebarOpen(isCollapsed);
     });
+    closeSidebarBtn.addEventListener('click', () => setSidebarOpen(false));
+    sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
 
     function renderAvatar(boxEl, avatarUrl, fallbackText) {
       boxEl.textContent = '';
-      if (avatarUrl) {
+      const safeAvatar = WalletStore.sanitizeAvatarUrl(avatarUrl || '');
+      if (safeAvatar) {
         const img = document.createElement('img');
-        img.src = avatarUrl;
+        img.src = safeAvatar;
         img.alt = fallbackText || 'Avatar';
         img.referrerPolicy = 'no-referrer';
         img.onerror = () => {
@@ -311,387 +221,192 @@
       }
     }
 
-    function renderAll() {
+    function renderWalletView() {
       const w = WalletStore.loadWallet();
       const hasWallet = Boolean(w.identity && w.identity.id && w.encryptedPrivateKey);
 
-      document.getElementById('createWalletPanel').classList.toggle('hidden', hasWallet);
-      document.getElementById('existingWalletPanel').classList.toggle('hidden', !hasWallet);
+      document.getElementById('createWalletView').classList.toggle('hidden', hasWallet);
+      document.getElementById('activeWalletView').classList.toggle('hidden', !hasWallet);
 
       if (hasWallet) {
+        const displayName = w.profile.nickname || 'Identidade Pessoal';
         document.getElementById('headerIdentityMeta').textContent = `Bloco #${w.identity.block} · ${w.identity.id.slice(0, 12)}...`;
         document.getElementById('walletBlockMeta').textContent = `Bloco #${w.identity.block}`;
-        document.getElementById('walletNameView').textContent = w.profile.nickname || 'Identidade sem apelido';
-        document.getElementById('walletIdShort').textContent = w.identity.id;
+        document.getElementById('walletNameView').textContent = displayName;
+        document.getElementById('walletIdShort').textContent = `${w.identity.id.slice(0, 18)}...${w.identity.id.slice(-10)}`;
         document.getElementById('walletIdFull').value = w.identity.id;
         document.getElementById('walletCoordsBox').textContent = JSON.stringify({ x: w.identity.x, y: w.identity.y }, null, 2);
-        renderAvatar(document.getElementById('walletAvatarBox'), w.profile.avatar, w.profile.nickname || 'AC');
+        renderAvatar(document.getElementById('walletAvatarBox'), w.profile.avatar, displayName);
       } else {
-        document.getElementById('headerIdentityMeta').textContent = 'Nenhuma chave registrada';
-        if (!document.getElementById('newNodeUrl').value && w.nodes[0]) {
-          document.getElementById('newNodeUrl').value = w.nodes[0];
-        }
-      }
-
-      // Profile fields
-      document.getElementById('profNickname').value = w.profile.nickname || '';
-      document.getElementById('profEmail').value = w.profile.publicEmail || '';
-      document.getElementById('profBio').value = w.profile.bio || '';
-      document.getElementById('profAvatarUrl').value = w.profile.avatar || '';
-      document.getElementById('profWebsite').value = (w.profile.links && w.profile.links.website) || '';
-      document.getElementById('profGithub').value = (w.profile.links && w.profile.links.github) || '';
-      document.getElementById('profSocial').value = (w.profile.links && w.profile.links.social) || '';
-      renderAvatar(document.getElementById('profAvatarPreview'), w.profile.avatar, w.profile.nickname || 'AC');
-
-      // Presence & Contacts
-      const chk = document.getElementById('chkAnnouncePresence');
-      chk.checked = Boolean(w.settings && w.settings.announcePresence);
-      document.getElementById('presenceLabel').textContent = chk.checked ? 'Anunciando online' : 'Modo discreto (offline)';
-
-      const contactsEl = document.getElementById('contactsList');
-      if (!w.contacts.length) {
-        contactsEl.innerHTML = '<div class="notice">Nenhum contato salvo ainda. Adicione pelo ID ou aceite uma chamada no Mensageiro.</div>';
-      } else {
-        contactsEl.innerHTML = '';
-        w.contacts.forEach((c, idx) => {
-          const row = document.createElement('div');
-          row.className = 'list-row';
-          row.innerHTML = `
-            <div style="min-width:0;">
-              <div style="font-weight:600;">${c.nickname || c.id.slice(0, 12)} · <span class="meta-line">${c.status === 'blocked' ? 'Bloqueado' : 'Aceito'}</span></div>
-              <div class="meta-line mono" style="font-size:12px;">${c.id.slice(0, 20)}...</div>
-            </div>
-            <div class="btn-row">
-              <a class="btn" href="./chat.html?to=${encodeURIComponent(c.id)}" target="authchain_messenger">Chat</a>
-              <button type="button" class="btn" data-toggle-contact="${idx}">${c.status === 'blocked' ? 'Desbloquear' : 'Bloquear'}</button>
-              <button type="button" class="btn btn-danger" data-del-contact="${idx}">Remover</button>
-            </div>
-          `;
-          contactsEl.appendChild(row);
-        });
-        contactsEl.querySelectorAll('[data-toggle-contact]').forEach(btn => {
-          btn.onclick = () => {
-            const wallet = WalletStore.loadWallet();
-            const i = Number(btn.dataset.toggleContact);
-            wallet.contacts[i].status = wallet.contacts[i].status === 'blocked' ? 'accepted' : 'blocked';
-            WalletStore.saveWallet(wallet);
-            renderAll();
-          };
-        });
-        contactsEl.querySelectorAll('[data-del-contact]').forEach(btn => {
-          btn.onclick = () => {
-            const wallet = WalletStore.loadWallet();
-            wallet.contacts.splice(Number(btn.dataset.delContact), 1);
-            WalletStore.saveWallet(wallet);
-            renderAll();
-          };
-        });
-      }
-
-      // Plugins
-      const pluginsEl = document.getElementById('pluginsList');
-      document.getElementById('pluginsJsonBox').textContent = JSON.stringify(w.plugins, null, 2);
-      if (!w.plugins.length) {
-        pluginsEl.innerHTML = '<div class="notice">Nenhum plugin vinculado. Sites ou plugaddin.github.io podem solicitar vínculo via AuthChain.requestPluginInstall().</div>';
-      } else {
-        pluginsEl.innerHTML = '';
-        w.plugins.forEach((pl, idx) => {
-          const row = document.createElement('div');
-          row.className = 'list-row';
-          row.innerHTML = `
-            <div style="min-width:0;">
-              <div style="font-weight:600;">${pl.name || pl.id} · <span class="meta-line">${pl.enabled === false ? 'Desativado' : 'Ativo'}</span></div>
-              <div class="meta-line">${pl.origin || ''} · Escopos: ${(pl.scopes || []).join(', ')}</div>
-            </div>
-            <div class="btn-row">
-              <button type="button" class="btn" data-toggle-plugin="${idx}">${pl.enabled === false ? 'Ativar' : 'Pausar'}</button>
-              <button type="button" class="btn btn-danger" data-del-plugin="${idx}">Remover</button>
-            </div>
-          `;
-          pluginsEl.appendChild(row);
-        });
-        pluginsEl.querySelectorAll('[data-toggle-plugin]').forEach(btn => {
-          btn.onclick = () => {
-            const wallet = WalletStore.loadWallet();
-            const i = Number(btn.dataset.togglePlugin);
-            wallet.plugins[i].enabled = wallet.plugins[i].enabled === false;
-            WalletStore.saveWallet(wallet);
-            renderAll();
-          };
-        });
-        pluginsEl.querySelectorAll('[data-del-plugin]').forEach(btn => {
-          btn.onclick = () => {
-            const wallet = WalletStore.loadWallet();
-            wallet.plugins.splice(Number(btn.dataset.delPlugin), 1);
-            WalletStore.saveWallet(wallet);
-            renderAll();
-          };
-        });
-      }
-
-      // Nodes
-      const nodesEl = document.getElementById('nodesList');
-      nodesEl.innerHTML = '';
-      if (!w.nodes.length) {
-        nodesEl.innerHTML = '<div class="notice">Nenhum nó salvo. Adicione a URL HTTPS de um servidor AuthChainJS.</div>';
-      } else {
-        w.nodes.forEach((url, idx) => {
-          const row = document.createElement('div');
-          row.className = 'list-row';
-          row.innerHTML = `
-            <span class="mono" style="font-size:13px;word-break:break-all;">${url}</span>
-            <button type="button" class="btn btn-danger" data-del-node="${idx}">Remover</button>
-          `;
-          nodesEl.appendChild(row);
-        });
-        nodesEl.querySelectorAll('[data-del-node]').forEach(btn => {
-          btn.onclick = () => {
-            const wallet = WalletStore.loadWallet();
-            wallet.nodes.splice(Number(btn.dataset.delNode), 1);
-            WalletStore.saveWallet(wallet);
-            renderAll();
-          };
-        });
+        document.getElementById('headerIdentityMeta').textContent = 'Sem identidade';
       }
     }
 
-    // Create Wallet
-    document.getElementById('btnCreateWallet').onclick = async () => {
+    async function refreshNetworkInfo() {
+      const statusEl = document.getElementById('netStatusText');
+      const nodeEl = document.getElementById('netNodeText');
+      const lenEl = document.getElementById('netChainLength');
+      const lastEl = document.getElementById('netLastBlock');
+      const countEl = document.getElementById('netPeersCount');
+      const peersListEl = document.getElementById('netPeersList');
+
+      statusEl.textContent = 'Consultando rede...';
+      try {
+        const nodeUrl = await WalletStore.resolveNodeUrl();
+        const [healthRes, peersRes, chainRes] = await Promise.all([
+          fetch(`${nodeUrl}/health`),
+          fetch(`${nodeUrl}/api/peers`),
+          fetch(`${nodeUrl}/api/chain`)
+        ]);
+        if (!healthRes.ok) throw new Error('Nó indisponível');
+        const health = await healthRes.json();
+        const peersData = peersRes.ok ? await peersRes.json() : { peers: [] };
+        const chainData = chainRes.ok ? await chainRes.json() : { length: 0, lastBlockHash: '' };
+
+        statusEl.textContent = health && health.ready ? 'Rede online' : 'Inicializando';
+        nodeEl.textContent = nodeUrl;
+        lenEl.textContent = String(typeof chainData.length === 'number' ? chainData.length : 0);
+        lastEl.textContent = chainData.lastBlockHash ? `${String(chainData.lastBlockHash).slice(0, 16)}...` : '—';
+
+        const peers = Array.isArray(peersData.peers) ? peersData.peers : [];
+        countEl.textContent = String(peers.length);
+        peersListEl.textContent = '';
+
+        if (!peers.length) {
+          const li = document.createElement('li');
+          li.textContent = 'Operando em nó único';
+          peersListEl.appendChild(li);
+        } else {
+          peers.forEach(p => {
+            const li = document.createElement('li');
+            li.className = 'mono';
+            const label = (p && (p.url || p.nodeId)) ? String(p.url || p.nodeId) : 'Peer conectado';
+            li.textContent = label;
+            peersListEl.appendChild(li);
+          });
+        }
+      } catch (_) {
+        statusEl.textContent = 'Rede indisponível';
+        nodeEl.textContent = '—';
+        lenEl.textContent = '—';
+        lastEl.textContent = '—';
+        countEl.textContent = '0';
+        peersListEl.textContent = '';
+      }
+    }
+
+    // Show/hide passphrase toggle
+    document.getElementById('btnTogglePass').addEventListener('click', () => {
+      const input = document.getElementById('newPassphrase');
+      const btn = document.getElementById('btnTogglePass');
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+      btn.textContent = isHidden ? 'Ocultar' : 'Mostrar';
+    });
+
+    // Automatic key generation + blockchain registration behind the scenes
+    document.getElementById('createWalletForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
       const btn = document.getElementById('btnCreateWallet');
-      const nickname = document.getElementById('newNickname').value.trim();
-      const passphrase = document.getElementById('newPassphrase').value;
-      const nodeUrlInput = document.getElementById('newNodeUrl').value.trim().replace(/\/+$/, '');
+      const passInput = document.getElementById('newPassphrase');
+      const passphrase = passInput.value;
 
       if (!passphrase || passphrase.length < 4) {
-        return showNotice('Informe uma senha (passphrase) com pelo menos 4 caracteres para proteger a chave privada.', 'error');
+        showNotice('Defina uma passphrase com pelo menos 4 caracteres para proteger sua carteira.', 'error');
+        passInput.focus();
+        return;
       }
 
       btn.disabled = true;
+      showNotice('Criando sua carteira...', 'info');
       try {
-        const wallet = WalletStore.loadWallet();
-        if (nodeUrlInput && !wallet.nodes.includes(nodeUrlInput)) {
-          wallet.nodes.unshift(nodeUrlInput);
-          WalletStore.saveWallet(wallet);
-        }
-        const activeNode = await WalletStore.resolveNodeUrl(nodeUrlInput);
-        showNotice('Derivando PBKDF2 + Salt e gerando par de chaves ECDSA P-256...', 'info');
+        const activeNode = await WalletStore.resolveNodeUrl();
         const gen = await AuthChainClient.generateKeyPair({ passphrase });
         const client = new AuthChainClient({ serverUrl: activeNode });
 
+        showNotice('Registrando sua identidade na rede...', 'info');
         const reg = await client.registerPublicKey({
           x: gen.x,
           y: gen.y,
-          privateKey: gen.keyPair.privateKey,
-          onChallenge: (c) => showNotice(`Resolvendo Proof-of-Work anti-spam (dificuldade ${c.difficulty})...`, 'info')
+          privateKey: gen.keyPair.privateKey
         });
 
+        const wallet = WalletStore.loadWallet();
         wallet.identity = { id: reg.id, block: reg.block, x: reg.x, y: reg.y };
         wallet.encryptedPrivateKey = gen.encryptedPrivateKey;
-        if (nickname) wallet.profile.nickname = nickname;
         WalletStore.saveWallet(wallet);
-        document.getElementById('newPassphrase').value = '';
-        showNotice(`Carteira criada e registrada no Bloco #${reg.block} (${reg.powAttempts} tentativas PoW).`, 'ok');
-        renderAll();
+
+        passInput.value = '';
+        passInput.type = 'password';
+        document.getElementById('btnTogglePass').textContent = 'Mostrar';
+        showNotice('Carteira criada e ativada com sucesso.', 'ok');
+        renderWalletView();
+        refreshNetworkInfo();
       } catch (err) {
-        showNotice(err.message || 'Erro ao criar carteira', 'error');
+        showNotice(err.message || 'Não foi possível criar a carteira neste momento.', 'error');
       } finally {
         btn.disabled = false;
       }
-    };
+    });
 
-    // Import Backup
-    async function handleImportFile(file) {
-      if (!file) return;
-      try {
-        const text = await file.text();
-        const parsed = JSON.parse(text);
-        if (!parsed.identity || !parsed.encryptedPrivateKey) {
-          throw new Error('Arquivo JSON inválido: precisa conter identity e encryptedPrivateKey.');
-        }
-        WalletStore.saveWallet(parsed);
-        showNotice('Backup importado com sucesso para este navegador.', 'ok');
-        renderAll();
-      } catch (err) {
-        showNotice(err.message || 'Falha ao importar backup', 'error');
-      }
-    }
-    document.getElementById('importJsonFile').onchange = (e) => handleImportFile(e.target.files[0]);
-    document.getElementById('reimportJsonFile').onchange = (e) => handleImportFile(e.target.files[0]);
-
-    // Test unlock
-    document.getElementById('btnTestUnlock').onclick = async () => {
-      const pass = document.getElementById('verifyPassphrase').value;
+    document.getElementById('verifyPassForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const input = document.getElementById('verifyPassphrase');
+      const pass = input.value;
       const w = WalletStore.loadWallet();
+      if (!pass || !w.encryptedPrivateKey) return;
       try {
         await AuthChainClient.unlockKeyBundle(w.encryptedPrivateKey, pass);
-        showNotice('Senha correta: chave privada desbloqueada localmente com sucesso.', 'ok');
+        input.value = '';
+        showNotice('Passphrase confirmada com sucesso.', 'ok');
       } catch (_) {
-        showNotice('Senha incorreta ou dados corrompidos.', 'error');
+        showNotice('Passphrase incorreta.', 'error');
       }
-    };
+    });
 
-    document.getElementById('btnCopyId').onclick = async () => {
+    document.getElementById('btnCopyId').addEventListener('click', async () => {
       const id = document.getElementById('walletIdFull').value;
       if (id && navigator.clipboard) {
         await navigator.clipboard.writeText(id);
-        showNotice('ID copiado para a área de transferência.', 'ok');
+        showNotice('Identificador copiado.', 'ok');
       }
-    };
+    });
 
-    document.getElementById('btnExportBackup').onclick = () => {
+    document.getElementById('btnExportBackup').addEventListener('click', () => {
       const w = WalletStore.loadWallet();
       const blob = new Blob([JSON.stringify(w, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      const blobUrl = URL.createObjectURL(blob);
+      a.href = blobUrl;
       a.download = `authchain-wallet-${(w.identity && w.identity.id.slice(0, 8)) || 'backup'}.json`;
       a.click();
-      URL.revokeObjectURL(a.href);
-      showNotice('Backup cifrado exportado. Guarde o arquivo JSON e sua passphrase em segurança.', 'ok');
-    };
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      showNotice('Backup exportado. Guarde o arquivo e sua passphrase em segurança.', 'ok');
+    });
 
     let wipeArmed = false;
-    document.getElementById('btnWipeWallet').onclick = () => {
+    document.getElementById('btnWipeWallet').addEventListener('click', () => {
       const btn = document.getElementById('btnWipeWallet');
       if (!wipeArmed) {
         wipeArmed = true;
-        btn.textContent = 'Confirmar remoção local?';
-        setTimeout(() => { wipeArmed = false; btn.textContent = 'Apagar deste Navegador'; }, 4000);
+        btn.textContent = 'Confirmar remoção?';
+        setTimeout(() => {
+          wipeArmed = false;
+          btn.textContent = 'Remover deste Navegador';
+        }, 4000);
         return;
       }
       localStorage.removeItem('authchain_wallet_v1');
       wipeArmed = false;
-      btn.textContent = 'Apagar deste Navegador';
+      btn.textContent = 'Remover deste Navegador';
       showNotice('Carteira removida deste navegador.', 'info');
-      renderAll();
-    };
+      renderWalletView();
+    });
 
-    // Save Profile
-    document.getElementById('profAvatarFile').onchange = async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      try {
-        const dataUrl = await WalletStore.resizeImageToDataUrl(file, 128);
-        document.getElementById('profAvatarUrl').value = dataUrl;
-        renderAvatar(document.getElementById('profAvatarPreview'), dataUrl, document.getElementById('profNickname').value);
-        showNotice('Avatar redimensionado localmente (128px). Clique em "Salvar Perfil na Carteira".', 'ok');
-      } catch (err) {
-        showNotice(err.message, 'error');
-      }
-    };
+    document.getElementById('btnRefreshNet').addEventListener('click', refreshNetworkInfo);
 
-    document.getElementById('btnSaveProfile').onclick = () => {
-      const w = WalletStore.loadWallet();
-      w.profile = {
-        nickname: document.getElementById('profNickname').value.trim(),
-        avatar: document.getElementById('profAvatarUrl').value.trim(),
-        publicEmail: document.getElementById('profEmail').value.trim(),
-        bio: document.getElementById('profBio').value.trim(),
-        links: {
-          website: document.getElementById('profWebsite').value.trim(),
-          github: document.getElementById('profGithub').value.trim(),
-          social: document.getElementById('profSocial').value.trim()
-        }
-      };
-      WalletStore.saveWallet(w);
-      showNotice('Perfil salvo na carteira local.', 'ok');
-      renderAll();
-    };
-
-    // Presence & Contacts
-    document.getElementById('chkAnnouncePresence').onchange = (e) => {
-      const w = WalletStore.loadWallet();
-      w.settings.announcePresence = e.target.checked;
-      WalletStore.saveWallet(w);
-      renderAll();
-      showNotice(e.target.checked ? 'Presença online ativada para conexões no Mensageiro.' : 'Modo discreto ativado.', 'ok');
-    };
-
-    document.getElementById('btnAddContact').onclick = async () => {
-      const id = document.getElementById('addContactId').value.trim();
-      const nick = document.getElementById('addContactNickname').value.trim();
-      if (!id) return showNotice('Informe o ID da blockchain do contato.', 'error');
-      try {
-        const nodeUrl = await WalletStore.resolveNodeUrl();
-        const res = await fetch(`${nodeUrl}/api/keys/${encodeURIComponent(id)}`);
-        if (!res.ok) throw new Error('Identidade não encontrada no ledger deste nó.');
-        const data = await res.json();
-        const w = WalletStore.loadWallet();
-        const idx = w.contacts.findIndex(c => c.id === data.id);
-        const entry = {
-          id: data.id,
-          x: data.publicKey.x,
-          y: data.publicKey.y,
-          nickname: nick || `Contato ${data.id.slice(0, 8)}`,
-          avatar: '',
-          status: 'accepted',
-          addedAt: new Date().toISOString()
-        };
-        if (idx >= 0) w.contacts[idx] = { ...w.contacts[idx], ...entry };
-        else w.contacts.push(entry);
-        WalletStore.saveWallet(w);
-        document.getElementById('addContactId').value = '';
-        document.getElementById('addContactNickname').value = '';
-        showNotice('Chave pública do contato validada na blockchain e salva.', 'ok');
-        renderAll();
-      } catch (err) {
-        showNotice(err.message, 'error');
-      }
-    };
-
-    // Plugins
-    document.getElementById('btnAddPlugin').onclick = () => {
-      const id = document.getElementById('plugId').value.trim();
-      const name = document.getElementById('plugName').value.trim();
-      const origin = document.getElementById('plugOrigin').value.trim();
-      const scopes = document.getElementById('plugScopes').value.split(',').map(s => s.trim()).filter(Boolean);
-      if (!id || !origin) return showNotice('Informe ID e Origem do plugin.', 'error');
-      const w = WalletStore.loadWallet();
-      const idx = w.plugins.findIndex(p => p.id === id);
-      const item = { id, name: name || id, origin, scopes, enabled: true, addedAt: new Date().toISOString(), data: {} };
-      if (idx >= 0) w.plugins[idx] = { ...w.plugins[idx], ...item };
-      else w.plugins.push(item);
-      WalletStore.saveWallet(w);
-      document.getElementById('plugId').value = '';
-      document.getElementById('plugName').value = '';
-      document.getElementById('plugOrigin').value = '';
-      showNotice('Plugin registrado no campo plugins[] da carteira.', 'ok');
-      renderAll();
-    };
-
-    // Network
-    document.getElementById('btnAddNode').onclick = () => {
-      const url = document.getElementById('addNodeInput').value.trim().replace(/\/+$/, '');
-      if (!url) return;
-      const w = WalletStore.loadWallet();
-      if (!w.nodes.includes(url)) {
-        w.nodes.unshift(url);
-        WalletStore.saveWallet(w);
-      }
-      document.getElementById('addNodeInput').value = '';
-      renderAll();
-    };
-
-    document.getElementById('btnRefreshNet').onclick = async () => {
-      try {
-        const nodeUrl = await WalletStore.resolveNodeUrl();
-        const [health, peers, chain] = await Promise.all([
-          fetch(`${nodeUrl}/health`).then(r => r.json()),
-          fetch(`${nodeUrl}/api/peers`).then(r => r.json()),
-          fetch(`${nodeUrl}/api/chain`).then(r => r.json())
-        ]);
-        document.getElementById('networkStatusBox').textContent = JSON.stringify({
-          activeNode: nodeUrl,
-          health,
-          peers,
-          chainLength: chain.length,
-          lastBlocks: (chain.blocks || []).slice(-3)
-        }, null, 2);
-      } catch (err) {
-        document.getElementById('networkStatusBox').textContent = `Erro: ${err.message}`;
-      }
-    };
-
-    renderAll();
+    renderWalletView();
+    refreshNetworkInfo();
   </script>
 </body>
 </html>
