@@ -1,4 +1,0 @@
-    body { padding: 16px; background: var(--bg); }
-    .popup-wrap { max-width: 430px; margin: 0 auto; }
-    .scope-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
-    .scope-item:last-child { border-bottom: none; }

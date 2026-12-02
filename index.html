@@ -1,614 +1,208 @@
 <!doctype html>
 <html lang="en-US">
-<head>
-  <meta charset="UTF-8" />
-  <link rel="icon" type="image/webp" href="./assets/authchainjs.webp" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AuthChainJS — Carteira</title>
-  <link rel="stylesheet" href="./styles.css" />
-</head>
-<body>
-  <header class="topbar">
-    <div class="topbar-brand-group">
-      <button
-        type="button"
-        id="btnToggleSidebar"
-        class="icon-btn"
-        aria-expanded="true"
-        aria-controls="networkSidebar"
-        aria-label="Alternar informações da rede"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="3" width="18" height="18" rx="3"></rect>
-          <line x1="9" y1="3" x2="9" y2="21"></line>
-        </svg>
-        <span>Rede</span>
-      </button>
-      <a href="./index.html" class="topbar-brand">AuthChainJS</a>
-    </div>
-    <div class="topbar-action">
-      <span class="topbar-meta mono" id="headerIdentityMeta">Sem identidade</span>
-    </div>
-  </header>
-
-  <div id="appShell" class="app-shell">
-    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
-
-    <!-- LEFT COLLAPSIBLE SIDEBAR: NETWORK INFO ONLY -->
-    <aside id="networkSidebar" class="network-sidebar" aria-label="Informações da Rede">
-      <div class="sidebar-inner">
-        <div class="sidebar-header">
-          <h2 class="sidebar-title">Informações da Rede</h2>
-          <button type="button" id="btnCloseSidebar" class="btn btn-sm sidebar-close-btn" aria-label="Fechar painel da rede">Fechar</button>
-        </div>
-
-        <div class="net-stat-list">
-          <div class="net-stat">
-            <div class="net-label">Estado</div>
-            <div class="net-value" id="netStatusText">Consultando rede...</div>
-          </div>
-
-          <div class="net-stat">
-            <div class="net-label">Nó Conectado</div>
-            <div class="net-value mono" id="netNodeText">—</div>
-          </div>
-
-          <div class="net-stat">
-            <div class="net-label">Blocos Registrados</div>
-            <div class="net-value mono" id="netChainLength">—</div>
-          </div>
-
-          <div class="net-stat">
-            <div class="net-label">Último Bloco</div>
-            <div class="net-value mono" id="netLastBlock">—</div>
-          </div>
-
-          <div class="net-stat">
-            <div class="net-label">Peers na Federação</div>
-            <div class="net-value mono" id="netPeersCount">0</div>
-            <ul id="netPeersList" class="net-peers-list"></ul>
-          </div>
-        </div>
-
-        <button type="button" id="btnRefreshNet" class="btn btn-sm">Atualizar Rede</button>
-      </div>
-    </aside>
-
-    <main class="wallet-main">
-      <div class="wallet-container">
-        <div id="globalNotice" class="notice hidden" role="status" aria-live="polite"></div>
-
-        <!-- UNREGISTERED: ROUNDED USER-ACCOUNT BANNER + AVATAR CAMERA PICKER + USERNAME + PASSPHRASE -->
-        <section id="createWalletView" class="onboarding-card" aria-labelledby="bannerTitle">
-          <div class="account-banner">
-            <button
-              type="button"
-              id="btnPickCreateAvatar"
-              class="account-avatar-btn"
-              title="Escolher imagem de avatar"
-              aria-label="Escolher imagem de avatar"
-            >
-              <div class="account-avatar" id="createAvatarBox">
-                <img
-                  id="walletBannerImg"
-                  src="./assets/wallet-avatar.svg"
-                  alt="Avatar da carteira"
-                  referrerpolicy="no-referrer"
-                />
-              </div>
-              <span class="avatar-camera-badge" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-                  <circle cx="12" cy="13" r="4"></circle>
-                </svg>
-              </span>
-            </button>
-            <div class="account-banner-info">
-              <h1 id="bannerTitle" class="account-name">AuthChainJS</h1>
-              <p class="account-alias mono" id="bannerAliasPreview">@identidade-soberana</p>
-            </div>
-          </div>
-
-          <input
-            id="walletAvatarFileInput"
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            class="hidden"
-            aria-hidden="true"
-            tabindex="-1"
-          />
-
-          <p class="banner-invite">
-            Escolha seu avatar e nome de usuário para criar sua carteira. Tudo é configurado automaticamente em segundos.
-          </p>
-
-          <form id="createWalletForm" novalidate>
-            <div class="field">
-              <label for="walletDisplayName">Nome de usuário</label>
-              <input
-                id="walletDisplayName"
-                type="text"
-                maxlength="80"
-                autocomplete="username"
-                placeholder="Como você quer aparecer nos aplicativos"
-                required
-              />
-            </div>
-            <div class="field">
-              <label for="newPassphrase">Passphrase da carteira</label>
-              <div class="password-input-wrap">
-                <input
-                  id="newPassphrase"
-                  type="password"
-                  autocomplete="new-password"
-                  placeholder="Digite uma passphrase (mínimo 4 caracteres)"
-                  required
-                />
-                <button
-                  type="button"
-                  id="btnTogglePass"
-                  class="password-eye-btn"
-                  aria-label="Mostrar passphrase"
-                  aria-pressed="false"
-                >
-                  <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                  </svg>
-                  <svg class="icon-eye-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path>
-                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path>
-                    <line x1="1" y1="1" x2="23" y2="23"></line>
-                  </svg>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>AuthChainJS — Carteira</title>
+        <meta name="application-name" content="AuthChainJS" />
+        <meta name="apple-mobile-web-app-title" content="AuthChainJS" />
+        <meta name="title" content="AuthChainJS — Carteira" />
+        <meta property="og:site_name" content="AuthChainJS" />
+        <meta property="og:title" content="AuthChainJS — Carteira" />
+        <link rel="icon" type="image/x-icon" href="./authchainjs.ico" />
+        <link rel="shortcut icon" type="image/x-icon" href="./authchainjs.ico" />
+        <link rel="icon" type="image/webp" href="./assets/authchainjs.webp" />
+        <link rel="stylesheet" href="./styles.css" />
+    </head>
+    <body>
+        <header class="topbar">
+            <div class="topbar-brand-group">
+                <button type="button" id="btnToggleSidebar" class="icon-btn" aria-expanded="true" aria-controls="networkSidebar" aria-label="Alternar informações da rede">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                        <line x1="9" y1="3" x2="9" y2="21"></line>
+                    </svg>
+                    <span>Rede</span>
                 </button>
-              </div>
+                <a href="./index.html" class="topbar-brand">AuthChainJS</a>
             </div>
-            <button type="submit" id="btnCreateWallet" class="btn btn-primary" style="width:100%;">
-              Criar Carteira
-            </button>
-          </form>
-        </section>
-
-        <!-- REGISTERED: ROUNDED USER-ACCOUNT WALLET DATA -->
-        <section id="activeWalletView" class="panel hidden" aria-labelledby="walletNameView">
-          <div class="account-banner">
-            <button
-              type="button"
-              id="btnPickActiveAvatar"
-              class="account-avatar-btn"
-              title="Alterar imagem de avatar"
-              aria-label="Alterar imagem de avatar"
-            >
-              <div class="account-avatar" id="walletAvatarBox">AC</div>
-              <span class="avatar-camera-badge" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-                  <circle cx="12" cy="13" r="4"></circle>
-                </svg>
-              </span>
-            </button>
-            <div class="account-banner-info">
-              <h1 class="account-name" id="walletNameView">Minha Carteira</h1>
-              <p class="account-alias mono" id="walletBlockMeta">Bloco #0 · Identidade ativa</p>
+            <div class="topbar-action">
+                <span class="topbar-meta mono" id="headerIdentityMeta">Sem identidade</span>
             </div>
-          </div>
+        </header>
 
-          <form id="profileNameForm" novalidate>
-            <div class="field">
-              <label for="editDisplayName">Nome de usuário</label>
-              <div class="input-group">
-                <input id="editDisplayName" type="text" maxlength="80" placeholder="Seu nome de usuário" />
-                <button type="submit" id="btnSaveDisplayName" class="btn">Salvar</button>
-              </div>
-            </div>
-          </form>
+        <div id="appShell" class="app-shell">
+            <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
-          <div class="field">
-            <label for="walletIdFull">Identificador na Rede</label>
-            <div class="input-group">
-              <input id="walletIdFull" type="text" readonly class="mono" />
-              <button type="button" id="btnCopyId" class="btn">Copiar ID</button>
-            </div>
-          </div>
+            <!-- LEFT COLLAPSIBLE SIDEBAR: NETWORK INFO ONLY -->
+            <aside id="networkSidebar" class="network-sidebar" aria-label="Informações da Rede">
+                <div class="sidebar-inner">
+                    <div class="sidebar-header">
+                        <h2 class="sidebar-title">Informações da Rede</h2>
+                        <button type="button" id="btnCloseSidebar" class="btn btn-sm sidebar-close-btn" aria-label="Fechar painel da rede">Fechar</button>
+                    </div>
 
-          <div class="field">
-            <label>Chave Pública</label>
-            <pre class="code-box" id="walletCoordsBox"></pre>
-          </div>
+                    <div class="net-stat-list">
+                        <div class="net-stat">
+                            <div class="net-label">Estado</div>
+                            <div class="net-value" id="netStatusText">Consultando rede...</div>
+                        </div>
 
-          <hr class="wallet-divider" />
+                        <div class="net-stat">
+                            <div class="net-label">Nó Conectado</div>
+                            <div class="net-value mono" id="netNodeText">—</div>
+                        </div>
 
-          <form id="verifyPassForm" novalidate>
-            <div class="field">
-              <label for="verifyPassphrase">Confirmar passphrase</label>
-              <div class="input-group">
-                <div class="password-input-wrap" style="flex:1;">
-                  <input
-                    id="verifyPassphrase"
-                    type="password"
-                    autocomplete="current-password"
-                    placeholder="Digite sua passphrase"
-                  />
-                  <button
-                    type="button"
-                    id="btnToggleVerifyPass"
-                    class="password-eye-btn"
-                    aria-label="Mostrar passphrase"
-                    aria-pressed="false"
-                  >
-                    <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path>
-                      <circle cx="12" cy="12" r="3"></circle>
-                    </svg>
-                    <svg class="icon-eye-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path>
-                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path>
-                      <line x1="1" y1="1" x2="23" y2="23"></line>
-                    </svg>
-                  </button>
+                        <div class="net-stat">
+                            <div class="net-label">Blocos Registrados</div>
+                            <div class="net-value mono" id="netChainLength">—</div>
+                        </div>
+
+                        <div class="net-stat">
+                            <div class="net-label">Último Bloco</div>
+                            <div class="net-value mono" id="netLastBlock">—</div>
+                        </div>
+
+                        <div class="net-stat">
+                            <div class="net-label">Peers na Federação</div>
+                            <div class="net-value mono" id="netPeersCount">0</div>
+                            <ul id="netPeersList" class="net-peers-list"></ul>
+                        </div>
+                    </div>
+
+                    <button type="button" id="btnRefreshNet" class="btn btn-sm">Atualizar Rede</button>
                 </div>
-                <button type="submit" id="btnTestUnlock" class="btn">Verificar</button>
-              </div>
-            </div>
-          </form>
+            </aside>
 
-          <div class="btn-row">
-            <button type="button" id="btnExportBackup" class="btn btn-dark">Exportar Backup</button>
-            <button type="button" id="btnWipeWallet" class="btn btn-danger">Remover deste Navegador</button>
-          </div>
-        </section>
-      </div>
-    </main>
-  </div>
+            <main class="wallet-main">
+                <div class="wallet-container">
+                    <div id="globalNotice" class="notice hidden" role="status" aria-live="polite"></div>
 
-  <script src="./sdk/authchain.js"></script>
-  <script src="./wallet-store.js"></script>
-  <script>
-    const appShell = document.getElementById('appShell');
-    const toggleSidebarBtn = document.getElementById('btnToggleSidebar');
-    const closeSidebarBtn = document.getElementById('btnCloseSidebar');
-    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
-    const noticeEl = document.getElementById('globalNotice');
+                    <!-- UNREGISTERED: ROUNDED USER-ACCOUNT BANNER + AVATAR CAMERA PICKER + USERNAME + PASSPHRASE -->
+                    <section id="createWalletView" class="onboarding-card" aria-labelledby="bannerTitle">
+                        <div class="account-banner">
+                            <button type="button" id="btnPickCreateAvatar" class="account-avatar-btn" title="Escolher imagem de avatar" aria-label="Escolher imagem de avatar">
+                                <div class="account-avatar" id="createAvatarBox">
+                                    <img id="walletBannerImg" src="./assets/wallet-avatar.svg" alt="Avatar da carteira" referrerpolicy="no-referrer" />
+                                </div>
+                                <span class="avatar-camera-badge" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                                        <circle cx="12" cy="13" r="4"></circle>
+                                    </svg>
+                                </span>
+                            </button>
+                            <div class="account-banner-info">
+                                <h1 id="bannerTitle" class="account-name">AuthChainJS</h1>
+                                <p class="account-alias mono" id="bannerAliasPreview">@identidade-soberana</p>
+                            </div>
+                        </div>
 
-    function showNotice(msg, kind = 'info') {
-      noticeEl.textContent = msg;
-      noticeEl.className = `notice ${kind === 'ok' ? 'ok' : (kind === 'error' ? 'error' : '')}`;
-      noticeEl.classList.remove('hidden');
-    }
+                        <input id="walletAvatarFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" aria-hidden="true" tabindex="-1" />
 
-    function setSidebarOpen(open) {
-      appShell.classList.toggle('sidebar-collapsed', !open);
-      toggleSidebarBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    }
+                        <p class="banner-invite">Escolha seu avatar e nome de usuário para criar sua carteira. Tudo é configurado automaticamente em segundos.</p>
 
-    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 900px)').matches) {
-      setSidebarOpen(false);
-    }
+                        <form id="createWalletForm" novalidate>
+                            <div class="field">
+                                <label for="walletDisplayName">Nome de usuário</label>
+                                <input id="walletDisplayName" type="text" maxlength="80" autocomplete="username" placeholder="Como você quer aparecer nos aplicativos" required />
+                            </div>
+                            <div class="field">
+                                <label for="newPassphrase">Passphrase da carteira</label>
+                                <div class="password-input-wrap">
+                                    <input id="newPassphrase" type="password" autocomplete="new-password" placeholder="Digite uma passphrase (mínimo 4 caracteres)" required />
+                                    <button type="button" id="btnTogglePass" class="password-eye-btn" aria-label="Mostrar passphrase" aria-pressed="false">
+                                        <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path>
+                                            <circle cx="12" cy="12" r="3"></circle>
+                                        </svg>
+                                        <svg class="icon-eye-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path>
+                                            <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path>
+                                            <line x1="1" y1="1" x2="23" y2="23"></line>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <button type="submit" id="btnCreateWallet" class="btn btn-primary btn-full">Criar Carteira</button>
+                        </form>
+                    </section>
 
-    toggleSidebarBtn.addEventListener('click', () => {
-      const isCollapsed = appShell.classList.contains('sidebar-collapsed');
-      setSidebarOpen(isCollapsed);
-    });
-    closeSidebarBtn.addEventListener('click', () => setSidebarOpen(false));
-    sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
+                    <!-- REGISTERED: ROUNDED USER-ACCOUNT WALLET DATA -->
+                    <section id="activeWalletView" class="panel hidden" aria-labelledby="walletNameView">
+                        <div class="account-banner">
+                            <button type="button" id="btnPickActiveAvatar" class="account-avatar-btn" title="Alterar imagem de avatar" aria-label="Alterar imagem de avatar">
+                                <div class="account-avatar" id="walletAvatarBox">AC</div>
+                                <span class="avatar-camera-badge" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                                        <circle cx="12" cy="13" r="4"></circle>
+                                    </svg>
+                                </span>
+                            </button>
+                            <div class="account-banner-info">
+                                <h1 class="account-name" id="walletNameView">Minha Carteira</h1>
+                                <p class="account-alias mono" id="walletBlockMeta">Bloco #0 · Identidade ativa</p>
+                            </div>
+                        </div>
 
-    function wirePasswordEye(inputEl, btnEl) {
-      const resetEye = () => {
-        inputEl.type = 'password';
-        btnEl.setAttribute('aria-pressed', 'false');
-        btnEl.setAttribute('aria-label', 'Mostrar passphrase');
-        btnEl.querySelector('.icon-eye-open').classList.remove('hidden');
-        btnEl.querySelector('.icon-eye-off').classList.add('hidden');
-      };
-      btnEl.addEventListener('click', () => {
-        const show = inputEl.type === 'password';
-        inputEl.type = show ? 'text' : 'password';
-        btnEl.setAttribute('aria-pressed', show ? 'true' : 'false');
-        btnEl.setAttribute('aria-label', show ? 'Ocultar passphrase' : 'Mostrar passphrase');
-        btnEl.querySelector('.icon-eye-open').classList.toggle('hidden', show);
-        btnEl.querySelector('.icon-eye-off').classList.toggle('hidden', !show);
-      });
-      return resetEye;
-    }
+                        <form id="profileNameForm" novalidate>
+                            <div class="field">
+                                <label for="editDisplayName">Nome de usuário</label>
+                                <div class="input-group">
+                                    <input id="editDisplayName" type="text" maxlength="80" placeholder="Seu nome de usuário" />
+                                    <button type="submit" id="btnSaveDisplayName" class="btn">Salvar</button>
+                                </div>
+                            </div>
+                        </form>
 
-    const resetCreatePassEye = wirePasswordEye(
-      document.getElementById('newPassphrase'),
-      document.getElementById('btnTogglePass')
-    );
-    const resetVerifyPassEye = wirePasswordEye(
-      document.getElementById('verifyPassphrase'),
-      document.getElementById('btnToggleVerifyPass')
-    );
+                        <div class="field">
+                            <label for="walletIdFull">Identificador na Rede</label>
+                            <div class="input-group">
+                                <input id="walletIdFull" type="text" readonly class="mono" />
+                                <button type="button" id="btnCopyId" class="btn">Copiar ID</button>
+                            </div>
+                        </div>
 
-    function renderAvatar(boxEl, avatarUrl, fallbackText) {
-      boxEl.textContent = '';
-      const safeAvatar = WalletStore.sanitizeAvatarUrl(avatarUrl || '');
-      if (safeAvatar) {
-        const img = document.createElement('img');
-        img.src = safeAvatar;
-        img.alt = fallbackText || 'Avatar';
-        img.referrerPolicy = 'no-referrer';
-        img.onerror = () => {
-          boxEl.textContent = (fallbackText || 'AC').slice(0, 2).toUpperCase();
-        };
-        boxEl.appendChild(img);
-      } else {
-        const img = document.createElement('img');
-        img.src = './assets/wallet-avatar.svg';
-        img.alt = fallbackText || 'Avatar';
-        img.referrerPolicy = 'no-referrer';
-        img.onerror = () => {
-          boxEl.textContent = (fallbackText || 'AC').slice(0, 2).toUpperCase();
-        };
-        boxEl.appendChild(img);
-      }
-    }
+                        <div class="field">
+                            <label>Chave Pública</label>
+                            <pre class="code-box" id="walletCoordsBox"></pre>
+                        </div>
 
-    let pendingAvatarDataUrl = '';
-    const avatarFileInput = document.getElementById('walletAvatarFileInput');
-    const displayNameInput = document.getElementById('walletDisplayName');
+                        <hr class="wallet-divider" />
 
-    function openAvatarPicker() {
-      avatarFileInput.click();
-    }
+                        <form id="verifyPassForm" novalidate>
+                            <div class="field">
+                                <label for="verifyPassphrase">Confirmar passphrase</label>
+                                <div class="input-group">
+                                    <div class="password-input-wrap">
+                                        <input id="verifyPassphrase" type="password" autocomplete="current-password" placeholder="Digite sua passphrase" />
+                                        <button type="button" id="btnToggleVerifyPass" class="password-eye-btn" aria-label="Mostrar passphrase" aria-pressed="false">
+                                            <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path>
+                                                <circle cx="12" cy="12" r="3"></circle>
+                                            </svg>
+                                            <svg class="icon-eye-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path>
+                                                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path>
+                                                <line x1="1" y1="1" x2="23" y2="23"></line>
+                                            </svg>
+                                        </button>
+                                    </div>
+                                    <button type="submit" id="btnTestUnlock" class="btn">Verificar</button>
+                                </div>
+                            </div>
+                        </form>
 
-    document.getElementById('btnPickCreateAvatar').addEventListener('click', openAvatarPicker);
-    document.getElementById('btnPickActiveAvatar').addEventListener('click', openAvatarPicker);
+                        <div class="btn-row">
+                            <button type="button" id="btnExportBackup" class="btn btn-dark">Exportar Backup</button>
+                            <button type="button" id="btnWipeWallet" class="btn btn-danger">Remover deste Navegador</button>
+                        </div>
+                    </section>
+                </div>
+            </main>
+        </div>
 
-    displayNameInput.addEventListener('input', () => {
-      const clean = WalletStore.cleanText(displayNameInput.value, 80);
-      document.getElementById('bannerTitle').textContent = clean || 'AuthChainJS';
-      const slug = clean
-        ? '@' + clean.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
-        : '@identidade-soberana';
-      document.getElementById('bannerAliasPreview').textContent = slug === '@' ? '@identidade-soberana' : slug;
-    });
-
-    avatarFileInput.addEventListener('change', async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      try {
-        const resized = await WalletStore.resizeImageToDataUrl(file, 128);
-        const safeAvatar = WalletStore.sanitizeAvatarUrl(resized);
-        if (!safeAvatar) throw new Error('Imagem de avatar inválida.');
-
-        const w = WalletStore.loadWallet();
-        if (w.identity && w.encryptedPrivateKey) {
-          w.profile.avatar = safeAvatar;
-          WalletStore.saveWallet(w);
-          renderWalletView();
-          showNotice('Avatar atualizado na sua carteira.', 'ok');
-        } else {
-          pendingAvatarDataUrl = safeAvatar;
-          renderAvatar(document.getElementById('createAvatarBox'), safeAvatar, displayNameInput.value || 'AC');
-        }
-      } catch (err) {
-        showNotice(err.message || 'Não foi possível carregar a imagem.', 'error');
-      } finally {
-        e.target.value = '';
-      }
-    });
-
-    function renderWalletView() {
-      const w = WalletStore.loadWallet();
-      const hasWallet = Boolean(w.identity && w.identity.id && w.encryptedPrivateKey);
-
-      document.getElementById('createWalletView').classList.toggle('hidden', hasWallet);
-      document.getElementById('activeWalletView').classList.toggle('hidden', !hasWallet);
-
-      if (hasWallet) {
-        const displayName = w.profile.nickname || 'Minha Carteira';
-        document.getElementById('headerIdentityMeta').textContent = `Bloco #${w.identity.block} · ${w.identity.id.slice(0, 12)}...`;
-        document.getElementById('walletBlockMeta').textContent = `Bloco #${w.identity.block} · ${w.identity.id.slice(0, 12)}...`;
-        document.getElementById('walletNameView').textContent = displayName;
-        document.getElementById('editDisplayName').value = w.profile.nickname || '';
-        document.getElementById('walletIdFull').value = w.identity.id;
-        document.getElementById('walletCoordsBox').textContent = JSON.stringify({ x: w.identity.x, y: w.identity.y }, null, 2);
-        renderAvatar(document.getElementById('walletAvatarBox'), w.profile.avatar, displayName);
-      } else {
-        document.getElementById('headerIdentityMeta').textContent = 'Sem identidade';
-        renderAvatar(document.getElementById('createAvatarBox'), pendingAvatarDataUrl, displayNameInput.value || 'AC');
-      }
-    }
-
-    async function refreshNetworkInfo() {
-      const statusEl = document.getElementById('netStatusText');
-      const nodeEl = document.getElementById('netNodeText');
-      const lenEl = document.getElementById('netChainLength');
-      const lastEl = document.getElementById('netLastBlock');
-      const countEl = document.getElementById('netPeersCount');
-      const peersListEl = document.getElementById('netPeersList');
-
-      statusEl.textContent = 'Consultando rede...';
-      try {
-        const nodeUrl = await WalletStore.resolveNodeUrl();
-        const [healthRes, peersRes, chainRes] = await Promise.all([
-          fetch(`${nodeUrl}/health`),
-          fetch(`${nodeUrl}/api/peers`),
-          fetch(`${nodeUrl}/api/chain`)
-        ]);
-        if (!healthRes.ok) throw new Error('Nó indisponível');
-        const health = await healthRes.json();
-        const peersData = peersRes.ok ? await peersRes.json() : { peers: [] };
-        const chainData = chainRes.ok ? await chainRes.json() : { length: 0, lastBlockHash: '' };
-
-        statusEl.textContent = health && health.ready ? 'Rede online' : 'Inicializando';
-        nodeEl.textContent = nodeUrl;
-        lenEl.textContent = String(typeof chainData.length === 'number' ? chainData.length : 0);
-        lastEl.textContent = chainData.lastBlockHash ? `${String(chainData.lastBlockHash).slice(0, 16)}...` : '—';
-
-        const peers = Array.isArray(peersData.peers) ? peersData.peers : [];
-        countEl.textContent = String(peers.length);
-        peersListEl.textContent = '';
-
-        if (!peers.length) {
-          const li = document.createElement('li');
-          li.textContent = 'Operando em nó único';
-          peersListEl.appendChild(li);
-        } else {
-          peers.forEach(p => {
-            const li = document.createElement('li');
-            li.className = 'mono';
-            const label = (p && (p.url || p.nodeId)) ? String(p.url || p.nodeId) : 'Peer conectado';
-            li.textContent = label;
-            peersListEl.appendChild(li);
-          });
-        }
-      } catch (_) {
-        statusEl.textContent = 'Rede indisponível';
-        nodeEl.textContent = '—';
-        lenEl.textContent = '—';
-        lastEl.textContent = '—';
-        countEl.textContent = '0';
-        peersListEl.textContent = '';
-      }
-    }
-
-    document.getElementById('createWalletForm').addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      const btn = document.getElementById('btnCreateWallet');
-      const nickname = WalletStore.cleanText(displayNameInput.value, 80);
-      const passInput = document.getElementById('newPassphrase');
-      const passphrase = passInput.value;
-
-      if (!nickname) {
-        showNotice('Escolha um nome de usuário para a sua carteira.', 'error');
-        displayNameInput.focus();
-        return;
-      }
-
-      if (!passphrase || passphrase.length < 4) {
-        showNotice('Defina uma passphrase com pelo menos 4 caracteres para proteger sua carteira.', 'error');
-        passInput.focus();
-        return;
-      }
-
-      btn.disabled = true;
-      showNotice('Criando sua carteira...', 'info');
-      try {
-        const activeNode = await WalletStore.resolveNodeUrl();
-        const gen = await AuthChainClient.generateKeyPair({ passphrase });
-        const client = new AuthChainClient({ serverUrl: activeNode });
-
-        showNotice('Registrando sua identidade na rede...', 'info');
-        const reg = await client.registerPublicKey({
-          x: gen.x,
-          y: gen.y,
-          privateKey: gen.keyPair.privateKey
-        });
-
-        const wallet = WalletStore.loadWallet();
-        wallet.identity = { id: reg.id, block: reg.block, x: reg.x, y: reg.y };
-        wallet.encryptedPrivateKey = gen.encryptedPrivateKey;
-        wallet.profile.nickname = nickname;
-        if (pendingAvatarDataUrl) {
-          wallet.profile.avatar = WalletStore.sanitizeAvatarUrl(pendingAvatarDataUrl);
-        }
-        WalletStore.saveWallet(wallet);
-        if (typeof WalletStore.saveSessionKeys === 'function') {
-          await WalletStore.saveSessionKeys(reg.id, {
-            signingKey: gen.keyPair.privateKey,
-            privateKeyJwk: gen.privateKeyJwk,
-            x: gen.x,
-            y: gen.y
-          }).catch(() => {});
-        }
-
-        passInput.value = '';
-        pendingAvatarDataUrl = '';
-        resetCreatePassEye();
-        showNotice('Carteira criada e ativada com sucesso.', 'ok');
-        renderWalletView();
-        refreshNetworkInfo();
-      } catch (err) {
-        showNotice(err.message || 'Não foi possível criar a carteira neste momento.', 'error');
-      } finally {
-        btn.disabled = false;
-      }
-    });
-
-    document.getElementById('profileNameForm').addEventListener('submit', (ev) => {
-      ev.preventDefault();
-      const input = document.getElementById('editDisplayName');
-      const nickname = WalletStore.cleanText(input.value, 80);
-      if (!nickname) {
-        showNotice('Informe um nome de usuário válido.', 'error');
-        input.focus();
-        return;
-      }
-      const w = WalletStore.loadWallet();
-      if (!w.identity) return;
-      w.profile.nickname = nickname;
-      WalletStore.saveWallet(w);
-      renderWalletView();
-      showNotice('Nome de usuário atualizado.', 'ok');
-    });
-
-    document.getElementById('verifyPassForm').addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      const input = document.getElementById('verifyPassphrase');
-      const pass = input.value;
-      const w = WalletStore.loadWallet();
-      if (!pass || !w.encryptedPrivateKey) return;
-      try {
-        const bundle = await AuthChainClient.unlockKeyBundle(w.encryptedPrivateKey, pass);
-        if (w.identity && w.identity.id && typeof WalletStore.saveSessionKeys === 'function') {
-          await WalletStore.saveSessionKeys(w.identity.id, bundle).catch(() => {});
-        }
-        input.value = '';
-        resetVerifyPassEye();
-        showNotice('Passphrase confirmada com sucesso.', 'ok');
-      } catch (_) {
-        showNotice('Passphrase incorreta.', 'error');
-      }
-    });
-
-    document.getElementById('btnCopyId').addEventListener('click', async () => {
-      const id = document.getElementById('walletIdFull').value;
-      if (id && navigator.clipboard) {
-        await navigator.clipboard.writeText(id);
-        showNotice('Identificador copiado.', 'ok');
-      }
-    });
-
-    document.getElementById('btnExportBackup').addEventListener('click', () => {
-      const w = WalletStore.loadWallet();
-      const blob = new Blob([JSON.stringify(w, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      const blobUrl = URL.createObjectURL(blob);
-      a.href = blobUrl;
-      a.download = `authchain-wallet-${(w.identity && w.identity.id.slice(0, 8)) || 'backup'}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-      showNotice('Backup exportado. Guarde o arquivo e sua passphrase em segurança.', 'ok');
-    });
-
-    let wipeArmed = false;
-    document.getElementById('btnWipeWallet').addEventListener('click', () => {
-      const btn = document.getElementById('btnWipeWallet');
-      if (!wipeArmed) {
-        wipeArmed = true;
-        btn.textContent = 'Confirmar remoção?';
-        setTimeout(() => {
-          wipeArmed = false;
-          btn.textContent = 'Remover deste Navegador';
-        }, 4000);
-        return;
-      }
-      localStorage.removeItem('authchain_wallet_v1');
-      if (typeof WalletStore.clearSessionKeys === 'function') {
-        WalletStore.clearSessionKeys().catch(() => {});
-      }
-      wipeArmed = false;
-      btn.textContent = 'Remover deste Navegador';
-      showNotice('Carteira removida deste navegador.', 'info');
-      renderWalletView();
-    });
-
-    document.getElementById('btnRefreshNet').addEventListener('click', refreshNetworkInfo);
-
-    renderWalletView();
-    refreshNetworkInfo();
-  </script>
-</body>
+        <script type="module" src="./index.js"></script>
+    </body>
 </html>

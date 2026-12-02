@@ -1128,60 +1128,64 @@
             const linkEntries = Object.entries(links).filter(([, v]) => Boolean(v))
 
             shadow.innerHTML = `
-              <style>
-                :host { all: initial; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
-                .card {
-                  width: 316px; background: #ffffff; color: #0f172a;
-                  border: 1px solid #e2e8f0; border-radius: 10px;
-                  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
-                  padding: 16px; box-sizing: border-box;
-                }
-                .top { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9; }
-                .avatar {
-                  width: 44px; height: 44px; border-radius: 8px; flex-shrink: 0;
-                  background: #0f172a; color: #ffffff; display: flex; align-items: center;
-                  justify-content: center; font-weight: 700; font-size: 14px; overflow: hidden;
-                }
-                .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-                .name { font-size: 15px; font-weight: 700; margin: 0 0 2px 0; color: #0f172a; }
-                .meta { font-size: 12px; color: #64748b; font-family: ui-monospace, monospace; }
-                .section { padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #334155; }
-                .row { margin: 4px 0; word-break: break-word; }
-                .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
-                .links a { color: #2563eb; text-decoration: none; font-size: 12px; font-weight: 600; }
-                .links a:hover { text-decoration: underline; }
-                .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 12px; }
-                button {
-                  cursor: pointer; border-radius: 7px; font-size: 12px; font-weight: 600;
-                  padding: 8px 10px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a;
-                  font-family: inherit;
-                }
-                button:hover { background: #f8fafc; }
-                button.primary { background: #0f172a; color: #ffffff; border-color: #0f172a; grid-column: span 2; }
-                button.primary:hover { background: #1e293b; }
-                button.danger { color: #b91c1c; border-color: #fecaca; }
-                button.danger:hover { background: #fef2f2; }
-              </style>
-              <div class="card">
-                <div class="top">
-                  <div class="avatar" id="avatarSlot">${profile.avatar ? `<img src="${escapeHtml(profile.avatar)}" referrerpolicy="no-referrer" alt="${escapeHtml(nickname)}" />` : escapeHtml(initials)}</div>
-                  <div style="min-width:0;flex:1;">
-                    <p class="name">${escapeHtml(nickname)}</p>
-                    <div class="meta">Bloco #${escapeHtml(s.block)} · ${escapeHtml(s.id.slice(0, 12))}...</div>
-                  </div>
+                <style>
+                    :host { all: initial; font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+                    .card {
+                        width: 316px; background: #ffffff; color: #0f172a;
+                        border: 1px solid #e2e8f0; border-radius: 10px;
+                        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+                        padding: 16px; box-sizing: border-box;
+                    }
+                    .top { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9; }
+                    .avatar {
+                        width: 44px; height: 44px; border-radius: 8px; flex-shrink: 0;
+                        background: #0f172a; color: #ffffff; display: flex; align-items: center;
+                        justify-content: center; font-weight: 700; font-size: 14px; overflow: hidden;
+                    }
+                    .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+                    .name { font-size: 15px; font-weight: 700; margin: 0 0 2px 0; color: #0f172a; }
+                    .meta { font-size: 12px; color: #64748b; font-family: ui-monospace, monospace; }
+                    .section { padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #334155; }
+                    .row { margin: 4px 0; word-break: break-word; }
+                    .top-info { min-width: 0; flex: 1; }
+                    .row-muted { color: #475569; }
+                    .row-soft { color: #64748b; }
+                    .row-plugins { margin-top: 6px; color: #475569; }
+                    .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+                    .links a { color: #2563eb; text-decoration: none; font-size: 12px; font-weight: 600; }
+                    .links a:hover { text-decoration: underline; }
+                    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 12px; }
+                    button {
+                        cursor: pointer; border-radius: 7px; font-size: 12px; font-weight: 600;
+                        padding: 8px 10px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a;
+                        font-family: inherit;
+                    }
+                    button:hover { background: #f8fafc; }
+                    button.primary { background: #0f172a; color: #ffffff; border-color: #0f172a; grid-column: span 2; }
+                    button.primary:hover { background: #1e293b; }
+                    button.danger { color: #b91c1c; border-color: #fecaca; }
+                    button.danger:hover { background: #fef2f2; }
+                </style>
+                <div class="card">
+                    <div class="top">
+                        <div class="avatar" id="avatarSlot">${profile.avatar ? `<img src="${escapeHtml(profile.avatar)}" referrerpolicy="no-referrer" alt="${escapeHtml(nickname)}" />` : escapeHtml(initials)}</div>
+                        <div class="top-info">
+                            <p class="name">${escapeHtml(nickname)}</p>
+                            <div class="meta">Bloco #${escapeHtml(s.block)} · ${escapeHtml(s.id.slice(0, 12))}...</div>
+                        </div>
+                    </div>
+                    <div class="section">
+                        ${profile.publicEmail ? `<div class="row">${escapeHtml(profile.publicEmail)}</div>` : ''}
+                        ${profile.bio ? `<div class="row row-muted">${escapeHtml(profile.bio)}</div>` : ''}
+                        ${linkEntries.length ? `<div class="links">${linkEntries.map(([k, v]) => `<a href="${escapeHtml(v)}" target="_blank" rel="noopener noreferrer">${escapeHtml(k)}</a>`).join('')}</div>` : '<div class="row row-soft">Identidade verificada na blockchain</div>'}
+                        ${Array.isArray(s.plugins) && s.plugins.length ? `<div class="row row-plugins">Plugins autorizados: ${s.plugins.length}</div>` : ''}
+                    </div>
+                    <div class="actions">
+                        <button type="button" class="primary" id="btnOpenChat">Abrir Mensageiro P2P</button>
+                        <button type="button" id="btnWallet">Carteira</button>
+                        <button type="button" class="danger" id="btnLogout">Sair</button>
+                    </div>
                 </div>
-                <div class="section">
-                  ${profile.publicEmail ? `<div class="row">${escapeHtml(profile.publicEmail)}</div>` : ''}
-                  ${profile.bio ? `<div class="row" style="color:#475569;">${escapeHtml(profile.bio)}</div>` : ''}
-                  ${linkEntries.length ? `<div class="links">${linkEntries.map(([k, v]) => `<a href="${escapeHtml(v)}" target="_blank" rel="noopener noreferrer">${escapeHtml(k)}</a>`).join('')}</div>` : '<div class="row" style="color:#64748b;">Identidade verificada na blockchain</div>'}
-                  ${Array.isArray(s.plugins) && s.plugins.length ? `<div class="row" style="margin-top:6px;color:#475569;">Plugins autorizados: ${s.plugins.length}</div>` : ''}
-                </div>
-                <div class="actions">
-                  <button type="button" class="primary" id="btnOpenChat">Abrir Mensageiro P2P</button>
-                  <button type="button" id="btnWallet">Carteira</button>
-                  <button type="button" class="danger" id="btnLogout">Sair</button>
-                </div>
-              </div>
             `
 
             const avatarImg = shadow.querySelector('#avatarSlot img')
@@ -1452,78 +1456,78 @@
 
             const styleEl = document.createElement('style')
             styleEl.textContent = `
-                :host { all: initial; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
+                :host { all: initial; font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
                 .shell {
-                  position: fixed;
-                  right: 20px;
-                  bottom: 20px;
-                  width: 410px;
-                  max-width: calc(100vw - 24px);
-                  height: min(620px, calc(100vh - 36px));
-                  background: #ffffff;
-                  border: 1px solid #cbd5e1;
-                  border-radius: 14px;
-                  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
-                  display: flex;
-                  flex-direction: column;
-                  overflow: hidden;
-                  z-index: 2147483645;
+                    position: fixed;
+                    right: 20px;
+                    bottom: 20px;
+                    width: 410px;
+                    max-width: calc(100vw - 24px);
+                    height: min(620px, calc(100vh - 36px));
+                    background: #ffffff;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 14px;
+                    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+                    display: flex;
+                    flex-direction: column;
+                    overflow: hidden;
+                    z-index: 2147483645;
                 }
                 .bar {
-                  height: 44px;
-                  background: #008069;
-                  color: #ffffff;
-                  display: flex;
-                  align-items: center;
-                  justify-content: space-between;
-                  padding: 0 10px 0 14px;
-                  flex-shrink: 0;
-                  user-select: none;
+                    height: 44px;
+                    background: #008069;
+                    color: #ffffff;
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    padding: 0 10px 0 14px;
+                    flex-shrink: 0;
+                    user-select: none;
                 }
                 .title {
-                  font-size: 14px;
-                  font-weight: 700;
-                  letter-spacing: -0.01em;
+                    font-size: 14px;
+                    font-weight: 700;
+                    letter-spacing: -0.01em;
                 }
                 .actions {
-                  display: flex;
-                  align-items: center;
-                  gap: 4px;
+                    display: flex;
+                    align-items: center;
+                    gap: 4px;
                 }
                 .icon-btn {
-                  width: 32px;
-                  height: 32px;
-                  border: none;
-                  border-radius: 8px;
-                  background: transparent;
-                  color: #ffffff;
-                  cursor: pointer;
-                  display: inline-flex;
-                  align-items: center;
-                  justify-content: center;
-                  padding: 0;
+                    width: 32px;
+                    height: 32px;
+                    border: none;
+                    border-radius: 8px;
+                    background: transparent;
+                    color: #ffffff;
+                    cursor: pointer;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    padding: 0;
                 }
                 .icon-btn:hover {
-                  background: rgba(255, 255, 255, 0.16);
+                    background: rgba(255, 255, 255, 0.16);
                 }
                 .frame {
-                  flex: 1;
-                  width: 100%;
-                  border: none;
-                  background: #efeae2;
-                  display: block;
+                    flex: 1;
+                    width: 100%;
+                    border: none;
+                    background: #efeae2;
+                    display: block;
                 }
                 @media (max-width: 720px) {
-                  .shell {
-                    inset: 0;
-                    right: 0;
-                    bottom: 0;
-                    width: 100%;
-                    max-width: 100%;
-                    height: 100dvh;
-                    border-radius: 0;
-                    border: none;
-                  }
+                    .shell {
+                        inset: 0;
+                        right: 0;
+                        bottom: 0;
+                        width: 100%;
+                        max-width: 100%;
+                        height: 100dvh;
+                        border-radius: 0;
+                        border: none;
+                    }
                 }
             `
 
