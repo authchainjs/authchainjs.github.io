@@ -723,6 +723,8 @@
       flex-direction: column;
       gap: 10px;
     }
+    .wa-jump-btn { position: absolute; right: 16px; width: 42px; height: 42px; border-radius: 50%; border: 0; background: #ffffff; color: #54656f; box-shadow: 0 1px 4px rgba(0,0,0,0.35); font-size: 20px; cursor: pointer; align-items: center; justify-content: center; z-index: 5; padding: 0; }
+    .wa-jump-count { position: absolute; top: -6px; right: -4px; min-width: 20px; height: 20px; border-radius: 10px; padding: 0 5px; background: #00a884; color: #ffffff; font-size: 11px; line-height: 20px; text-align: center; align-items: center; justify-content: center; }
     .wa-bubble.wa-bubble-audio { padding: 6px 8px 4px; min-width: 240px; }
     .wa-audio-card { display: flex; flex-direction: column; gap: 2px; min-width: 220px; }
     .wa-audio-top { display: flex; align-items: center; gap: 8px; }
@@ -1663,14 +1665,22 @@
           showTotal();
           return;
         }
-        if (durationFixDone) return;
+        if (durationFixDone || durationFixRunning) return;
         durationFixRunning = true;
         audio.currentTime = 1e101;
       });
 
+      // Conclui a busca em qualquer evento que traga a duração real. Com o áudio pausado,
+      // o navegador pode não disparar timeupdate, então não dependemos só dele.
+      const tryFinishDurationFix = () => {
+        if (durationFixRunning && hasDuration()) readDurationOnce();
+      };
+      audio.addEventListener('durationchange', tryFinishDurationFix);
+      audio.addEventListener('seeked', tryFinishDurationFix);
+
       audio.addEventListener('timeupdate', () => {
         if (durationFixRunning) {
-          if (hasDuration()) readDurationOnce();
+          tryFinishDurationFix();
           return;
         }
         if (!audio.paused) {
@@ -1821,6 +1831,49 @@
 
     let renderedPeerId = null;
     const renderedBubbles = new Map();
+    const JUMP_THRESHOLD_PX = 80;
+    let unreadBelow = 0;
+
+    function isNearBottom(el) {
+      return el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_THRESHOLD_PX;
+    }
+
+    // Botão "descer" fixo sobre a área de mensagens. Nunca rola sozinho.
+    function ensureJumpButton() {
+      let btn = document.getElementById('waJumpBtn');
+      if (btn) return btn;
+      const listEl = document.getElementById('messagesList');
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'waJumpBtn';
+      btn.className = 'wa-jump-btn';
+      btn.style.display = 'none';
+      btn.setAttribute('aria-label', 'Ir para as mensagens novas');
+      btn.innerHTML = '<span aria-hidden="true">&#8595;</span><span class="wa-jump-count"></span>';
+      btn.addEventListener('click', () => {
+        const l = document.getElementById('messagesList');
+        l.scrollTop = l.scrollHeight;
+        unreadBelow = 0;
+        updateJumpButton();
+      });
+      listEl.addEventListener('scroll', updateJumpButton);
+      listEl.parentElement.appendChild(btn);
+      return btn;
+    }
+
+    function updateJumpButton() {
+      const btn = ensureJumpButton();
+      const listEl = document.getElementById('messagesList');
+      const near = isNearBottom(listEl);
+      if (near) unreadBelow = 0;
+      btn.style.display = near ? 'none' : 'flex';
+      const count = btn.querySelector('.wa-jump-count');
+      count.style.display = unreadBelow > 0 ? 'inline-flex' : 'none';
+      count.textContent = unreadBelow > 99 ? '99+' : String(unreadBelow);
+      // Posiciona logo acima do campo de texto
+      const thread = listEl.parentElement;
+      btn.style.bottom = `${thread.offsetHeight - listEl.offsetTop - listEl.offsetHeight + 12}px`;
+    }
 
     async function renderThread() {
       const titleEl = document.getElementById('activePeerTitle');
@@ -1973,11 +2026,14 @@
 
       // Conversa aberta: só adiciona balões novos ao fim e atualiza o "✓" dos já existentes.
       // Assim o áudio que está tocando não é removido da tela.
-      if (renderedPeerId !== activePeerId) {
+      const openingThread = renderedPeerId !== activePeerId;
+      if (openingThread) {
         listEl.textContent = '';
         renderedBubbles.clear();
         renderedPeerId = activePeerId;
       }
+      const wasNearBottom = isNearBottom(listEl);
+      let addedCount = 0;
       const wantedIds = new Set(threadMsgs.map(m => m.msgId));
       for (const [id, entry] of renderedBubbles) {
         if (!wantedIds.has(id)) {
@@ -2001,8 +2057,23 @@
         const el = buildBubble(m);
         listEl.appendChild(el);
         renderedBubbles.set(m.msgId, { el, acked: !!m.acked });
+        addedCount++;
       });
-      listEl.scrollTop = listEl.scrollHeight;
+
+      if (openingThread) {
+        listEl.scrollTop = listEl.scrollHeight;
+        unreadBelow = 0;
+      } else if (addedCount > 0) {
+        if (wasNearBottom) {
+          // Já estava no fim: acompanha a mensagem nova
+          listEl.scrollTop = listEl.scrollHeight;
+          unreadBelow = 0;
+        } else {
+          // Está mais acima: não rola, só conta para o botão
+          unreadBelow += addedCount;
+        }
+      }
+      updateJumpButton();
     }
 
     function selectPeer(id) {
@@ -2084,6 +2155,14 @@
 
       await renderContactsSidebar();
       await renderThread();
+
+      // Envio feito por você: desce até a mensagem enviada, mesmo se estava lendo o histórico
+      const ownList = document.getElementById('messagesList');
+      if (ownList) {
+        ownList.scrollTop = ownList.scrollHeight;
+        unreadBelow = 0;
+        updateJumpButton();
+      }
 
       if (client && client.isPeerOpen(activePeerId)) {
         await flushOutboxForPeer(activePeerId);
