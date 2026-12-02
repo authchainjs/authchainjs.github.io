@@ -752,9 +752,15 @@
     .wa-modal-btn.danger { color: #d93025; }
     .wa-tick.pending { color: #8696a0; display: inline-flex; align-items: center; }
     .wa-skin-overlay { position: fixed; inset: 0; z-index: 1099; background: transparent; }
-    .wa-skin-bar { position: fixed; z-index: 1100; display: flex; gap: 4px; background: #ffffff; border-radius: 28px; box-shadow: 0 2px 10px rgba(0,0,0,0.25); padding: 6px 8px; }
-    .wa-skin-bar button { width: 40px; height: 40px; border: 0; background: transparent; font-size: 26px; border-radius: 50%; cursor: pointer; padding: 0; line-height: 40px; }
-    .wa-skin-bar button:hover { background: #f0f2f5; }
+    .wa-skin-bar { position: fixed; z-index: 1100; display: flex; flex-direction: column; background: #ffffff; border-radius: 16px; box-shadow: 0 2px 10px rgba(0,0,0,0.25); padding: 8px 10px; box-sizing: border-box; }
+    .wa-skin-row { display: flex; gap: 2px; }
+    .wa-skin-tone { width: 42px; height: 42px; border: 0; background: transparent; font-size: 26px; border-radius: 8px; cursor: pointer; padding: 0; line-height: 42px; }
+    .wa-skin-tone.selected { background: #d9fdd3; }
+    .wa-skin-sep { border-top: 0.5px solid #d1d7db; margin: 8px 0; }
+    .wa-skin-bottom { display: flex; justify-content: space-around; align-items: center; }
+    .wa-skin-main { border: 0; background: transparent; font-size: 34px; line-height: 1.2; cursor: pointer; padding: 4px 10px; display: flex; gap: 2px; align-items: center; }
+    .wa-skin-main:disabled { cursor: default; }
+    .wa-skin-ghost { filter: grayscale(1) opacity(0.45); }
   </style>
 </head>
 <body>
@@ -1079,54 +1085,72 @@
       },
     ];
 
-    // ----- Tons de pele -----
+    // ----- Tons de pele (modelo do WhatsApp: uma fileira por pessoa, barra, padrão e montado) -----
     const SKIN_TONE_MODS = ['\u{1F3FB}', '\u{1F3FC}', '\u{1F3FD}', '\u{1F3FE}', '\u{1F3FF}'];
-    const SKIN_TONE_KEY = 'authchain_skin_tone_v1';
+    const SKIN_TONES_KEY = 'authchain_skin_tones_v2';
     const stripVS = (str) => str.replace(/\uFE0F/g, '');
-    const SKIN_VARIANT_OF = new Map();        // emoji com tom -> base normalizada
-    const SKIN_VARIANTS_BY_BASE = new Map();  // base normalizada -> [tom1..tom5]
+    const SKIN_VARIANT_OF = new Map();        // item com tom -> chave (emoji sem tom)
+    const SKIN_VARIANTS_BY_BASE = new Map();  // chave -> { template, slots }
 
     (function buildSkinToneIndex() {
       for (const cat of EMOJI_CATEGORIES) {
         if (cat.id === 'recent') continue;
         for (const [ch] of cat.items) {
           const chars = [...ch];
-          const mods = chars.filter(c => SKIN_TONE_MODS.includes(c));
-          if (mods.length !== 1) continue;
-          const baseKey = stripVS(chars.filter(c => !SKIN_TONE_MODS.includes(c)).join(''));
-          if (!baseKey) continue;
-          SKIN_VARIANT_OF.set(ch, baseKey);
-          if (!SKIN_VARIANTS_BY_BASE.has(baseKey)) {
-            SKIN_VARIANTS_BY_BASE.set(baseKey, new Array(5).fill(null));
+          const modCount = chars.filter(c => SKIN_TONE_MODS.includes(c)).length;
+          if (modCount === 0) continue;
+          const key = stripVS(chars.filter(c => !SKIN_TONE_MODS.includes(c)).join(''));
+          if (!key) continue; // swatch isolado continua visível
+          let k = 0;
+          const template = chars.map(c => (SKIN_TONE_MODS.includes(c) ? `{${k++}}` : c)).join('');
+          SKIN_VARIANT_OF.set(ch, key);
+          if (!SKIN_VARIANTS_BY_BASE.has(key)) {
+            SKIN_VARIANTS_BY_BASE.set(key, { template, slots: modCount });
           }
-          SKIN_VARIANTS_BY_BASE.get(baseKey)[SKIN_TONE_MODS.indexOf(mods[0])] = ch;
         }
       }
     })();
 
-    function loadSkinTone() {
+    function loadSkinTones() {
       try {
         const ls = getActiveLocalStorage();
-        const v = ls ? parseInt(ls.getItem(SKIN_TONE_KEY), 10) : NaN;
-        return Number.isInteger(v) && v >= 0 && v <= 4 ? v : -1;
+        const raw = ls ? JSON.parse(ls.getItem(SKIN_TONES_KEY) || '[]') : [];
+        return Array.isArray(raw) ? raw : [];
       } catch (_) {
-        return -1;
+        return [];
       }
     }
 
-    function saveSkinTone(idx) {
+    function saveSkinTones(tones) {
       try {
         const ls = getActiveLocalStorage();
-        if (ls) ls.setItem(SKIN_TONE_KEY, String(idx));
+        if (ls) ls.setItem(SKIN_TONES_KEY, JSON.stringify(tones));
       } catch (_) {}
     }
 
-    // Emoji mostrado na grade: usa o tom memorizado, se houver
+    function toneChar(t) {
+      return Number.isInteger(t) && t >= 0 && t <= 4 ? SKIN_TONE_MODS[t] : '';
+    }
+
+    function fillTemplate(tpl, tones) {
+      return tpl.replace(/\{(\d)\}/g, (_, k) => toneChar(tones[Number(k)] ?? -1));
+    }
+
+    // Emoji da pessoa (ou mão) em cada posição do template, sem o tom
+    function slotBase(tpl, k) {
+      const idx = tpl.indexOf(`{${k}}`);
+      const before = tpl.slice(0, idx).replace(/\{\d\}/g, '');
+      return before.split('\u200D').pop();
+    }
+
+    // Emoji mostrado na grade: usa os tons memorizados, se houver
     function displayEmoji(ch) {
-      const variants = SKIN_VARIANTS_BY_BASE.get(stripVS(ch));
-      const tone = loadSkinTone();
-      if (variants && tone >= 0 && variants[tone]) return variants[tone];
-      return ch;
+      const info = SKIN_VARIANTS_BY_BASE.get(stripVS(ch));
+      if (!info) return ch;
+      const saved = loadSkinTones();
+      const tones = Array.from({ length: info.slots }, (_, k) => (Number.isInteger(saved[k]) ? saved[k] : -1));
+      if (tones.every(t => t === -1)) return ch;
+      return fillTemplate(info.template, tones);
     }
 
     function closeSkinTonePopup() {
@@ -1136,11 +1160,13 @@
       if (b) b.remove();
     }
 
-    // Balão com o amarelo e as cinco tonalidades, aberto ao segurar o emoji
+    // Balão aberto ao segurar o emoji: uma fileira de tons por pessoa, barra, padrão e montado. Sem texto.
     function openSkinTonePopup(baseCh, anchorEl) {
-      const variants = SKIN_VARIANTS_BY_BASE.get(stripVS(baseCh));
-      if (!variants) return;
+      const info = SKIN_VARIANTS_BY_BASE.get(stripVS(baseCh));
+      if (!info) return;
       closeSkinTonePopup();
+
+      const tones = Array.from({ length: info.slots }, () => -1);
 
       const overlay = document.createElement('div');
       overlay.id = 'waSkinOverlay';
@@ -1150,32 +1176,96 @@
       const bar = document.createElement('div');
       bar.id = 'waSkinBar';
       bar.className = 'wa-skin-bar';
+      bar.addEventListener('click', (e) => e.stopPropagation());
 
-      const options = [{ ch: baseCh, tone: -1 }];
-      variants.forEach((v, i) => { if (v) options.push({ ch: v, tone: i }); });
+      const rows = [];
+      for (let k = 0; k < info.slots; k++) {
+        const row = document.createElement('div');
+        row.className = 'wa-skin-row';
+        bar.appendChild(row);
+        rows.push(row);
+      }
 
-      options.forEach(opt => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = opt.ch;
-        btn.setAttribute('aria-label', opt.ch);
-        btn.onclick = (e) => {
+      const sep = document.createElement('div');
+      sep.className = 'wa-skin-sep';
+      bar.appendChild(sep);
+
+      const bottom = document.createElement('div');
+      bottom.className = 'wa-skin-bottom';
+      const padBtn = document.createElement('button');
+      padBtn.type = 'button';
+      padBtn.className = 'wa-skin-main';
+      const montBtn = document.createElement('button');
+      montBtn.type = 'button';
+      montBtn.className = 'wa-skin-main';
+      bottom.appendChild(padBtn);
+      bottom.appendChild(montBtn);
+      bar.appendChild(bottom);
+
+      const commit = (value) => {
+        saveSkinTones(tones.slice());
+        closeSkinTonePopup();
+        insertEmojiIntoComposer(value);
+        renderEmojiPopup();
+      };
+
+      const render = () => {
+        rows.forEach((row, k) => {
+          row.innerHTML = '';
+          const base = slotBase(info.template, k);
+          for (let t = 0; t < 5; t++) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'wa-skin-tone' + (tones[k] === t ? ' selected' : '');
+            b.textContent = base + SKIN_TONE_MODS[t];
+            b.setAttribute('aria-label', `Tom ${t + 1}`);
+            b.onclick = (e) => {
+              e.stopPropagation();
+              tones[k] = t;
+              render();
+            };
+            row.appendChild(b);
+          }
+        });
+
+        const complete = tones.every(t => t !== -1);
+        const defaultValue = fillTemplate(info.template, tones.map(() => -1));
+        padBtn.textContent = defaultValue;
+        padBtn.onclick = (e) => {
           e.stopPropagation();
-          saveSkinTone(opt.tone);
-          closeSkinTonePopup();
-          insertEmojiIntoComposer(opt.ch);
-          renderEmojiPopup();
+          commit(defaultValue);
         };
-        bar.appendChild(btn);
-      });
+
+        montBtn.innerHTML = '';
+        if (complete) {
+          const value = fillTemplate(info.template, tones);
+          montBtn.textContent = value;
+          montBtn.onclick = (e) => {
+            e.stopPropagation();
+            commit(value);
+          };
+        } else {
+          for (let k = 0; k < info.slots; k++) {
+            const span = document.createElement('span');
+            span.textContent = slotBase(info.template, k) + toneChar(tones[k]);
+            if (tones[k] === -1) span.className = 'wa-skin-ghost';
+            montBtn.appendChild(span);
+          }
+          montBtn.onclick = null;
+        }
+        montBtn.disabled = !complete;
+      };
 
       document.body.appendChild(overlay);
       document.body.appendChild(bar);
+      render();
 
       const rect = anchorEl.getBoundingClientRect();
-      const barWidth = options.length * 44 + 16;
-      const left = Math.max(8, Math.min(window.innerWidth - barWidth - 8, rect.left + rect.width / 2 - barWidth / 2));
-      const top = Math.max(8, rect.top - 60);
+      const w = bar.offsetWidth;
+      const h = bar.offsetHeight;
+      const left = Math.max(8, Math.min(window.innerWidth - w - 8, rect.left + rect.width / 2 - w / 2));
+      let top = rect.top - h - 8;
+      if (top < 8) top = rect.bottom + 8;
       bar.style.left = `${left}px`;
       bar.style.top = `${top}px`;
     }
