@@ -93,6 +93,7 @@
             this.wsUrl = options.wsUrl || defaultWs
             this.iceServers = options.iceServers || [
                 { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
                 { urls: 'stun:stun.services.mozilla.com' }
             ]
 
@@ -106,8 +107,10 @@
 
             this.peers = new Map()
             this.dataChannels = new Map()
+            this.pendingCandidates = new Map()
             this.remoteRooms = new Map()
             this.incomingChunks = new Map()
+            this._manualDisconnect = false
 
             this.onRoomDiscovered = options.onRoomDiscovered || (() => {})
             this.onPeerLeft = options.onPeerLeft || (() => {})
@@ -119,7 +122,12 @@
             this.onCallReject = options.onCallReject || (() => {})
             this.onPresenceUpdate = options.onPresenceUpdate || (() => {})
             this.onPresenceSnapshot = options.onPresenceSnapshot || (() => {})
+            this.onDisconnect = options.onDisconnect || (() => {})
             this.onError = options.onError || ((err) => console.error('[AuthChainClient]', err))
+        }
+
+        isConnected() {
+            return Boolean(this.ws && this.ws.readyState === WebSocket.OPEN)
         }
 
         static async sha256Hex(input) {
@@ -457,6 +465,16 @@
         }
 
         connect(authOptions = {}) {
+            this._manualDisconnect = false
+            if (this.ws) {
+                const prev = this.ws
+                this.ws = null
+                prev.onopen = null
+                prev.onmessage = null
+                prev.onerror = null
+                prev.onclose = null
+                try { prev.close() } catch (_) {}
+            }
             return new Promise((resolve, reject) => {
                 const ws = new WebSocket(this.wsUrl)
                 this.ws = ws
@@ -595,22 +613,27 @@
                         const pc = this.peers.get(msg.from)
                         if (pc) {
                             await pc.setRemoteDescription(new RTCSessionDescription(msg.answerSdp))
+                            await this._drainPendingCandidates(msg.from, pc)
                         }
                         return
                     }
 
                     if (msg.candidate && msg.from) {
-                        const pc = this.peers.get(msg.from)
-                        if (pc) {
-                            await pc.addIceCandidate(new RTCIceCandidate(msg.candidate))
-                        }
+                        await this._queueOrAddCandidate(msg.from, msg.candidate)
                     }
                 }
 
                 ws.onerror = () => fail(new Error('Erro de conexao WebSocket'))
-                ws.onclose = () => {
+                ws.onclose = (event) => {
                     if (!settled) {
                         fail(new Error('WebSocket fechado antes da autenticacao'))
+                        return
+                    }
+                    if (this.ws === ws) {
+                        this.ws = null
+                        if (!this._manualDisconnect) {
+                            this.onDisconnect(event)
+                        }
                     }
                 }
             })
@@ -690,6 +713,17 @@
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 throw new Error('WebSocket nao esta conectado')
             }
+            const existingChannel = this.dataChannels.get(targetId)
+            if (existingChannel && existingChannel.readyState === 'open') {
+                return existingChannel
+            }
+            const existingPc = this.peers.get(targetId)
+            if (existingPc && (existingPc.connectionState === 'connecting' || existingPc.iceConnectionState === 'checking')) {
+                if (existingChannel && existingChannel.readyState === 'connecting') {
+                    return existingChannel
+                }
+            }
+            this.pendingCandidates.delete(targetId)
             const pc = this._createPeerConnection(targetId)
             const channel = pc.createDataChannel(channelLabel)
             this._wireDataChannel(targetId, channel)
@@ -701,7 +735,7 @@
                 data: {
                     target: targetId,
                     from: this._getSelfSignalId(),
-                    sdpOffer: offer
+                    sdpOffer: pc.localDescription || offer
                 }
             }))
             return channel
@@ -777,8 +811,8 @@
             return this.broadcasterId || (this.identity && this.identity.id) || this.socketId
         }
 
-        _createPeerConnection(remoteId) {
-            this._cleanupPeer(remoteId)
+        _createPeerConnection(remoteId, { keepPendingCandidates = false } = {}) {
+            this._cleanupPeer(remoteId, { clearCandidates: !keepPendingCandidates })
             const pc = new RTCPeerConnection({ iceServers: this.iceServers })
             this.peers.set(remoteId, pc)
 
@@ -798,12 +832,29 @@
                 this._wireDataChannel(remoteId, event.channel)
             }
 
+            pc.onconnectionstatechange = () => {
+                if (this.peers.get(remoteId) !== pc) return
+                if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+                    this._cleanupPeer(remoteId)
+                    this.onDataChannelClose(remoteId)
+                }
+            }
+
+            pc.oniceconnectionstatechange = () => {
+                if (this.peers.get(remoteId) !== pc) return
+                if (pc.iceConnectionState === 'failed') {
+                    this._cleanupPeer(remoteId)
+                    this.onDataChannelClose(remoteId)
+                }
+            }
+
             return pc
         }
 
         _wireDataChannel(remoteId, channel) {
             this.dataChannels.set(remoteId, channel)
             channel.onopen = () => {
+                if (this.dataChannels.get(remoteId) !== channel) return
                 this.onDataChannelOpen(remoteId, channel)
             }
             channel.onmessage = (event) => {
@@ -837,27 +888,68 @@
                 this.onDataMessage(remoteId, parsed, event.data)
             }
             channel.onclose = () => {
-                this.dataChannels.delete(remoteId)
-                this.onDataChannelClose(remoteId)
+                if (this.dataChannels.get(remoteId) === channel) {
+                    this.dataChannels.delete(remoteId)
+                    this.onDataChannelClose(remoteId)
+                }
+            }
+        }
+
+        async _queueOrAddCandidate(remoteId, candidateInit) {
+            const pc = this.peers.get(remoteId)
+            if (!pc || !pc.remoteDescription || !pc.remoteDescription.type) {
+                const list = this.pendingCandidates.get(remoteId) || []
+                list.push(candidateInit)
+                this.pendingCandidates.set(remoteId, list)
+                return
+            }
+            try {
+                await pc.addIceCandidate(new RTCIceCandidate(candidateInit))
+            } catch (_) {}
+        }
+
+        async _drainPendingCandidates(remoteId, pc) {
+            const queued = this.pendingCandidates.get(remoteId)
+            if (!queued || !queued.length) return
+            this.pendingCandidates.delete(remoteId)
+            for (const cand of queued) {
+                if (this.peers.get(remoteId) !== pc || !pc.remoteDescription) break
+                try {
+                    await pc.addIceCandidate(new RTCIceCandidate(cand))
+                } catch (_) {}
             }
         }
 
         async _handleIncomingOffer(remoteId, sdpOffer) {
-            const pc = this._createPeerConnection(remoteId)
+            const existingPc = this.peers.get(remoteId)
+            if (existingPc && existingPc.signalingState === 'have-local-offer') {
+                const selfId = String(this._getSelfSignalId() || '')
+                const isPolite = selfId < String(remoteId)
+                if (!isPolite) {
+                    return
+                }
+            }
+            const pc = this._createPeerConnection(remoteId, { keepPendingCandidates: true })
             await pc.setRemoteDescription(new RTCSessionDescription(sdpOffer))
+            await this._drainPendingCandidates(remoteId, pc)
             const answer = await pc.createAnswer()
             await pc.setLocalDescription(answer)
 
-            this.ws.send(JSON.stringify({
-                data: {
-                    target: remoteId,
-                    from: this._getSelfSignalId(),
-                    answerSdp: answer
-                }
-            }))
+            if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+                this.ws.send(JSON.stringify({
+                    data: {
+                        target: remoteId,
+                        from: this._getSelfSignalId(),
+                        answerSdp: pc.localDescription || answer
+                    }
+                }))
+            }
         }
 
-        _cleanupPeer(remoteId) {
+        _cleanupPeer(remoteId, { clearCandidates = true } = {}) {
+            if (clearCandidates) {
+                this.pendingCandidates.delete(remoteId)
+            }
             const ch = this.dataChannels.get(remoteId)
             if (ch) {
                 try { ch.close() } catch (_) {}
@@ -871,11 +963,13 @@
         }
 
         disconnect() {
+            this._manualDisconnect = true
+            this.pendingCandidates.clear()
             for (const remoteId of Array.from(this.peers.keys())) {
                 this._cleanupPeer(remoteId)
             }
             if (this.ws) {
-                this.ws.close()
+                try { this.ws.close() } catch (_) {}
                 this.ws = null
             }
         }
@@ -905,7 +999,7 @@
         // Endereço hardcoded do primeiro backnode da rede AuthChainJS
         const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
 
-        const SDK_VERSION = '2026.12.01-c'
+        const SDK_VERSION = '2026.12.01-d'
         const boundTargets = new WeakSet()
 
         const state = {
@@ -918,6 +1012,12 @@
             targetEl: null,
             popoverHost: null,
             popoverOpen: false,
+            chatWidgetHost: null,
+            chatWidgetFrame: null,
+            chatWidgetOpen: false,
+            chatWidgetTargetId: '',
+            chatWidgetOrigin: '',
+            chatMsgListener: null,
             listeners: new Set()
         }
 
@@ -1283,6 +1383,221 @@
             })
         }
 
+        function openChatPopupWindow(targetId = '') {
+            const cleanTarget = typeof targetId === 'string' && /^[0-9a-f]{64}$/i.test(targetId.trim())
+                ? targetId.trim().toLowerCase()
+                : ''
+            const query = cleanTarget ? `?to=${encodeURIComponent(cleanTarget)}` : ''
+            return window.open(`${state.portalUrl}/chat.html${query}`, 'authchain_messenger')
+        }
+
+        function closeChatWidget({ destroy = false } = {}) {
+            if (destroy) {
+                if (state.chatMsgListener && typeof window !== 'undefined') {
+                    window.removeEventListener('message', state.chatMsgListener)
+                    state.chatMsgListener = null
+                }
+                if (state.chatWidgetHost) {
+                    state.chatWidgetHost.remove()
+                    state.chatWidgetHost = null
+                    state.chatWidgetFrame = null
+                }
+                state.chatWidgetTargetId = ''
+            } else if (state.chatWidgetHost) {
+                state.chatWidgetHost.style.display = 'none'
+            }
+            state.chatWidgetOpen = false
+        }
+
+        function openChatWidget(targetId = '') {
+            if (typeof document === 'undefined' || !document.body) {
+                return openChatPopupWindow(targetId)
+            }
+            const cleanTarget = typeof targetId === 'string' && /^[0-9a-f]{64}$/i.test(targetId.trim())
+                ? targetId.trim().toLowerCase()
+                : ''
+            const portalOrigin = new URL(state.portalUrl, window.location.href).origin
+
+            if (state.chatWidgetHost && state.chatWidgetFrame) {
+                state.chatWidgetHost.style.display = 'block'
+                state.chatWidgetOpen = true
+                if (cleanTarget && cleanTarget !== state.chatWidgetTargetId) {
+                    state.chatWidgetTargetId = cleanTarget
+                    try {
+                        state.chatWidgetFrame.contentWindow.postMessage(
+                            { type: 'AUTHCHAIN_SELECT_PEER', peerId: cleanTarget },
+                            portalOrigin
+                        )
+                    } catch (_) {}
+                }
+                return state.chatWidgetFrame
+            }
+
+            const query = new URLSearchParams({
+                embed: '1',
+                hostOrigin: window.location.origin
+            })
+            if (cleanTarget) {
+                query.set('to', cleanTarget)
+            }
+
+            const host = document.createElement('div')
+            host.setAttribute('data-authchain-chat-widget', 'true')
+            host.style.display = 'block'
+            const shadow = host.attachShadow({ mode: 'open' })
+
+            const styleEl = document.createElement('style')
+            styleEl.textContent = `
+                :host { all: initial; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
+                .shell {
+                  position: fixed;
+                  right: 20px;
+                  bottom: 20px;
+                  width: 410px;
+                  max-width: calc(100vw - 24px);
+                  height: min(620px, calc(100vh - 36px));
+                  background: #ffffff;
+                  border: 1px solid #cbd5e1;
+                  border-radius: 14px;
+                  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+                  display: flex;
+                  flex-direction: column;
+                  overflow: hidden;
+                  z-index: 2147483645;
+                }
+                .bar {
+                  height: 44px;
+                  background: #008069;
+                  color: #ffffff;
+                  display: flex;
+                  align-items: center;
+                  justify-content: space-between;
+                  padding: 0 10px 0 14px;
+                  flex-shrink: 0;
+                  user-select: none;
+                }
+                .title {
+                  font-size: 14px;
+                  font-weight: 700;
+                  letter-spacing: -0.01em;
+                }
+                .actions {
+                  display: flex;
+                  align-items: center;
+                  gap: 4px;
+                }
+                .icon-btn {
+                  width: 32px;
+                  height: 32px;
+                  border: none;
+                  border-radius: 8px;
+                  background: transparent;
+                  color: #ffffff;
+                  cursor: pointer;
+                  display: inline-flex;
+                  align-items: center;
+                  justify-content: center;
+                  padding: 0;
+                }
+                .icon-btn:hover {
+                  background: rgba(255, 255, 255, 0.16);
+                }
+                .frame {
+                  flex: 1;
+                  width: 100%;
+                  border: none;
+                  background: #efeae2;
+                  display: block;
+                }
+                @media (max-width: 720px) {
+                  .shell {
+                    inset: 0;
+                    right: 0;
+                    bottom: 0;
+                    width: 100%;
+                    max-width: 100%;
+                    height: 100dvh;
+                    border-radius: 0;
+                    border: none;
+                  }
+                }
+            `
+
+            const shell = document.createElement('div')
+            shell.className = 'shell'
+
+            const bar = document.createElement('div')
+            bar.className = 'bar'
+
+            const title = document.createElement('span')
+            title.className = 'title'
+            title.textContent = 'Mensagens'
+
+            const actions = document.createElement('div')
+            actions.className = 'actions'
+
+            const popoutBtn = document.createElement('button')
+            popoutBtn.type = 'button'
+            popoutBtn.className = 'icon-btn'
+            popoutBtn.title = 'Abrir em nova aba'
+            popoutBtn.setAttribute('aria-label', 'Abrir em nova aba')
+            popoutBtn.textContent = '↗'
+            popoutBtn.onclick = () => {
+                const currentTarget = state.chatWidgetTargetId
+                closeChatWidget()
+                openChatPopupWindow(currentTarget)
+            }
+
+            const closeBtn = document.createElement('button')
+            closeBtn.type = 'button'
+            closeBtn.className = 'icon-btn'
+            closeBtn.title = 'Fechar chat'
+            closeBtn.setAttribute('aria-label', 'Fechar chat')
+            closeBtn.textContent = '✕'
+            closeBtn.onclick = () => closeChatWidget()
+
+            actions.appendChild(popoutBtn)
+            actions.appendChild(closeBtn)
+            bar.appendChild(title)
+            bar.appendChild(actions)
+
+            const iframe = document.createElement('iframe')
+            iframe.className = 'frame'
+            iframe.title = 'AuthChainJS Mensageiro'
+            iframe.setAttribute('allow', 'microphone; camera; storage-access')
+            iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
+            iframe.src = `${state.portalUrl}/chat.html?${query.toString()}`
+
+            shell.appendChild(bar)
+            shell.appendChild(iframe)
+            shadow.appendChild(styleEl)
+            shadow.appendChild(shell)
+
+            const onWidgetMsg = (event) => {
+                if (event.origin !== portalOrigin || event.source !== iframe.contentWindow) {
+                    return
+                }
+                const msg = event.data
+                if (!msg || typeof msg !== 'object') return
+                if (msg.type === 'AUTHCHAIN_CHAT_POPOUT') {
+                    closeChatWidget()
+                    openChatPopupWindow(msg.targetId || state.chatWidgetTargetId)
+                } else if (msg.type === 'AUTHCHAIN_CHAT_CLOSE') {
+                    closeChatWidget()
+                }
+            }
+            window.addEventListener('message', onWidgetMsg)
+
+            document.body.appendChild(host)
+            state.chatWidgetHost = host
+            state.chatWidgetFrame = iframe
+            state.chatWidgetOpen = true
+            state.chatWidgetTargetId = cleanTarget
+            state.chatWidgetOrigin = portalOrigin
+            state.chatMsgListener = onWidgetMsg
+            return iframe
+        }
+
         if (typeof document !== 'undefined') {
             document.addEventListener('click', (e) => {
                 if (!state.popoverOpen) return
@@ -1293,8 +1608,12 @@
                 }
             })
             document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && state.popoverOpen) {
-                    closePopover()
+                if (e.key === 'Escape') {
+                    if (state.popoverOpen) {
+                        closePopover()
+                    } else if (state.chatWidgetOpen) {
+                        closeChatWidget()
+                    }
                 }
             })
         }
@@ -1375,6 +1694,7 @@
 
             logout() {
                 closePopover()
+                closeChatWidget({ destroy: true })
                 saveSession(null)
             },
 
@@ -1393,9 +1713,15 @@
                 })
             },
 
-            openChat(targetId = '') {
-                const query = targetId ? `?to=${encodeURIComponent(targetId)}` : ''
-                return window.open(`${state.portalUrl}/chat.html${query}`, 'authchain_messenger')
+            openChat(targetId = '', opts = {}) {
+                if ((opts && opts.popup === true) || typeof document === 'undefined') {
+                    return openChatPopupWindow(targetId)
+                }
+                return openChatWidget(targetId)
+            },
+
+            closeChat(opts = {}) {
+                closeChatWidget(opts)
             },
 
             openWallet() {

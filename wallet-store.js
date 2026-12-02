@@ -11,6 +11,32 @@
     const DB_VERSION = 2
     const SESSION_KEY_ID = 'active_session'
     const SESSION_TTL_MS = 12 * 60 * 60 * 1000
+    let customLocalStorage = null
+    let customIndexedDB = null
+
+    function getLocalStorageApi() {
+        return customLocalStorage || (typeof localStorage !== 'undefined' ? localStorage : null)
+    }
+
+    function getIndexedDbApi() {
+        return customIndexedDB || (typeof indexedDB !== 'undefined' ? indexedDB : null)
+    }
+
+    function setStorageBackend(backends = {}) {
+        if (backends && backends.localStorage) {
+            customLocalStorage = backends.localStorage
+        }
+        if (backends && backends.indexedDB) {
+            customIndexedDB = backends.indexedDB
+        }
+    }
+
+    function getStorageBackend() {
+        return {
+            localStorage: getLocalStorageApi(),
+            indexedDB: getIndexedDbApi()
+        }
+    }
 
     const HEX_ID_RE = /^[0-9a-f]{64}$/i
     const B64U_COORD_RE = /^[A-Za-z0-9_-]{42,46}$/
@@ -140,7 +166,8 @@
                 bio: ''
             },
             settings: {
-                announcePresence: false
+                announcePresence: true,
+                hidePresence: false
             },
             contacts: [],
             plugins: []
@@ -253,6 +280,12 @@
         const rawLinks = (rawProfile.links && typeof rawProfile.links === 'object' && !Array.isArray(rawProfile.links)) ? rawProfile.links : {}
         const rawSettings = (raw.settings && typeof raw.settings === 'object' && !Array.isArray(raw.settings)) ? raw.settings : {}
 
+        const hasExplicitHidePref = typeof rawSettings.hidePresence === 'boolean'
+        const hidePresence = hasExplicitHidePref ? rawSettings.hidePresence : false
+        const announcePresence = hasExplicitHidePref
+            ? (rawSettings.announcePresence !== undefined ? Boolean(rawSettings.announcePresence) : !hidePresence)
+            : true
+
         return {
             version: 1,
             nodes: nodes.length ? nodes : base.nodes,
@@ -270,7 +303,8 @@
                 bio: cleanText(rawProfile.bio || '', 300)
             },
             settings: {
-                announcePresence: Boolean(rawSettings.announcePresence)
+                announcePresence,
+                hidePresence
             },
             contacts: normalizeContacts(raw.contacts),
             plugins: normalizePlugins(raw.plugins)
@@ -279,7 +313,8 @@
 
     function loadWallet() {
         try {
-            const raw = localStorage.getItem(WALLET_KEY)
+            const store = getLocalStorageApi()
+            const raw = store ? store.getItem(WALLET_KEY) : null
             if (!raw) return createEmptyWallet()
             return normalizeWallet(JSON.parse(raw))
         } catch (_) {
@@ -289,7 +324,10 @@
 
     function saveWallet(wallet) {
         const normalized = normalizeWallet(wallet)
-        localStorage.setItem(WALLET_KEY, JSON.stringify(normalized))
+        const store = getLocalStorageApi()
+        if (store) {
+            store.setItem(WALLET_KEY, JSON.stringify(normalized))
+        }
         return normalized
     }
 
@@ -408,7 +446,12 @@
     // IndexedDB helpers for offline Outbox Queue & Chat Messages
     function openDb() {
         return new Promise((resolve, reject) => {
-            const req = indexedDB.open(DB_NAME, DB_VERSION)
+            const idb = getIndexedDbApi()
+            if (!idb) {
+                reject(new Error('IndexedDB indisponível'))
+                return
+            }
+            const req = idb.open(DB_NAME, DB_VERSION)
             req.onupgradeneeded = (ev) => {
                 const db = ev.target.result
                 if (!db.objectStoreNames.contains('outbox')) {
@@ -472,7 +515,7 @@
         if (!isValidHexId(identityId) || !keyBundle || !keyBundle.privateKeyJwk) {
             return false
         }
-        if (typeof indexedDB === 'undefined' || typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
+        if (!getIndexedDbApi() || typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
             return false
         }
         const subtle = globalThis.crypto.subtle
@@ -497,7 +540,7 @@
 
     async function loadSessionKeys(expectedIdentityId) {
         if (!isValidHexId(expectedIdentityId)) return null
-        if (typeof indexedDB === 'undefined' || typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
+        if (!getIndexedDbApi() || typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
             return null
         }
         try {
@@ -536,7 +579,7 @@
     }
 
     async function clearSessionKeys() {
-        if (typeof indexedDB === 'undefined') return
+        if (!getIndexedDbApi()) return
         await dbDelete('session', SESSION_KEY_ID).catch(() => {})
     }
 
@@ -560,6 +603,8 @@
         saveSessionKeys,
         loadSessionKeys,
         clearSessionKeys,
+        setStorageBackend,
+        getStorageBackend,
         outbox: {
             add: (item) => dbPut('outbox', item),
             remove: (msgId) => dbDelete('outbox', msgId),
