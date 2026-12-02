@@ -612,7 +612,14 @@
         },
         messages: {
             save: (msg) => dbPut('messages', msg),
-            listAll: () => dbGetAll('messages')
+            listAll: () => dbGetAll('messages'),
+            remove: (msgId) => dbDelete('messages', msgId),
+            clearPeer: async (peerId) => {
+                const all = await dbGetAll('messages')
+                for (const m of all) {
+                    if (m.peerId === peerId) await dbDelete('messages', m.msgId)
+                }
+            }
         }
     }
 

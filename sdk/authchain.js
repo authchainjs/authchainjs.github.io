@@ -746,6 +746,10 @@
             return Boolean(channel && channel.readyState === 'open')
         }
 
+        disconnectPeer(targetId) {
+            this._cleanupPeer(targetId)
+        }
+
         sendData(targetId, payload) {
             const channel = this.dataChannels.get(targetId)
             if (!channel || channel.readyState !== 'open') {

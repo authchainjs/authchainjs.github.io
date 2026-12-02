@@ -738,6 +738,19 @@
     .wa-audio-bar.played { background: #53bdeb; }
     .wa-audio-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-left: 44px; }
     .wa-audio-time { font-size: 12px; opacity: 0.75; }
+    .wa-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+    .wa-modal { background: #ffffff; color: #111b21; border-radius: 14px; width: 100%; max-width: 360px; padding: 20px 18px; position: relative; text-align: center; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; }
+    .wa-modal-close { position: absolute; top: 8px; right: 10px; border: 0; background: transparent; font-size: 18px; color: #54656f; cursor: pointer; padding: 4px 8px; }
+    .wa-info-avatar { width: 96px; height: 96px; border-radius: 50%; overflow: hidden; background: #cfd8dc; margin: 4px auto 0; }
+    .wa-info-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .wa-info-name { margin: 4px 0 0; font-size: 18px; font-weight: 600; word-break: break-word; }
+    .wa-info-label { font-size: 12px; color: #667781; }
+    .wa-info-id { font-family: monospace; font-size: 12px; word-break: break-all; padding: 10px; border-radius: 8px; background: #f0f2f5; cursor: pointer; }
+    .wa-info-actions { display: flex; justify-content: center; gap: 12px; }
+    .wa-icon-btn { width: 44px; height: 44px; border-radius: 50%; border: 0; background: #e9edef; color: #00a884; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+    .wa-modal-btn { width: 100%; padding: 11px; border-radius: 8px; border: 1px solid #d1d7db; background: #ffffff; color: #111b21; font-size: 15px; cursor: pointer; }
+    .wa-modal-btn.danger { color: #d93025; }
+    .wa-tick.pending { color: #8696a0; display: inline-flex; align-items: center; }
   </style>
 </head>
 <body>
@@ -1549,6 +1562,18 @@
       return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     }
 
+    const CLOCK_ICON_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>';
+    const SHARE_ICON_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>';
+
+    function setTickState(tickEl, acked) {
+      tickEl.className = `wa-tick ${acked ? 'delivered' : 'pending'}`;
+      if (acked) {
+        tickEl.textContent = '✓✓';
+      } else {
+        tickEl.innerHTML = CLOCK_ICON_SVG;
+      }
+    }
+
     const MIC_ICON_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="#53bdeb" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
 
     function audioWaveSeed(str) {
@@ -1726,6 +1751,178 @@
       return card;
     }
 
+    function closeOverlay() {
+      const old = document.getElementById('waOverlay');
+      if (old) old.remove();
+    }
+
+    function openOverlay(card) {
+      closeOverlay();
+      const overlay = document.createElement('div');
+      overlay.id = 'waOverlay';
+      overlay.className = 'wa-modal-overlay';
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) closeOverlay();
+      });
+      card.classList.add('wa-modal');
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+    }
+
+    async function copyText(text, okMsg) {
+      try {
+        await navigator.clipboard.writeText(text);
+        setToast(okMsg || 'Copiado');
+      } catch (_) {
+        setToast('Não foi possível copiar.');
+      }
+      setTimeout(() => setToast(''), 2000);
+    }
+
+    function setContactBlocked(peerId, blocked) {
+      ensureContactInWallet(peerId);
+      wallet = WalletStore.loadWallet();
+      const c = wallet.contacts.find(x => x.id === peerId);
+      if (!c) return;
+      c.status = blocked ? 'blocked' : 'accepted';
+      WalletStore.saveWallet(wallet);
+      if (blocked && client) client.disconnectPeer(peerId);
+      renderContactsSidebar();
+      renderThread();
+    }
+
+    async function clearConversation(peerId) {
+      if (!window.confirm('Apagar todas as mensagens desta conversa neste aparelho?')) return;
+      await WalletStore.messages.clearPeer(peerId);
+      const items = (await WalletStore.outbox.list()).filter(i => i.toId === peerId);
+      for (const item of items) {
+        await WalletStore.outbox.remove(item.msgId);
+      }
+      renderedPeerId = null;
+      renderedBubbles.clear();
+      await renderContactsSidebar();
+      await renderThread();
+    }
+
+    function openContactInfo() {
+      if (!activePeerId) return;
+      const peerId = activePeerId;
+      const contact = findContact(peerId);
+      const name = (contact && contact.nickname) || `Contato ${peerId.slice(0, 6)}`;
+      const blocked = Boolean(contact && contact.status === 'blocked');
+
+      const card = document.createElement('div');
+
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'wa-modal-close';
+      close.setAttribute('aria-label', 'Fechar');
+      close.textContent = '✕';
+      close.onclick = closeOverlay;
+      card.appendChild(close);
+
+      const avatar = document.createElement('div');
+      avatar.className = 'wa-info-avatar';
+      const avatarSrc = WalletStore.sanitizeAvatarUrl((contact && contact.avatar) || '');
+      if (avatarSrc) {
+        const img = document.createElement('img');
+        img.src = avatarSrc;
+        img.alt = '';
+        avatar.appendChild(img);
+      }
+      card.appendChild(avatar);
+
+      const nameEl = document.createElement('h3');
+      nameEl.className = 'wa-info-name';
+      nameEl.textContent = name;
+      card.appendChild(nameEl);
+
+      const idLabel = document.createElement('div');
+      idLabel.className = 'wa-info-label';
+      idLabel.textContent = 'ID na blockchain (toque para copiar)';
+      card.appendChild(idLabel);
+
+      const idEl = document.createElement('div');
+      idEl.className = 'wa-info-id';
+      idEl.textContent = peerId;
+      idEl.onclick = () => copyText(peerId, 'ID copiado');
+      card.appendChild(idEl);
+
+      const iconRow = document.createElement('div');
+      iconRow.className = 'wa-info-actions';
+      const shareBtn = document.createElement('button');
+      shareBtn.type = 'button';
+      shareBtn.className = 'wa-icon-btn';
+      shareBtn.setAttribute('aria-label', 'Compartilhar contato');
+      shareBtn.innerHTML = SHARE_ICON_SVG;
+      shareBtn.onclick = () => {
+        if (navigator.share) {
+          navigator.share({ title: name, text: `${name}\n${peerId}` }).catch(() => {});
+        } else {
+          copyText(peerId, 'ID copiado');
+        }
+      };
+      iconRow.appendChild(shareBtn);
+      card.appendChild(iconRow);
+
+      const blockBtn = document.createElement('button');
+      blockBtn.type = 'button';
+      blockBtn.className = 'wa-modal-btn danger';
+      blockBtn.textContent = blocked ? 'Desbloquear contato' : 'Bloquear contato';
+      blockBtn.onclick = () => {
+        setContactBlocked(peerId, !blocked);
+        closeOverlay();
+      };
+      card.appendChild(blockBtn);
+
+      const clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'wa-modal-btn danger';
+      clearBtn.textContent = 'Limpar conversa';
+      clearBtn.onclick = async () => {
+        closeOverlay();
+        await clearConversation(peerId);
+      };
+      card.appendChild(clearBtn);
+
+      openOverlay(card);
+    }
+
+    function openMessageMenu(m) {
+      const card = document.createElement('div');
+
+      const title = document.createElement('div');
+      title.className = 'wa-info-label';
+      title.textContent = 'Mensagem selecionada';
+      card.appendChild(title);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'wa-modal-btn danger';
+      delBtn.textContent = 'Apagar mensagem';
+      delBtn.onclick = async () => {
+        closeOverlay();
+        await deleteMessageLocal(m.msgId);
+      };
+      card.appendChild(delBtn);
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'wa-modal-btn';
+      cancelBtn.textContent = 'Cancelar';
+      cancelBtn.onclick = closeOverlay;
+      card.appendChild(cancelBtn);
+
+      openOverlay(card);
+    }
+
+    async function deleteMessageLocal(msgId) {
+      await WalletStore.messages.remove(msgId);
+      await WalletStore.outbox.remove(msgId).catch(() => {});
+      await renderContactsSidebar();
+      await renderThread();
+    }
+
     function formatShortTime(ts) {
       if (!ts) return '';
       return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -1894,6 +2091,8 @@
         titleEl.textContent = 'Suas mensagens';
         metaEl.textContent = 'Escolha ou inicie uma conversa';
         setAvatarContent(avatarEl, '', 'AC');
+        avatarEl.onclick = null;
+        avatarEl.style.cursor = 'default';
         listEl.textContent = '';
         renderedPeerId = null;
         renderedBubbles.clear();
@@ -1944,6 +2143,8 @@
         metaEl.textContent = hasPendingOut ? 'offline · aguardando contato ficar online' : 'offline';
       }
       setAvatarContent(avatarEl, contact && contact.avatar, displayName);
+      avatarEl.style.cursor = 'pointer';
+      avatarEl.onclick = () => openContactInfo();
 
       if (!threadMsgs.length) {
         listEl.textContent = '';
@@ -1969,8 +2170,7 @@
 
         if (m.direction === 'out') {
           const tick = document.createElement('span');
-          tick.className = `wa-tick ${m.acked ? 'delivered' : ''}`;
-          tick.textContent = m.acked ? '✓✓' : '✓';
+          setTickState(tick, !!m.acked);
           meta.appendChild(tick);
         }
 
@@ -2021,6 +2221,18 @@
         }
 
         if (!meta.parentNode) bubble.appendChild(meta);
+
+        // Segurar o balão abre o menu de exclusão
+        let pressTimer = null;
+        const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
+        bubble.addEventListener('pointerdown', () => {
+          cancelPress();
+          pressTimer = setTimeout(() => { pressTimer = null; openMessageMenu(m); }, 500);
+        });
+        bubble.addEventListener('pointerup', cancelPress);
+        bubble.addEventListener('pointerleave', cancelPress);
+        bubble.addEventListener('pointercancel', cancelPress);
+        bubble.addEventListener('contextmenu', (e) => e.preventDefault());
         return bubble;
       };
 
@@ -2046,10 +2258,7 @@
         if (existing) {
           if (m.direction === 'out' && existing.acked !== !!m.acked) {
             const tick = existing.el.querySelector('.wa-tick');
-            if (tick) {
-              tick.className = `wa-tick ${m.acked ? 'delivered' : ''}`;
-              tick.textContent = m.acked ? '✓✓' : '✓';
-            }
+            if (tick) setTickState(tick, !!m.acked);
             existing.acked = !!m.acked;
           }
           return;
@@ -2120,6 +2329,12 @@
 
     async function queueAndSendMessage(kind, payloadFields) {
       if (!activePeerId || !keyBundle) return;
+      const targetContact = findContact(activePeerId);
+      if (targetContact && targetContact.status === 'blocked') {
+        setToast('Contato bloqueado. Desbloqueie para enviar.');
+        setTimeout(() => setToast(''), 2500);
+        return;
+      }
       ensureContactInWallet(activePeerId);
       const peerPubKey = await resolvePeerPublicKey(activePeerId);
       const msgId = generateMsgId();
@@ -2191,6 +2406,8 @@
     async function maybeConnectToPeer(targetId, { force = false } = {}) {
       if (!targetId || !WalletStore.isValidHexId(targetId)) return;
       const normId = targetId.toLowerCase();
+      const blockedContact = findContact(normId);
+      if (blockedContact && blockedContact.status === 'blocked') return;
       if (!wallet.identity || normId === wallet.identity.id) return;
       if (!client || !client.isConnected() || !keyBundle) return;
       if (client.isPeerOpen(normId)) return;
