@@ -723,6 +723,13 @@
       flex-direction: column;
       gap: 10px;
     }
+    .wa-audio-row { display: flex; align-items: center; gap: 8px; min-width: 230px; max-width: 100%; }
+    .wa-audio-avatar { width: 38px; height: 38px; border-radius: 50%; overflow: hidden; flex-shrink: 0; background: #cfd8dc; }
+    .wa-audio-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .wa-audio-player { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+    .wa-audio-btn { width: 36px; height: 36px; border-radius: 50%; border: 0; background: #00a884; color: #fff; font-size: 14px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+    .wa-audio-bar { flex: 1; min-width: 80px; accent-color: #00a884; }
+    .wa-audio-time { font-size: 11px; opacity: 0.7; min-width: 34px; text-align: right; flex-shrink: 0; }
   </style>
 </head>
 <body>
@@ -1528,6 +1535,118 @@
       return { nickname, avatar };
     }
 
+    function formatAudioTime(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return '0:00';
+      const s = Math.floor(sec);
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    // Player de áudio próprio: foto do contato à esquerda (só nas recebidas), botão play, barra e duração.
+    function buildAudioPlayer(url, peerContact) {
+      const row = document.createElement('div');
+      row.className = 'wa-audio-row';
+
+      if (peerContact) {
+        const av = document.createElement('div');
+        av.className = 'wa-audio-avatar';
+        const avatarSrc = WalletStore.sanitizeAvatarUrl(peerContact.avatar || '');
+        if (avatarSrc) {
+          const img = document.createElement('img');
+          img.src = avatarSrc;
+          img.alt = '';
+          av.appendChild(img);
+        }
+        row.appendChild(av);
+      }
+
+      const player = document.createElement('div');
+      player.className = 'wa-audio-player';
+
+      const audio = document.createElement('audio');
+      audio.preload = 'metadata';
+      audio.src = url;
+      audio.style.display = 'none';
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'wa-audio-btn';
+      btn.setAttribute('aria-label', 'Reproduzir');
+      btn.textContent = '▶';
+
+      const bar = document.createElement('input');
+      bar.type = 'range';
+      bar.min = '0';
+      bar.max = '100';
+      bar.step = '0.1';
+      bar.value = '0';
+      bar.className = 'wa-audio-bar';
+
+      const time = document.createElement('span');
+      time.className = 'wa-audio-time';
+      time.textContent = '0:00';
+
+      const hasDuration = () => Number.isFinite(audio.duration) && audio.duration > 0;
+
+      // WebM gravado pelo MediaRecorder costuma não ter duração no cabeçalho (Infinity).
+      // Forçamos o navegador a ir ao fim, lemos a duração real e voltamos para o início.
+      let fixingDuration = false;
+      const finishDurationFix = () => {
+        if (!fixingDuration || !hasDuration()) return;
+        fixingDuration = false;
+        audio.currentTime = 0;
+        time.textContent = formatAudioTime(audio.duration);
+      };
+
+      audio.addEventListener('loadedmetadata', () => {
+        if (hasDuration()) {
+          time.textContent = formatAudioTime(audio.duration);
+        } else {
+          fixingDuration = true;
+          audio.currentTime = 1e101;
+        }
+      });
+      audio.addEventListener('durationchange', () => {
+        if (hasDuration()) {
+          time.textContent = formatAudioTime(audio.duration);
+          finishDurationFix();
+        }
+      });
+      audio.addEventListener('timeupdate', () => {
+        if (fixingDuration) {
+          finishDurationFix();
+          return;
+        }
+        if (hasDuration()) bar.value = String((audio.currentTime / audio.duration) * 100);
+        time.textContent = formatAudioTime(audio.currentTime);
+      });
+      audio.addEventListener('play', () => { btn.textContent = '❚❚'; btn.setAttribute('aria-label', 'Pausar'); });
+      audio.addEventListener('pause', () => { btn.textContent = '▶'; btn.setAttribute('aria-label', 'Reproduzir'); });
+      audio.addEventListener('ended', () => {
+        btn.textContent = '▶';
+        bar.value = '0';
+        time.textContent = formatAudioTime(hasDuration() ? audio.duration : 0);
+      });
+
+      btn.addEventListener('click', () => {
+        if (audio.paused) {
+          audio.play().catch(() => {});
+        } else {
+          audio.pause();
+        }
+      });
+
+      bar.addEventListener('input', () => {
+        if (hasDuration()) audio.currentTime = (Number(bar.value) / 100) * audio.duration;
+      });
+
+      player.appendChild(btn);
+      player.appendChild(bar);
+      player.appendChild(time);
+      player.appendChild(audio);
+      row.appendChild(player);
+      return row;
+    }
+
     function formatShortTime(ts) {
       if (!ts) return '';
       return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -1631,6 +1750,9 @@
       container.appendChild(warn);
     }
 
+    let renderedPeerId = null;
+    const renderedBubbles = new Map();
+
     async function renderThread() {
       const titleEl = document.getElementById('activePeerTitle');
       const metaEl = document.getElementById('activePeerMeta');
@@ -1651,6 +1773,8 @@
         metaEl.textContent = 'Escolha ou inicie uma conversa';
         setAvatarContent(avatarEl, '', 'AC');
         listEl.textContent = '';
+        renderedPeerId = null;
+        renderedBubbles.clear();
 
         const empty = document.createElement('div');
         empty.className = 'wa-empty-state';
@@ -1699,8 +1823,10 @@
       }
       setAvatarContent(avatarEl, contact && contact.avatar, displayName);
 
-      listEl.textContent = '';
       if (!threadMsgs.length) {
+        listEl.textContent = '';
+        renderedPeerId = null;
+        renderedBubbles.clear();
         const empty = document.createElement('div');
         empty.className = 'wa-empty-state';
         empty.textContent = 'Nenhuma mensagem ainda. Digite sua mensagem no campo abaixo para enviar.';
@@ -1708,7 +1834,7 @@
         return;
       }
 
-      threadMsgs.forEach(m => {
+      const buildBubble = (m) => {
         const bubble = document.createElement('div');
         bubble.className = `wa-bubble ${m.direction === 'out' ? 'mine' : ''}`;
         const safeName = WalletStore.sanitizeFileName(m.fileName, m.kind === 'audio' ? 'audio' : 'arquivo');
@@ -1716,12 +1842,7 @@
         if (m.kind === 'audio') {
           const safeAudioUrl = WalletStore.sanitizeMediaDataUrl(m.dataUrl, 'audio');
           if (safeAudioUrl) {
-            const audio = document.createElement('audio');
-            audio.controls = true;
-            audio.src = safeAudioUrl;
-            audio.style.maxWidth = '260px';
-            audio.style.display = 'block';
-            bubble.appendChild(audio);
+            bubble.appendChild(buildAudioPlayer(safeAudioUrl, m.direction === 'in' ? contact : null));
           } else {
             appendBlockedMediaNotice(bubble, safeName);
           }
@@ -1777,7 +1898,39 @@
         }
 
         bubble.appendChild(meta);
-        listEl.appendChild(bubble);
+        return bubble;
+      };
+
+      // Conversa aberta: só adiciona balões novos ao fim e atualiza o "✓" dos já existentes.
+      // Assim o áudio que está tocando não é removido da tela.
+      if (renderedPeerId !== activePeerId) {
+        listEl.textContent = '';
+        renderedBubbles.clear();
+        renderedPeerId = activePeerId;
+      }
+      const wantedIds = new Set(threadMsgs.map(m => m.msgId));
+      for (const [id, entry] of renderedBubbles) {
+        if (!wantedIds.has(id)) {
+          entry.el.remove();
+          renderedBubbles.delete(id);
+        }
+      }
+      threadMsgs.forEach(m => {
+        const existing = renderedBubbles.get(m.msgId);
+        if (existing) {
+          if (m.direction === 'out' && existing.acked !== !!m.acked) {
+            const tick = existing.el.querySelector('.wa-tick');
+            if (tick) {
+              tick.className = `wa-tick ${m.acked ? 'delivered' : ''}`;
+              tick.textContent = m.acked ? '✓✓' : '✓';
+            }
+            existing.acked = !!m.acked;
+          }
+          return;
+        }
+        const el = buildBubble(m);
+        listEl.appendChild(el);
+        renderedBubbles.set(m.msgId, { el, acked: !!m.acked });
       });
       listEl.scrollTop = listEl.scrollHeight;
     }
@@ -2609,9 +2762,13 @@
         return;
       }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
         recordedChunks = [];
-        mediaRecorder = new MediaRecorder(stream);
+        const recOptions = { audioBitsPerSecond: 24000 };
+        if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
+          recOptions.mimeType = 'audio/webm;codecs=opus';
+        }
+        mediaRecorder = new MediaRecorder(stream, recOptions);
         mediaRecorder.ondataavailable = (ev) => {
           if (ev.data.size > 0) recordedChunks.push(ev.data);
         };
