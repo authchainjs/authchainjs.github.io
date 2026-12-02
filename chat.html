@@ -2070,6 +2070,12 @@
           peerPresence.set(peerId.toLowerCase(), true);
           renderContactsSidebar();
           renderThread();
+          try {
+            const ownProfile = await buildOwnProfilePayload();
+            if (ownProfile.profileText) {
+              await client.sendChunkedEnvelope(peerId, { type: 'profile', ...ownProfile });
+            }
+          } catch (_) {}
           await flushOutboxForPeer(peerId);
         },
         onDataChannelClose: () => {
@@ -2097,6 +2103,17 @@
               await WalletStore.messages.save(found);
               if (activePeerId === normPeer) renderThread();
             }
+            return;
+          }
+
+          if (msg.type === 'profile') {
+            try {
+              const applied = await applyPeerProfile(normPeer, msg);
+              if (applied) {
+                await renderContactsSidebar();
+                if (activePeerId === normPeer) renderThread();
+              }
+            } catch (_) {}
             return;
           }
 
