@@ -723,13 +723,19 @@
       flex-direction: column;
       gap: 10px;
     }
-    .wa-audio-row { display: flex; align-items: center; gap: 8px; min-width: 230px; max-width: 100%; }
-    .wa-audio-avatar { width: 38px; height: 38px; border-radius: 50%; overflow: hidden; flex-shrink: 0; background: #cfd8dc; }
+    .wa-bubble.wa-bubble-audio { padding: 6px 8px 4px; min-width: 240px; }
+    .wa-audio-card { display: flex; flex-direction: column; gap: 2px; min-width: 220px; }
+    .wa-audio-top { display: flex; align-items: center; gap: 8px; }
+    .wa-audio-avatar-wrap { position: relative; flex-shrink: 0; }
+    .wa-audio-avatar { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: #8696a0; }
     .wa-audio-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .wa-audio-player { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-    .wa-audio-btn { width: 36px; height: 36px; border-radius: 50%; border: 0; background: #00a884; color: #fff; font-size: 14px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
-    .wa-audio-bar { flex: 1; min-width: 80px; accent-color: #00a884; }
-    .wa-audio-time { font-size: 11px; opacity: 0.7; min-width: 34px; text-align: right; flex-shrink: 0; }
+    .wa-audio-mic { position: absolute; left: -2px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; background: #111b21; display: flex; align-items: center; justify-content: center; }
+    .wa-audio-btn { width: 36px; height: 36px; border: 0; background: transparent; color: #8696a0; font-size: 22px; line-height: 1; cursor: pointer; flex-shrink: 0; padding: 0; }
+    .wa-audio-wave { flex: 1; min-width: 90px; display: flex; align-items: center; gap: 2px; height: 28px; cursor: pointer; }
+    .wa-audio-bar { display: inline-block; width: 3px; border-radius: 2px; background: #8696a0; flex-shrink: 0; }
+    .wa-audio-bar.played { background: #53bdeb; }
+    .wa-audio-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-left: 44px; }
+    .wa-audio-time { font-size: 12px; opacity: 0.75; }
   </style>
 </head>
 <body>
@@ -1541,31 +1547,42 @@
       return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     }
 
-    // Player de áudio próprio: foto do contato à esquerda (só nas recebidas), botão play, barra e duração.
-    function buildAudioPlayer(url, peerContact) {
-      const row = document.createElement('div');
-      row.className = 'wa-audio-row';
+    const MIC_ICON_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="#53bdeb" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
 
-      if (peerContact) {
-        const av = document.createElement('div');
-        av.className = 'wa-audio-avatar';
-        const avatarSrc = WalletStore.sanitizeAvatarUrl(peerContact.avatar || '');
-        if (avatarSrc) {
-          const img = document.createElement('img');
-          img.src = avatarSrc;
-          img.alt = '';
-          av.appendChild(img);
-        }
-        row.appendChild(av);
+    function audioWaveSeed(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
       }
+      return h >>> 0;
+    }
 
-      const player = document.createElement('div');
-      player.className = 'wa-audio-player';
+    // Player estilo WhatsApp: foto do remetente dentro do balão (oposta ao botão),
+    // play, forma de onda clicável, microfone na foto e rodapé com duração + hora/ticks.
+    function buildAudioPlayer(url, peerContact, metaEl, seedId) {
+      const isMine = !peerContact;
+      const card = document.createElement('div');
+      card.className = 'wa-audio-card';
 
-      const audio = document.createElement('audio');
-      audio.preload = 'metadata';
-      audio.src = url;
-      audio.style.display = 'none';
+      const avatarSrc = WalletStore.sanitizeAvatarUrl(
+        (isMine ? (wallet.profile && wallet.profile.avatar) : peerContact.avatar) || ''
+      );
+      const avatarWrap = document.createElement('div');
+      avatarWrap.className = 'wa-audio-avatar-wrap';
+      const av = document.createElement('div');
+      av.className = 'wa-audio-avatar';
+      if (avatarSrc) {
+        const img = document.createElement('img');
+        img.src = avatarSrc;
+        img.alt = '';
+        av.appendChild(img);
+      }
+      avatarWrap.appendChild(av);
+      const mic = document.createElement('span');
+      mic.className = 'wa-audio-mic';
+      mic.innerHTML = MIC_ICON_SVG;
+      avatarWrap.appendChild(mic);
 
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1573,58 +1590,109 @@
       btn.setAttribute('aria-label', 'Reproduzir');
       btn.textContent = '▶';
 
-      const bar = document.createElement('input');
-      bar.type = 'range';
-      bar.min = '0';
-      bar.max = '100';
-      bar.step = '0.1';
-      bar.value = '0';
-      bar.className = 'wa-audio-bar';
+      // Forma de onda determinística (mesmo áudio sempre gera as mesmas barras)
+      const BARS = 36;
+      let seed = audioWaveSeed(seedId || url.slice(-64));
+      const wave = document.createElement('div');
+      wave.className = 'wa-audio-wave';
+      const bars = [];
+      for (let i = 0; i < BARS; i++) {
+        seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+        const bar = document.createElement('span');
+        bar.className = 'wa-audio-bar';
+        bar.style.height = `${4 + ((seed >>> 16) % 18)}px`;
+        wave.appendChild(bar);
+        bars.push(bar);
+      }
 
-      const time = document.createElement('span');
-      time.className = 'wa-audio-time';
-      time.textContent = '0:00';
+      const audio = document.createElement('audio');
+      audio.preload = 'metadata';
+      audio.src = url;
+      audio.style.display = 'none';
+
+      const timeEl = document.createElement('span');
+      timeEl.className = 'wa-audio-time';
+      timeEl.textContent = '0:00';
+
+      const footer = document.createElement('div');
+      footer.className = 'wa-audio-foot';
+      footer.appendChild(timeEl);
+      if (metaEl) footer.appendChild(metaEl);
+
+      const top = document.createElement('div');
+      top.className = 'wa-audio-top';
+      if (isMine) {
+        top.appendChild(avatarWrap);
+        top.appendChild(btn);
+        top.appendChild(wave);
+      } else {
+        top.appendChild(btn);
+        top.appendChild(wave);
+        top.appendChild(avatarWrap);
+      }
+
+      card.appendChild(top);
+      card.appendChild(footer);
+      card.appendChild(audio);
 
       const hasDuration = () => Number.isFinite(audio.duration) && audio.duration > 0;
+      const setProgress = (ratio) => {
+        const r = Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0;
+        bars.forEach((b, i) => b.classList.toggle('played', (i + 0.5) / BARS <= r));
+      };
+      const showTotal = () => {
+        timeEl.textContent = formatAudioTime(hasDuration() ? audio.duration : 0);
+      };
 
       // WebM gravado pelo MediaRecorder costuma não ter duração no cabeçalho (Infinity).
-      // Forçamos o navegador a ir ao fim, lemos a duração real e voltamos para o início.
-      let fixingDuration = false;
-      const finishDurationFix = () => {
-        if (!fixingDuration || !hasDuration()) return;
-        fixingDuration = false;
+      // A busca para o fim acontece no máximo UMA vez por balão, sem loop.
+      let durationFixDone = false;
+      let durationFixRunning = false;
+      const readDurationOnce = () => {
+        if (durationFixDone) return;
+        durationFixDone = true;
+        durationFixRunning = false;
         audio.currentTime = 0;
-        time.textContent = formatAudioTime(audio.duration);
+        showTotal();
+        setProgress(0);
       };
 
       audio.addEventListener('loadedmetadata', () => {
         if (hasDuration()) {
-          time.textContent = formatAudioTime(audio.duration);
-        } else {
-          fixingDuration = true;
-          audio.currentTime = 1e101;
-        }
-      });
-      audio.addEventListener('durationchange', () => {
-        if (hasDuration()) {
-          time.textContent = formatAudioTime(audio.duration);
-          finishDurationFix();
-        }
-      });
-      audio.addEventListener('timeupdate', () => {
-        if (fixingDuration) {
-          finishDurationFix();
+          durationFixDone = true;
+          showTotal();
           return;
         }
-        if (hasDuration()) bar.value = String((audio.currentTime / audio.duration) * 100);
-        time.textContent = formatAudioTime(audio.currentTime);
+        if (durationFixDone) return;
+        durationFixRunning = true;
+        audio.currentTime = 1e101;
       });
-      audio.addEventListener('play', () => { btn.textContent = '❚❚'; btn.setAttribute('aria-label', 'Pausar'); });
-      audio.addEventListener('pause', () => { btn.textContent = '▶'; btn.setAttribute('aria-label', 'Reproduzir'); });
+
+      audio.addEventListener('timeupdate', () => {
+        if (durationFixRunning) {
+          if (hasDuration()) readDurationOnce();
+          return;
+        }
+        if (!audio.paused) {
+          timeEl.textContent = formatAudioTime(audio.currentTime);
+          if (hasDuration()) setProgress(audio.currentTime / audio.duration);
+        }
+      });
+
+      audio.addEventListener('play', () => {
+        btn.textContent = '❚❚';
+        btn.setAttribute('aria-label', 'Pausar');
+      });
+      audio.addEventListener('pause', () => {
+        btn.textContent = '▶';
+        btn.setAttribute('aria-label', 'Reproduzir');
+        if (hasDuration()) timeEl.textContent = formatAudioTime(audio.currentTime);
+      });
       audio.addEventListener('ended', () => {
         btn.textContent = '▶';
-        bar.value = '0';
-        time.textContent = formatAudioTime(hasDuration() ? audio.duration : 0);
+        btn.setAttribute('aria-label', 'Reproduzir');
+        setProgress(0);
+        showTotal();
       });
 
       btn.addEventListener('click', () => {
@@ -1635,16 +1703,17 @@
         }
       });
 
-      bar.addEventListener('input', () => {
-        if (hasDuration()) audio.currentTime = (Number(bar.value) / 100) * audio.duration;
+      wave.addEventListener('click', (e) => {
+        if (!hasDuration()) return;
+        const rect = wave.getBoundingClientRect();
+        const ratio = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0;
+        const clamped = Math.max(0, Math.min(1, ratio));
+        audio.currentTime = clamped * audio.duration;
+        setProgress(clamped);
+        timeEl.textContent = formatAudioTime(audio.currentTime);
       });
 
-      player.appendChild(btn);
-      player.appendChild(bar);
-      player.appendChild(time);
-      player.appendChild(audio);
-      row.appendChild(player);
-      return row;
+      return card;
     }
 
     function formatShortTime(ts) {
@@ -1839,10 +1908,24 @@
         bubble.className = `wa-bubble ${m.direction === 'out' ? 'mine' : ''}`;
         const safeName = WalletStore.sanitizeFileName(m.fileName, m.kind === 'audio' ? 'audio' : 'arquivo');
 
+        const meta = document.createElement('div');
+        meta.className = 'wa-bubble-meta';
+        const timeSpan = document.createElement('span');
+        timeSpan.textContent = formatShortTime(m.createdAt || Date.now());
+        meta.appendChild(timeSpan);
+
+        if (m.direction === 'out') {
+          const tick = document.createElement('span');
+          tick.className = `wa-tick ${m.acked ? 'delivered' : ''}`;
+          tick.textContent = m.acked ? '✓✓' : '✓';
+          meta.appendChild(tick);
+        }
+
         if (m.kind === 'audio') {
           const safeAudioUrl = WalletStore.sanitizeMediaDataUrl(m.dataUrl, 'audio');
           if (safeAudioUrl) {
-            bubble.appendChild(buildAudioPlayer(safeAudioUrl, m.direction === 'in' ? contact : null));
+            bubble.classList.add('wa-bubble-audio');
+            bubble.appendChild(buildAudioPlayer(safeAudioUrl, m.direction === 'in' ? contact : null, meta, m.msgId));
           } else {
             appendBlockedMediaNotice(bubble, safeName);
           }
@@ -1884,20 +1967,7 @@
           bubble.appendChild(textDiv);
         }
 
-        const meta = document.createElement('div');
-        meta.className = 'wa-bubble-meta';
-        const timeSpan = document.createElement('span');
-        timeSpan.textContent = formatShortTime(m.createdAt || Date.now());
-        meta.appendChild(timeSpan);
-
-        if (m.direction === 'out') {
-          const tick = document.createElement('span');
-          tick.className = `wa-tick ${m.acked ? 'delivered' : ''}`;
-          tick.textContent = m.acked ? '✓✓' : '✓';
-          meta.appendChild(tick);
-        }
-
-        bubble.appendChild(meta);
+        if (!meta.parentNode) bubble.appendChild(meta);
         return bubble;
       };
 
