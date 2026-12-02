@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-    <defs>
-        <linearGradient id="bgGrad" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#1e293b"/>
-            <stop offset="100%" stop-color="#334155"/>
-        </linearGradient>
-        <linearGradient id="avatarGrad" x1="36" y1="30" x2="94" y2="114" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#f8fafc"/>
-            <stop offset="100%" stop-color="#cbd5e1"/>
-        </linearGradient>
-    </defs>
-    <circle cx="64" cy="64" r="64" fill="url(#bgGrad)"/>
-    <circle cx="64" cy="48" r="20" fill="url(#avatarGrad)"/>
-    <path d="M26 108c4-20 19-32 38-32s34 12 38 32" fill="url(#avatarGrad)"/>
+  <defs>
+    <linearGradient id="bgGrad" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="avatarGrad" x1="36" y1="30" x2="94" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+  </defs>
+  <circle cx="64" cy="64" r="64" fill="url(#bgGrad)"/>
+  <circle cx="64" cy="48" r="20" fill="url(#avatarGrad)"/>
+  <path d="M26 108c4-20 19-32 38-32s34 12 38 32" fill="url(#avatarGrad)"/>
 </svg>
