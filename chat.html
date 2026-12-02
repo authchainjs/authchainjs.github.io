@@ -1111,6 +1111,32 @@
       }
     })();
 
+    // Casais 👬 👭 👫: o catálogo oficial só tem tons iguais. Para tons diferentes,
+    // usamos a forma com aperto de mão entre as duas pessoas.
+    const PAIR_PEOPLE = {
+      '👬': ['👨', '👨'],
+      '👭': ['👩', '👩'],
+      '👫': ['👩', '👨']
+    };
+
+    function pairInfo(key) {
+      const p = PAIR_PEOPLE[key];
+      if (!p) return null;
+      return {
+        template: `${p[0]}{0}\u200D🤝\u200D${p[1]}{1}`,
+        slots: 2,
+        sameTemplate: `${key}{0}`
+      };
+    }
+
+    // Valor final: tons iguais usam a forma 👬 com um tom; tons diferentes usam o template
+    function valueFor(info, tones) {
+      if (info.sameTemplate && tones.length === 2 && tones[0] !== -1 && tones[0] === tones[1]) {
+        return fillTemplate(info.sameTemplate, [tones[0]]);
+      }
+      return fillTemplate(info.template, tones);
+    }
+
     function loadSkinTones() {
       try {
         const ls = getActiveLocalStorage();
@@ -1145,12 +1171,13 @@
 
     // Emoji mostrado na grade: usa os tons memorizados, se houver
     function displayEmoji(ch) {
-      const info = SKIN_VARIANTS_BY_BASE.get(stripVS(ch));
+      const key = stripVS(ch);
+      const info = pairInfo(key) || SKIN_VARIANTS_BY_BASE.get(key);
       if (!info) return ch;
       const saved = loadSkinTones();
       const tones = Array.from({ length: info.slots }, (_, k) => (Number.isInteger(saved[k]) ? saved[k] : -1));
-      if (tones.every(t => t === -1)) return ch;
-      return fillTemplate(info.template, tones);
+      if (tones.some(t => t === -1)) return ch;
+      return valueFor(info, tones);
     }
 
     function closeSkinTonePopup() {
@@ -1162,7 +1189,8 @@
 
     // Balão aberto ao segurar o emoji: uma fileira de tons por pessoa, barra, padrão e montado. Sem texto.
     function openSkinTonePopup(baseCh, anchorEl) {
-      const info = SKIN_VARIANTS_BY_BASE.get(stripVS(baseCh));
+      const key = stripVS(baseCh);
+      const info = pairInfo(key) || SKIN_VARIANTS_BY_BASE.get(key);
       if (!info) return;
       closeSkinTonePopup();
 
@@ -1229,7 +1257,7 @@
         });
 
         const complete = tones.every(t => t !== -1);
-        const defaultValue = fillTemplate(info.template, tones.map(() => -1));
+        const defaultValue = info.sameTemplate ? baseCh : fillTemplate(info.template, tones.map(() => -1));
         padBtn.textContent = defaultValue;
         padBtn.onclick = (e) => {
           e.stopPropagation();
@@ -1238,7 +1266,7 @@
 
         montBtn.innerHTML = '';
         if (complete) {
-          const value = fillTemplate(info.template, tones);
+          const value = valueFor(info, tones);
           montBtn.textContent = value;
           montBtn.onclick = (e) => {
             e.stopPropagation();
