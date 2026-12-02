@@ -1488,6 +1488,46 @@
       return data.publicKey;
     }
 
+    async function buildOwnProfilePayload() {
+      try {
+        const pkg = await WalletStore.buildSignedProfilePackage(
+          keyBundle.signingKey,
+          wallet,
+          ['nickname', 'avatar'],
+          'authchain-p2p'
+        );
+        return {
+          profile: pkg.filteredProfile,
+          profileText: pkg.profileText,
+          profileSignature: pkg.profileSignature
+        };
+      } catch (_) {
+        return {};
+      }
+    }
+
+    // Verifica a assinatura do perfil enviado pelo peer e atualiza nome/avatar do contato.
+    async function applyPeerProfile(peerId, payload) {
+      if (!payload || !payload.profileText || !payload.profileSignature) return null;
+      if (!WalletStore.isValidHexId(peerId)) return null;
+      const normId = peerId.toLowerCase();
+      const peerPub = await resolvePeerPublicKey(normId);
+      const ok = await AuthChainClient.verifyPayload(peerPub, payload.profileText, payload.profileSignature);
+      if (!ok) return null;
+      const parsed = JSON.parse(payload.profileText);
+      if (!parsed || !parsed.profile || (parsed.id && String(parsed.id).toLowerCase() !== normId)) return null;
+      const nickname = WalletStore.cleanText(parsed.profile.nickname || '', 80);
+      const avatar = WalletStore.sanitizeAvatarUrl(parsed.profile.avatar || '');
+      wallet = WalletStore.loadWallet();
+      const idx = wallet.contacts.findIndex(c => c.id === normId);
+      if (idx >= 0) {
+        if (nickname) wallet.contacts[idx].nickname = nickname;
+        if (avatar) wallet.contacts[idx].avatar = avatar;
+        WalletStore.saveWallet(wallet);
+      }
+      return { nickname, avatar };
+    }
+
     function formatShortTime(ts) {
       if (!ts) return '';
       return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -1995,7 +2035,10 @@
               }
             }
             if (existing && existing.status === 'accepted') {
-              client.acceptCall(fromId, {});
+              await applyPeerProfile(fromId, req).catch(() => {});
+              client.acceptCall(fromId, await buildOwnProfilePayload());
+              renderContactsSidebar();
+              if (activePeerId === fromId) renderThread();
               return;
             }
             pendingIncomingCall = {
@@ -2009,10 +2052,16 @@
             document.getElementById('incomingCallBanner').classList.remove('hidden');
           } catch (_) {}
         },
-        onCallAccept: async ({ from }) => {
+        onCallAccept: async (payload) => {
+          const from = payload && payload.from;
           if (!WalletStore.isValidHexId(from)) return;
           const fromId = from.toLowerCase();
           peerPresence.set(fromId, true);
+          try {
+            await applyPeerProfile(fromId, payload);
+          } catch (_) {}
+          renderContactsSidebar();
+          if (activePeerId === fromId) renderThread();
           try {
             await client.connectToPeer(fromId);
           } catch (_) {}
@@ -2417,7 +2466,7 @@
       }
     });
 
-    document.getElementById('btnAcceptAdd').onclick = () => {
+    document.getElementById('btnAcceptAdd').onclick = async () => {
       if (!pendingIncomingCall) return;
       const c = pendingIncomingCall;
       const idx = wallet.contacts.findIndex(x => x.id === c.id);
@@ -2427,7 +2476,7 @@
       WalletStore.saveWallet(wallet);
       document.getElementById('incomingCallBanner').classList.add('hidden');
       if (client && client.isConnected()) {
-        client.acceptCall(c.id, {});
+        client.acceptCall(c.id, await buildOwnProfilePayload());
       } else {
         scheduleReconnect(true);
       }
