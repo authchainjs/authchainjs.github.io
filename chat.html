@@ -1114,16 +1114,18 @@
     // Casais 👬 👭 👫: o catálogo oficial só tem tons iguais. Para tons diferentes,
     // usamos a forma com aperto de mão entre as duas pessoas.
     const PAIR_PEOPLE = {
-      '👬': ['👨', '👨'],
-      '👭': ['👩', '👩'],
-      '👫': ['👩', '👨']
+      '👬': ['👨', '👨', '\u200D🤝\u200D'],
+      '👭': ['👩', '👩', '\u200D🤝\u200D'],
+      '👫': ['👩', '👨', '\u200D🤝\u200D'],
+      '💑': ['🧑', '🧑', '\u200D❤\u200D'],
+      '💏': ['🧑', '🧑', '\u200D❤\u200D💋\u200D']
     };
 
     function pairInfo(key) {
       const p = PAIR_PEOPLE[key];
       if (!p) return null;
       return {
-        template: `${p[0]}{0}\u200D🤝\u200D${p[1]}{1}`,
+        template: `${p[0]}{0}${p[2]}${p[1]}{1}`,
         slots: 2,
         sameTemplate: `${key}{0}`
       };
