@@ -57,7 +57,6 @@
         <div class="id-card id-card--preview">
           <div class="id-card-head">
             <img class="id-card-logo" src="./assets/authchainjs.webp" alt="AuthChainJS" width="36" height="36" />
-            <span class="id-card-type">Identidade digital</span>
           </div>
           <div class="id-card-profile">
             <button type="button" id="btnPickCreateAvatar" class="id-avatar-btn" aria-label="Escolher avatar">
@@ -95,37 +94,24 @@
 
       <!-- Com identidade: cartão -->
       <div id="activeWalletView" hidden>
-        <article class="id-card" aria-label="Cartão de identidade">
+        <article id="activeCard" class="id-card" aria-label="Cartão de identidade">
           <div class="id-card-head">
-            <img class="id-card-logo" src="./assets/authchainjs.webp" alt="AuthChainJS" width="36" height="36" />
-            <span class="id-card-type">Identidade digital</span>
+            <img class="id-card-logo" src="./assets/authchainjs.webp" alt="AuthChainJS" />
           </div>
           <div class="id-card-profile">
             <button type="button" id="btnPickActiveAvatar" class="id-avatar-btn" aria-label="Alterar avatar">
               <span class="id-avatar" id="walletAvatarBox"></span>
             </button>
             <div class="id-card-names">
-              <h1 id="walletNameView" class="id-name">Sem nome</h1>
-              <p id="walletAliasView" class="id-alias">Sem alias</p>
+              <input id="walletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="Seu alias" aria-label="Alias" />
             </div>
           </div>
           <div class="id-card-foot">
-            <p id="walletIdDisplay" class="id-number" aria-label="Identificador da identidade">—</p>
             <p id="walletCreatedAt" class="id-date">—</p>
+            <p id="walletIdDisplay" class="id-number" aria-label="Identificador da identidade">—</p>
           </div>
+          <span id="cardFeedback" class="card-feedback" aria-live="polite"></span>
         </article>
-
-        <div class="card-actions">
-          <button type="button" id="btnCopyId" class="link-btn">Copiar ID</button>
-          <span id="copyFeedback" class="feedback" aria-live="polite"></span>
-        </div>
-
-        <div class="field profile-field">
-          <label for="editDisplayName">Nome de usuário</label>
-          <input id="editDisplayName" type="text" maxlength="80" placeholder="Seu nome de usuário" />
-          <span id="profileFeedback" class="feedback" aria-live="polite"></span>
-        </div>
-      </div>
 
       <input id="walletAvatarFileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden tabindex="-1" aria-hidden="true" />
     </section>
@@ -347,16 +333,29 @@
     }
   });
 
-  document.getElementById('editDisplayName').addEventListener('blur', () => {
-    const input = document.getElementById('editDisplayName');
+  const cardFeedbackEl = document.getElementById('cardFeedback');
+  function flashCard(text) {
+    cardFeedbackEl.textContent = text;
+    cardFeedbackEl.classList.add('is-visible');
+    clearTimeout(cardFeedbackEl._timer);
+    cardFeedbackEl._timer = setTimeout(() => {
+      cardFeedbackEl.classList.remove('is-visible');
+    }, 1800);
+  }
+
+  const aliasInput = document.getElementById('walletAliasInput');
+  aliasInput.addEventListener('blur', () => {
     const w = WalletStore.loadWallet();
     if (!w.identity) return;
-    const nickname = WalletStore.cleanText(input.value, 80);
+    const nickname = WalletStore.cleanText(aliasInput.value, 80);
     if (nickname === (w.profile.nickname || '')) return;
     w.profile.nickname = nickname;
     WalletStore.saveWallet(w);
     renderWalletView();
-    flash(document.getElementById('profileFeedback'), 'Salvo');
+    flashCard('Alias salvo');
+  });
+  aliasInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') aliasInput.blur();
   });
 
   async function loadCreatedAt(w) {
@@ -377,7 +376,7 @@
         : Date.parse(block.timestamp);
       if (!Number.isFinite(ms)) throw new Error('timestamp');
       const d = new Date(ms);
-      el.textContent = `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+      el.textContent = `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getFullYear()).slice(-2)}`;
     } catch (_) {
       el.textContent = 'Data indisponível';
     }
@@ -392,10 +391,8 @@
     if (hasWallet) {
       const name = w.profile.nickname || '';
       document.getElementById('headerIdentityMeta').textContent = `Bloco #${w.identity.block} · ${w.identity.id.slice(0, 12)}...`;
-      document.getElementById('walletNameView').textContent = name || 'Sem nome';
-      document.getElementById('walletAliasView').textContent = aliasFromName(name) || 'Sem alias';
       document.getElementById('walletIdDisplay').textContent = formatCardId(w.identity.id);
-      document.getElementById('editDisplayName').value = name;
+      if (document.activeElement !== aliasInput) aliasInput.value = name;
       renderAvatar(document.getElementById('walletAvatarBox'), w.profile.avatar, name || 'Avatar');
       loadCreatedAt(w);
     } else {
@@ -404,15 +401,16 @@
     }
   }
 
-  document.getElementById('btnCopyId').addEventListener('click', async () => {
+  // O cartão é a interface: clicar em qualquer área (exceto avatar e alias) copia o ID.
+  document.getElementById('activeCard').addEventListener('click', async (e) => {
+    if (e.target.closest('#btnPickActiveAvatar, #walletAliasInput')) return;
     const w = WalletStore.loadWallet();
-    const feedback = document.getElementById('copyFeedback');
     if (!w.identity || !w.identity.id) return;
     try {
       await navigator.clipboard.writeText(w.identity.id);
-      flash(feedback, 'ID copiado');
+      flashCard('ID copiado');
     } catch (_) {
-      flash(feedback, 'Não foi possível copiar');
+      flashCard('Não foi possível copiar');
     }
   });
 
