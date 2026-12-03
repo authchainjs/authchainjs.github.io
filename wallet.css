@@ -93,10 +93,18 @@
 
 /* ----- Conteúdo ----- */
 .wallet-app .wallet-main {
+  display: block;
   padding: 32px 28px 48px;
   min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
-.wallet-app .wallet-section { max-width: 620px; margin: 0 auto; }
+.wallet-app .wallet-section {
+  width: 100%;
+  max-width: 620px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
 .wallet-app .section-title { font-size: 20px; font-weight: 650; margin: 0 0 20px; }
 
 .wallet-app .notice {
@@ -114,7 +122,7 @@
 /* ----- Cartão de identidade ----- */
 .wallet-app .id-card {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
   width: 100%;
   margin: 0 auto;
   padding: 24px 26px;
@@ -123,22 +131,13 @@
   border: 1px solid #dde5e3;
   text-align: left;
   align-items: stretch;
-  background: linear-gradient(135deg, #ffffff 0%, #f2f7f6 55%, #e4eeec 100%);
+  background:
+    radial-gradient(circle at 92% 6%, rgba(15, 118, 110, 0.14), transparent 42%),
+    linear-gradient(135deg, #ffffff 0%, #f2f7f6 55%, #e4eeec 100%);
   box-shadow: 0 22px 44px rgba(15, 23, 42, 0.12), inset 0 1px 0 #ffffff;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-}
-.wallet-app .id-card::after {
-  content: '';
-  position: absolute;
-  right: -70px;
-  top: -70px;
-  width: 240px;
-  height: 240px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(15, 118, 110, 0.14), transparent 70%);
-  pointer-events: none;
 }
 .wallet-app .id-card-head {
   display: flex;
@@ -247,7 +246,15 @@
 .wallet-app .card-feedback.is-visible { opacity: 1; transform: none; }
 
 /* ----- Campos e formulários ----- */
-.wallet-app .wallet-form { margin-top: 28px; display: flex; flex-direction: column; gap: 16px; }
+.wallet-app .wallet-form {
+  margin: 28px auto 0;
+  max-width: 340px;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
 .wallet-app .field { display: flex; flex-direction: column; gap: 6px; }
 .wallet-app .field label { font-size: 13px; font-weight: 600; color: var(--w-muted); }
 .wallet-app .field .optional { font-weight: 400; }
@@ -348,11 +355,13 @@
 
 /* ----- Cartão horizontal (desktop e tablet) ----- */
 @media (min-width: 601px) {
-  .wallet-app #sectionWallet { max-width: 920px; }
+  .wallet-app #sectionWallet { max-width: 740px; }
+  .wallet-app #createWalletView,
+  .wallet-app #activeWalletView { width: 100%; box-sizing: border-box; }
   .wallet-app .id-card {
     aspect-ratio: 1.586 / 1;
-    max-width: 880px;
-    padding: 40px 48px;
+    max-width: 528px;
+    padding: 26px 30px;
   }
   .wallet-app .id-card-logo { height: 48px; }
   .wallet-app .id-card-head { justify-content: flex-end; }
@@ -360,7 +369,7 @@
   .wallet-app .id-card-profile { gap: 20px; }
   .wallet-app .id-name-input { font-size: 24px; }
   .wallet-app .id-card-foot { padding-top: 36px; }
-  .wallet-app .id-number { font-size: 19px; }
+  .wallet-app .id-number { font-size: 18px; white-space: nowrap; }
 }
 
 /* ----- Responsivo: mobile ----- */
@@ -395,6 +404,7 @@
   }
   .wallet-app .id-card-profile { flex-direction: column; text-align: center; }
   .wallet-app .id-card { text-align: left; }
+  .wallet-app .wallet-form { max-width: 100%; margin-top: 24px; }
   .wallet-app .id-card-head { justify-content: flex-end; }
   .wallet-app .id-card-logo { margin: 0 0 0 auto; }
   .wallet-app .id-card-foot { margin-top: auto; align-items: flex-start; text-align: left; }

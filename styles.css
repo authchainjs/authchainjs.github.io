@@ -705,7 +705,7 @@ body {
       --wa-check-read: #53bdeb;
     }
 
-    html, body {
+    html.chat-page, body.chat-page {
       height: 100%;
       margin: 0;
       background: var(--wa-header);
