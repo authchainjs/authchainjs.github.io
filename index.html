@@ -2,614 +2,593 @@
 <html lang="en-US">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/webp" href="./assets/authchainjs.webp" />
   <link rel="icon" href="./authchainjs.ico" sizes="any" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AuthChainJS — Carteira</title>
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./wallet.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-brand-group">
-      <button
-        type="button"
-        id="btnToggleSidebar"
-        class="icon-btn"
-        aria-expanded="true"
-        aria-controls="networkSidebar"
-        aria-label="Alternar informações da rede"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="3" width="18" height="18" rx="3"></rect>
-          <line x1="9" y1="3" x2="9" y2="21"></line>
-        </svg>
-        <span>Rede</span>
-      </button>
-      <a href="./index.html" class="topbar-brand">AuthChainJS</a>
+<div class="wallet-app" id="walletApp">
+
+  <header class="wallet-topbar">
+    <button type="button" id="btnToggleSidebar" class="wallet-icon-btn wallet-menu-btn" aria-controls="walletSidebar" aria-expanded="false" aria-label="Abrir menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+    </button>
+    <div class="wallet-brand">
+      <img src="./assets/authchainjs.webp" alt="" width="28" height="28" />
+      <span>AuthChainJS</span>
     </div>
-    <div class="topbar-action">
-      <span class="topbar-meta mono" id="headerIdentityMeta">Sem identidade</span>
-    </div>
+    <span class="wallet-topbar-meta" id="headerIdentityMeta">Sem identidade</span>
   </header>
 
-  <div id="appShell" class="app-shell">
-    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+  <div id="sidebarBackdrop" class="wallet-backdrop" hidden></div>
 
-    <!-- LEFT COLLAPSIBLE SIDEBAR: NETWORK INFO ONLY -->
-    <aside id="networkSidebar" class="network-sidebar" aria-label="Informações da Rede">
-      <div class="sidebar-inner">
-        <div class="sidebar-header">
-          <h2 class="sidebar-title">Informações da Rede</h2>
-          <button type="button" id="btnCloseSidebar" class="btn btn-sm sidebar-close-btn" aria-label="Fechar painel da rede">Fechar</button>
+  <aside id="walletSidebar" class="wallet-sidebar" aria-label="Navegação da carteira">
+    <nav class="wallet-nav">
+      <button type="button" class="nav-item is-active" data-section="wallet" aria-current="page">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
+        <span>Wallet</span>
+      </button>
+      <a class="nav-item" href="./chat.html">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+        <span>Messenger</span>
+      </a>
+      <button type="button" class="nav-item" data-section="settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        <span>Configurações</span>
+      </button>
+      <button type="button" class="nav-item" data-section="network">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+        <span>Rede</span>
+      </button>
+    </nav>
+  </aside>
+
+  <main class="wallet-main">
+    <div id="globalNotice" class="notice" role="status" aria-live="polite" hidden></div>
+
+    <!-- WALLET -->
+    <section id="sectionWallet" class="wallet-section" data-panel="wallet">
+
+      <!-- Sem identidade: criação -->
+      <div id="createWalletView">
+        <div class="id-card id-card--preview">
+          <div class="id-card-head">
+            <img class="id-card-logo" src="./assets/authchainjs.webp" alt="AuthChainJS" width="36" height="36" />
+            <span class="id-card-type">Identidade digital</span>
+          </div>
+          <div class="id-card-profile">
+            <button type="button" id="btnPickCreateAvatar" class="id-avatar-btn" aria-label="Escolher avatar">
+              <span class="id-avatar" id="createAvatarBox"></span>
+            </button>
+            <div class="id-card-names">
+              <h1 id="bannerTitle" class="id-name">Nova identidade</h1>
+              <p id="bannerAliasPreview" class="id-alias">Sem alias</p>
+            </div>
+          </div>
+          <div class="id-card-foot">
+            <p class="id-number">•••• •••• ••••</p>
+            <p class="id-date">Criada na rede ao confirmar</p>
+          </div>
         </div>
 
-        <div class="net-stat-list">
-          <div class="net-stat">
-            <div class="net-label">Estado</div>
-            <div class="net-value" id="netStatusText">Consultando rede...</div>
+        <form id="createWalletForm" class="wallet-form" novalidate>
+          <div class="field">
+            <label for="walletDisplayName">Nome de usuário <span class="optional">(opcional)</span></label>
+            <input id="walletDisplayName" type="text" maxlength="80" autocomplete="username" placeholder="Como você quer aparecer" />
           </div>
+          <div class="field">
+            <label for="newPassphrase">Passphrase</label>
+            <div class="password-input-wrap">
+              <input id="newPassphrase" type="password" autocomplete="new-password" placeholder="Mínimo 4 caracteres" required />
+              <button type="button" id="btnTogglePass" class="password-eye-btn" aria-label="Mostrar passphrase" aria-pressed="false">
+                <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                <svg class="icon-eye-off" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+              </button>
+            </div>
+          </div>
+          <button type="submit" id="btnCreateWallet" class="btn btn-primary btn-block">Criar carteira</button>
+        </form>
+      </div>
 
-          <div class="net-stat">
-            <div class="net-label">Nó Conectado</div>
-            <div class="net-value mono" id="netNodeText">—</div>
+      <!-- Com identidade: cartão -->
+      <div id="activeWalletView" hidden>
+        <article class="id-card" aria-label="Cartão de identidade">
+          <div class="id-card-head">
+            <img class="id-card-logo" src="./assets/authchainjs.webp" alt="AuthChainJS" width="36" height="36" />
+            <span class="id-card-type">Identidade digital</span>
           </div>
+          <div class="id-card-profile">
+            <button type="button" id="btnPickActiveAvatar" class="id-avatar-btn" aria-label="Alterar avatar">
+              <span class="id-avatar" id="walletAvatarBox"></span>
+            </button>
+            <div class="id-card-names">
+              <h1 id="walletNameView" class="id-name">Sem nome</h1>
+              <p id="walletAliasView" class="id-alias">Sem alias</p>
+            </div>
+          </div>
+          <div class="id-card-foot">
+            <p id="walletIdDisplay" class="id-number" aria-label="Identificador da identidade">—</p>
+            <p id="walletCreatedAt" class="id-date">—</p>
+          </div>
+        </article>
 
-          <div class="net-stat">
-            <div class="net-label">Blocos Registrados</div>
-            <div class="net-value mono" id="netChainLength">—</div>
-          </div>
-
-          <div class="net-stat">
-            <div class="net-label">Último Bloco</div>
-            <div class="net-value mono" id="netLastBlock">—</div>
-          </div>
-
-          <div class="net-stat">
-            <div class="net-label">Peers na Federação</div>
-            <div class="net-value mono" id="netPeersCount">0</div>
-            <ul id="netPeersList" class="net-peers-list"></ul>
-          </div>
+        <div class="card-actions">
+          <button type="button" id="btnCopyId" class="link-btn">Copiar ID</button>
+          <span id="copyFeedback" class="feedback" aria-live="polite"></span>
         </div>
 
-        <button type="button" id="btnRefreshNet" class="btn btn-sm">Atualizar Rede</button>
+        <div class="field profile-field">
+          <label for="editDisplayName">Nome de usuário</label>
+          <input id="editDisplayName" type="text" maxlength="80" placeholder="Seu nome de usuário" />
+          <span id="profileFeedback" class="feedback" aria-live="polite"></span>
+        </div>
       </div>
-    </aside>
 
-    <main class="wallet-main">
-      <div class="wallet-container">
-        <div id="globalNotice" class="notice hidden" role="status" aria-live="polite"></div>
+      <input id="walletAvatarFileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden tabindex="-1" aria-hidden="true" />
+    </section>
 
-        <!-- UNREGISTERED: ROUNDED USER-ACCOUNT BANNER + AVATAR CAMERA PICKER + USERNAME + PASSPHRASE -->
-        <section id="createWalletView" class="onboarding-card" aria-labelledby="bannerTitle">
-          <div class="account-banner">
-            <button
-              type="button"
-              id="btnPickCreateAvatar"
-              class="account-avatar-btn"
-              title="Escolher imagem de avatar"
-              aria-label="Escolher imagem de avatar"
-            >
-              <div class="account-avatar" id="createAvatarBox">
-                <img
-                  id="walletBannerImg"
-                  src="./assets/wallet-avatar.svg"
-                  alt="Avatar da carteira"
-                  referrerpolicy="no-referrer"
-                />
-              </div>
-              <span class="avatar-camera-badge" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-                  <circle cx="12" cy="13" r="4"></circle>
-                </svg>
-              </span>
-            </button>
-            <div class="account-banner-info">
-              <h1 id="bannerTitle" class="account-name">AuthChainJS</h1>
-              <p class="account-alias mono" id="bannerAliasPreview">@identidade-soberana</p>
-            </div>
+    <!-- CONFIGURAÇÕES -->
+    <section id="sectionSettings" class="wallet-section" data-panel="settings" hidden>
+      <h2 class="section-title">Configurações</h2>
+      <div class="settings-list">
+        <div class="setting-row">
+          <div class="setting-text">
+            <h3>Importar carteira</h3>
+            <p>Selecione um backup JSON existente.</p>
           </div>
-
-          <input
-            id="walletAvatarFileInput"
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            class="hidden"
-            aria-hidden="true"
-            tabindex="-1"
-          />
-
-          <p class="banner-invite">
-            Escolha seu avatar e nome de usuário para criar sua carteira. Tudo é configurado automaticamente em segundos.
-          </p>
-
-          <form id="createWalletForm" novalidate>
-            <div class="field">
-              <label for="walletDisplayName">Nome de usuário</label>
-              <input
-                id="walletDisplayName"
-                type="text"
-                maxlength="80"
-                autocomplete="username"
-                placeholder="Como você quer aparecer nos aplicativos"
-                required
-              />
-            </div>
-            <div class="field">
-              <label for="newPassphrase">Passphrase da carteira</label>
-              <div class="password-input-wrap">
-                <input
-                  id="newPassphrase"
-                  type="password"
-                  autocomplete="new-password"
-                  placeholder="Digite uma passphrase (mínimo 4 caracteres)"
-                  required
-                />
-                <button
-                  type="button"
-                  id="btnTogglePass"
-                  class="password-eye-btn"
-                  aria-label="Mostrar passphrase"
-                  aria-pressed="false"
-                >
-                  <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                  </svg>
-                  <svg class="icon-eye-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path>
-                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path>
-                    <line x1="1" y1="1" x2="23" y2="23"></line>
-                  </svg>
-                </button>
-              </div>
-            </div>
-            <button type="submit" id="btnCreateWallet" class="btn btn-primary" style="width:100%;">
-              Criar Carteira
-            </button>
-          </form>
-        </section>
-
-        <!-- REGISTERED: ROUNDED USER-ACCOUNT WALLET DATA -->
-        <section id="activeWalletView" class="panel hidden" aria-labelledby="walletNameView">
-          <div class="account-banner">
-            <button
-              type="button"
-              id="btnPickActiveAvatar"
-              class="account-avatar-btn"
-              title="Alterar imagem de avatar"
-              aria-label="Alterar imagem de avatar"
-            >
-              <div class="account-avatar" id="walletAvatarBox">AC</div>
-              <span class="avatar-camera-badge" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-                  <circle cx="12" cy="13" r="4"></circle>
-                </svg>
-              </span>
-            </button>
-            <div class="account-banner-info">
-              <h1 class="account-name" id="walletNameView">Minha Carteira</h1>
-              <p class="account-alias mono" id="walletBlockMeta">Bloco #0 · Identidade ativa</p>
-            </div>
+          <button type="button" id="btnImportWallet" class="btn">Importar</button>
+          <input id="walletImportInput" type="file" accept="application/json,.json" hidden tabindex="-1" aria-hidden="true" />
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <h3>Exportar carteira</h3>
+            <p>Gera um backup JSON da carteira deste navegador.</p>
           </div>
-
-          <form id="profileNameForm" novalidate>
-            <div class="field">
-              <label for="editDisplayName">Nome de usuário</label>
-              <div class="input-group">
-                <input id="editDisplayName" type="text" maxlength="80" placeholder="Seu nome de usuário" />
-                <button type="submit" id="btnSaveDisplayName" class="btn">Salvar</button>
-              </div>
-            </div>
-          </form>
-
-          <div class="field">
-            <label for="walletIdFull">Identificador na Rede</label>
-            <div class="input-group">
-              <input id="walletIdFull" type="text" readonly class="mono" />
-              <button type="button" id="btnCopyId" class="btn">Copiar ID</button>
-            </div>
+          <button type="button" id="btnExportBackup" class="btn">Exportar</button>
+        </div>
+        <div class="setting-row setting-row--danger">
+          <div class="setting-text">
+            <h3>Limpar carteira</h3>
+            <p>Remove a carteira deste navegador.</p>
           </div>
-
-          <div class="field">
-            <label>Chave Pública</label>
-            <pre class="code-box" id="walletCoordsBox"></pre>
-          </div>
-
-          <hr class="wallet-divider" />
-
-          <form id="verifyPassForm" novalidate>
-            <div class="field">
-              <label for="verifyPassphrase">Confirmar passphrase</label>
-              <div class="input-group">
-                <div class="password-input-wrap" style="flex:1;">
-                  <input
-                    id="verifyPassphrase"
-                    type="password"
-                    autocomplete="current-password"
-                    placeholder="Digite sua passphrase"
-                  />
-                  <button
-                    type="button"
-                    id="btnToggleVerifyPass"
-                    class="password-eye-btn"
-                    aria-label="Mostrar passphrase"
-                    aria-pressed="false"
-                  >
-                    <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path>
-                      <circle cx="12" cy="12" r="3"></circle>
-                    </svg>
-                    <svg class="icon-eye-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path>
-                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path>
-                      <line x1="1" y1="1" x2="23" y2="23"></line>
-                    </svg>
-                  </button>
-                </div>
-                <button type="submit" id="btnTestUnlock" class="btn">Verificar</button>
-              </div>
-            </div>
-          </form>
-
-          <div class="btn-row">
-            <button type="button" id="btnExportBackup" class="btn btn-dark">Exportar Backup</button>
-            <button type="button" id="btnWipeWallet" class="btn btn-danger">Remover deste Navegador</button>
-          </div>
-        </section>
+          <button type="button" id="btnWipeWallet" class="btn btn-danger">Limpar</button>
+        </div>
       </div>
-    </main>
-  </div>
+    </section>
 
-  <script src="./sdk/authchain.js"></script>
-  <script src="./wallet-store.js"></script>
-  <script>
-    const appShell = document.getElementById('appShell');
-    const toggleSidebarBtn = document.getElementById('btnToggleSidebar');
-    const closeSidebarBtn = document.getElementById('btnCloseSidebar');
-    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
-    const noticeEl = document.getElementById('globalNotice');
+    <!-- REDE -->
+    <section id="sectionNetwork" class="wallet-section" data-panel="network" hidden>
+      <h2 class="section-title">Rede</h2>
+      <div class="net-stat-list">
+        <div class="net-stat">
+          <div class="net-label">Estado</div>
+          <div class="net-value" id="netStatusText">Consultando rede...</div>
+        </div>
+        <div class="net-stat">
+          <div class="net-label">Nó conectado</div>
+          <div class="net-value mono" id="netNodeText">—</div>
+        </div>
+        <div class="net-stat">
+          <div class="net-label">Blocos registrados</div>
+          <div class="net-value mono" id="netChainLength">—</div>
+        </div>
+        <div class="net-stat">
+          <div class="net-label">Último bloco</div>
+          <div class="net-value mono" id="netLastBlock">—</div>
+        </div>
+        <div class="net-stat">
+          <div class="net-label">Peers na federação</div>
+          <div class="net-value mono" id="netPeersCount">0</div>
+          <ul id="netPeersList" class="net-peers-list"></ul>
+        </div>
+      </div>
+      <button type="button" id="btnRefreshNet" class="btn">Atualizar rede</button>
+    </section>
+  </main>
+</div>
 
-    function showNotice(msg, kind = 'info') {
-      noticeEl.textContent = msg;
-      noticeEl.className = `notice ${kind === 'ok' ? 'ok' : (kind === 'error' ? 'error' : '')}`;
-      noticeEl.classList.remove('hidden');
-    }
+<script src="./sdk/authchain.js"></script>
+<script src="./wallet-store.js"></script>
+<script>
+  const sidebar = document.getElementById('walletSidebar');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  const menuBtn = document.getElementById('btnToggleSidebar');
+  const noticeEl = document.getElementById('globalNotice');
+  const displayNameInput = document.getElementById('walletDisplayName');
+  const avatarFileInput = document.getElementById('walletAvatarFileInput');
+  let pendingAvatarDataUrl = '';
 
-    function setSidebarOpen(open) {
-      appShell.classList.toggle('sidebar-collapsed', !open);
-      toggleSidebarBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    }
+  const isMobile = () => window.matchMedia('(max-width: 900px)').matches;
 
-    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 900px)').matches) {
-      setSidebarOpen(false);
-    }
+  function showNotice(msg, kind = 'info') {
+    noticeEl.textContent = msg;
+    noticeEl.className = `notice ${kind === 'ok' ? 'ok' : (kind === 'error' ? 'error' : '')}`;
+    noticeEl.hidden = false;
+  }
 
-    toggleSidebarBtn.addEventListener('click', () => {
-      const isCollapsed = appShell.classList.contains('sidebar-collapsed');
-      setSidebarOpen(isCollapsed);
+  function flash(el, text) {
+    el.textContent = text;
+    clearTimeout(el._timer);
+    el._timer = setTimeout(() => { el.textContent = ''; }, 2000);
+  }
+
+  function setDrawer(open) {
+    sidebar.classList.toggle('is-open', open);
+    backdrop.hidden = !open;
+    menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  menuBtn.addEventListener('click', () => setDrawer(!sidebar.classList.contains('is-open')));
+  backdrop.addEventListener('click', () => setDrawer(false));
+
+  function showSection(name) {
+    document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== name; });
+    document.querySelectorAll('[data-section]').forEach((b) => {
+      const on = b.dataset.section === name;
+      b.classList.toggle('is-active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
-    closeSidebarBtn.addEventListener('click', () => setSidebarOpen(false));
-    sidebarBackdrop.addEventListener('click', () => setSidebarOpen(false));
+    if (isMobile()) setDrawer(false);
+  }
+  document.querySelectorAll('[data-section]').forEach((b) => {
+    b.addEventListener('click', () => showSection(b.dataset.section));
+  });
 
-    function wirePasswordEye(inputEl, btnEl) {
-      const resetEye = () => {
-        inputEl.type = 'password';
-        btnEl.setAttribute('aria-pressed', 'false');
-        btnEl.setAttribute('aria-label', 'Mostrar passphrase');
-        btnEl.querySelector('.icon-eye-open').classList.remove('hidden');
-        btnEl.querySelector('.icon-eye-off').classList.add('hidden');
-      };
-      btnEl.addEventListener('click', () => {
-        const show = inputEl.type === 'password';
-        inputEl.type = show ? 'text' : 'password';
-        btnEl.setAttribute('aria-pressed', show ? 'true' : 'false');
-        btnEl.setAttribute('aria-label', show ? 'Ocultar passphrase' : 'Mostrar passphrase');
-        btnEl.querySelector('.icon-eye-open').classList.toggle('hidden', show);
-        btnEl.querySelector('.icon-eye-off').classList.toggle('hidden', !show);
-      });
-      return resetEye;
+  function wirePasswordEye(inputEl, btnEl) {
+    const eyeOpen = btnEl.querySelector('.icon-eye-open');
+    const eyeOff = btnEl.querySelector('.icon-eye-off');
+    btnEl.addEventListener('click', () => {
+      const show = inputEl.type === 'password';
+      inputEl.type = show ? 'text' : 'password';
+      btnEl.setAttribute('aria-pressed', show ? 'true' : 'false');
+      btnEl.setAttribute('aria-label', show ? 'Ocultar passphrase' : 'Mostrar passphrase');
+      eyeOpen.hidden = show;
+      eyeOff.hidden = !show;
+    });
+  }
+  wirePasswordEye(document.getElementById('newPassphrase'), document.getElementById('btnTogglePass'));
+
+  function aliasFromName(name) {
+    const slug = name ? '@' + name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') : '';
+    return slug.length > 1 ? slug : '';
+  }
+
+  function formatCardId(id) {
+    const clean = String(id || '').toLowerCase();
+    if (clean.length < 12) return clean || '—';
+    const head = clean.slice(0, 12).match(/.{1,4}/g).join(' ');
+    return `${head}  ••••  ${clean.slice(-4)}`;
+  }
+
+  function renderAvatar(boxEl, avatarUrl, label) {
+    boxEl.textContent = '';
+    const img = document.createElement('img');
+    img.alt = label || 'Avatar';
+    img.referrerPolicy = 'no-referrer';
+    img.src = WalletStore.sanitizeAvatarUrl(avatarUrl || '') || './assets/wallet-avatar.svg';
+    boxEl.appendChild(img);
+  }
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Imagem inválida.'));
+      img.src = src;
+    });
+  }
+
+  // Aceita somente JPEG, PNG e WebP, valida a assinatura real do arquivo
+  // e gera um WebP quadrado de 128 px, centralizado.
+  async function processAvatarFile(file) {
+    if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      throw new Error('Formato não aceito. Use JPEG, PNG ou WebP.');
     }
-
-    const resetCreatePassEye = wirePasswordEye(
-      document.getElementById('newPassphrase'),
-      document.getElementById('btnTogglePass')
+    const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const ascii = (a, b) => String.fromCharCode(...head.slice(a, b));
+    const isJpeg = head[0] === 0xFF && head[1] === 0xD8 && head[2] === 0xFF;
+    const isPng = head[0] === 0x89 && ascii(1, 4) === 'PNG';
+    const isWebp = ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP';
+    if (!isJpeg && !isPng && !isWebp) {
+      throw new Error('O arquivo não é uma imagem JPEG, PNG ou WebP válida.');
+    }
+    const url = URL.createObjectURL(file);
+    let img;
+    try {
+      img = await loadImage(url);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    if (!side) throw new Error('Imagem inválida.');
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    canvas.getContext('2d').drawImage(
+      img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 128, 128
     );
-    const resetVerifyPassEye = wirePasswordEye(
-      document.getElementById('verifyPassphrase'),
-      document.getElementById('btnToggleVerifyPass')
-    );
+    const out = canvas.toDataURL('image/webp', 0.75);
+    if (!out.startsWith('data:image/webp')) throw new Error('Este navegador não consegue gerar WebP.');
+    const safe = WalletStore.sanitizeAvatarUrl(out);
+    if (!safe) throw new Error('Imagem de avatar inválida.');
+    return safe;
+  }
 
-    function renderAvatar(boxEl, avatarUrl, fallbackText) {
-      boxEl.textContent = '';
-      const safeAvatar = WalletStore.sanitizeAvatarUrl(avatarUrl || '');
-      if (safeAvatar) {
-        const img = document.createElement('img');
-        img.src = safeAvatar;
-        img.alt = fallbackText || 'Avatar';
-        img.referrerPolicy = 'no-referrer';
-        img.onerror = () => {
-          boxEl.textContent = (fallbackText || 'AC').slice(0, 2).toUpperCase();
-        };
-        boxEl.appendChild(img);
-      } else {
-        const img = document.createElement('img');
-        img.src = './assets/wallet-avatar.svg';
-        img.alt = fallbackText || 'Avatar';
-        img.referrerPolicy = 'no-referrer';
-        img.onerror = () => {
-          boxEl.textContent = (fallbackText || 'AC').slice(0, 2).toUpperCase();
-        };
-        boxEl.appendChild(img);
-      }
-    }
+  displayNameInput.addEventListener('input', () => {
+    const clean = WalletStore.cleanText(displayNameInput.value, 80);
+    document.getElementById('bannerTitle').textContent = clean || 'Nova identidade';
+    document.getElementById('bannerAliasPreview').textContent = aliasFromName(clean) || 'Sem alias';
+  });
 
-    let pendingAvatarDataUrl = '';
-    const avatarFileInput = document.getElementById('walletAvatarFileInput');
-    const displayNameInput = document.getElementById('walletDisplayName');
+  document.getElementById('btnPickCreateAvatar').addEventListener('click', () => avatarFileInput.click());
+  document.getElementById('btnPickActiveAvatar').addEventListener('click', () => avatarFileInput.click());
 
-    function openAvatarPicker() {
-      avatarFileInput.click();
-    }
-
-    document.getElementById('btnPickCreateAvatar').addEventListener('click', openAvatarPicker);
-    document.getElementById('btnPickActiveAvatar').addEventListener('click', openAvatarPicker);
-
-    displayNameInput.addEventListener('input', () => {
-      const clean = WalletStore.cleanText(displayNameInput.value, 80);
-      document.getElementById('bannerTitle').textContent = clean || 'AuthChainJS';
-      const slug = clean
-        ? '@' + clean.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
-        : '@identidade-soberana';
-      document.getElementById('bannerAliasPreview').textContent = slug === '@' ? '@identidade-soberana' : slug;
-    });
-
-    avatarFileInput.addEventListener('change', async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      try {
-        const resized = await WalletStore.resizeImageToDataUrl(file, 128);
-        const safeAvatar = WalletStore.sanitizeAvatarUrl(resized);
-        if (!safeAvatar) throw new Error('Imagem de avatar inválida.');
-
-        const w = WalletStore.loadWallet();
-        if (w.identity && w.encryptedPrivateKey) {
-          w.profile.avatar = safeAvatar;
-          WalletStore.saveWallet(w);
-          renderWalletView();
-          showNotice('Avatar atualizado na sua carteira.', 'ok');
-        } else {
-          pendingAvatarDataUrl = safeAvatar;
-          renderAvatar(document.getElementById('createAvatarBox'), safeAvatar, displayNameInput.value || 'AC');
-        }
-      } catch (err) {
-        showNotice(err.message || 'Não foi possível carregar a imagem.', 'error');
-      } finally {
-        e.target.value = '';
-      }
-    });
-
-    function renderWalletView() {
+  avatarFileInput.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const safe = await processAvatarFile(file);
       const w = WalletStore.loadWallet();
-      const hasWallet = Boolean(w.identity && w.identity.id && w.encryptedPrivateKey);
-
-      document.getElementById('createWalletView').classList.toggle('hidden', hasWallet);
-      document.getElementById('activeWalletView').classList.toggle('hidden', !hasWallet);
-
-      if (hasWallet) {
-        const displayName = w.profile.nickname || 'Minha Carteira';
-        document.getElementById('headerIdentityMeta').textContent = `Bloco #${w.identity.block} · ${w.identity.id.slice(0, 12)}...`;
-        document.getElementById('walletBlockMeta').textContent = `Bloco #${w.identity.block} · ${w.identity.id.slice(0, 12)}...`;
-        document.getElementById('walletNameView').textContent = displayName;
-        document.getElementById('editDisplayName').value = w.profile.nickname || '';
-        document.getElementById('walletIdFull').value = w.identity.id;
-        document.getElementById('walletCoordsBox').textContent = JSON.stringify({ x: w.identity.x, y: w.identity.y }, null, 2);
-        renderAvatar(document.getElementById('walletAvatarBox'), w.profile.avatar, displayName);
-      } else {
-        document.getElementById('headerIdentityMeta').textContent = 'Sem identidade';
-        renderAvatar(document.getElementById('createAvatarBox'), pendingAvatarDataUrl, displayNameInput.value || 'AC');
-      }
-    }
-
-    async function refreshNetworkInfo() {
-      const statusEl = document.getElementById('netStatusText');
-      const nodeEl = document.getElementById('netNodeText');
-      const lenEl = document.getElementById('netChainLength');
-      const lastEl = document.getElementById('netLastBlock');
-      const countEl = document.getElementById('netPeersCount');
-      const peersListEl = document.getElementById('netPeersList');
-
-      statusEl.textContent = 'Consultando rede...';
-      try {
-        const nodeUrl = await WalletStore.resolveNodeUrl();
-        const [healthRes, peersRes, chainRes] = await Promise.all([
-          fetch(`${nodeUrl}/health`),
-          fetch(`${nodeUrl}/api/peers`),
-          fetch(`${nodeUrl}/api/chain`)
-        ]);
-        if (!healthRes.ok) throw new Error('Nó indisponível');
-        const health = await healthRes.json();
-        const peersData = peersRes.ok ? await peersRes.json() : { peers: [] };
-        const chainData = chainRes.ok ? await chainRes.json() : { length: 0, lastBlockHash: '' };
-
-        statusEl.textContent = health && health.ready ? 'Rede online' : 'Inicializando';
-        nodeEl.textContent = nodeUrl;
-        lenEl.textContent = String(typeof chainData.length === 'number' ? chainData.length : 0);
-        lastEl.textContent = chainData.lastBlockHash ? `${String(chainData.lastBlockHash).slice(0, 16)}...` : '—';
-
-        const peers = Array.isArray(peersData.peers) ? peersData.peers : [];
-        countEl.textContent = String(peers.length);
-        peersListEl.textContent = '';
-
-        if (!peers.length) {
-          const li = document.createElement('li');
-          li.textContent = 'Operando em nó único';
-          peersListEl.appendChild(li);
-        } else {
-          peers.forEach(p => {
-            const li = document.createElement('li');
-            li.className = 'mono';
-            const label = (p && (p.url || p.nodeId)) ? String(p.url || p.nodeId) : 'Peer conectado';
-            li.textContent = label;
-            peersListEl.appendChild(li);
-          });
-        }
-      } catch (_) {
-        statusEl.textContent = 'Rede indisponível';
-        nodeEl.textContent = '—';
-        lenEl.textContent = '—';
-        lastEl.textContent = '—';
-        countEl.textContent = '0';
-        peersListEl.textContent = '';
-      }
-    }
-
-    document.getElementById('createWalletForm').addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      const btn = document.getElementById('btnCreateWallet');
-      const nickname = WalletStore.cleanText(displayNameInput.value, 80);
-      const passInput = document.getElementById('newPassphrase');
-      const passphrase = passInput.value;
-
-      if (!nickname) {
-        showNotice('Escolha um nome de usuário para a sua carteira.', 'error');
-        displayNameInput.focus();
-        return;
-      }
-
-      if (!passphrase || passphrase.length < 4) {
-        showNotice('Defina uma passphrase com pelo menos 4 caracteres para proteger sua carteira.', 'error');
-        passInput.focus();
-        return;
-      }
-
-      btn.disabled = true;
-      showNotice('Criando sua carteira...', 'info');
-      try {
-        const activeNode = await WalletStore.resolveNodeUrl();
-        const gen = await AuthChainClient.generateKeyPair({ passphrase });
-        const client = new AuthChainClient({ serverUrl: activeNode });
-
-        showNotice('Registrando sua identidade na rede...', 'info');
-        const reg = await client.registerPublicKey({
-          x: gen.x,
-          y: gen.y,
-          privateKey: gen.keyPair.privateKey
-        });
-
-        const wallet = WalletStore.loadWallet();
-        wallet.identity = { id: reg.id, block: reg.block, x: reg.x, y: reg.y };
-        wallet.encryptedPrivateKey = gen.encryptedPrivateKey;
-        wallet.profile.nickname = nickname;
-        if (pendingAvatarDataUrl) {
-          wallet.profile.avatar = WalletStore.sanitizeAvatarUrl(pendingAvatarDataUrl);
-        }
-        WalletStore.saveWallet(wallet);
-        if (typeof WalletStore.saveSessionKeys === 'function') {
-          await WalletStore.saveSessionKeys(reg.id, {
-            signingKey: gen.keyPair.privateKey,
-            privateKeyJwk: gen.privateKeyJwk,
-            x: gen.x,
-            y: gen.y
-          }).catch(() => {});
-        }
-
-        passInput.value = '';
-        pendingAvatarDataUrl = '';
-        resetCreatePassEye();
-        showNotice('Carteira criada e ativada com sucesso.', 'ok');
+      if (w.identity && w.encryptedPrivateKey) {
+        w.profile.avatar = safe;
+        WalletStore.saveWallet(w);
         renderWalletView();
-        refreshNetworkInfo();
-      } catch (err) {
-        showNotice(err.message || 'Não foi possível criar a carteira neste momento.', 'error');
-      } finally {
-        btn.disabled = false;
+        showNotice('Avatar atualizado.', 'ok');
+      } else {
+        pendingAvatarDataUrl = safe;
+        renderAvatar(document.getElementById('createAvatarBox'), safe, displayNameInput.value || 'Avatar');
       }
-    });
+    } catch (err) {
+      showNotice(err.message || 'Não foi possível carregar a imagem.', 'error');
+    }
+  });
 
-    document.getElementById('profileNameForm').addEventListener('submit', (ev) => {
-      ev.preventDefault();
-      const input = document.getElementById('editDisplayName');
-      const nickname = WalletStore.cleanText(input.value, 80);
-      if (!nickname) {
-        showNotice('Informe um nome de usuário válido.', 'error');
-        input.focus();
-        return;
-      }
-      const w = WalletStore.loadWallet();
-      if (!w.identity) return;
-      w.profile.nickname = nickname;
-      WalletStore.saveWallet(w);
-      renderWalletView();
-      showNotice('Nome de usuário atualizado.', 'ok');
-    });
-
-    document.getElementById('verifyPassForm').addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      const input = document.getElementById('verifyPassphrase');
-      const pass = input.value;
-      const w = WalletStore.loadWallet();
-      if (!pass || !w.encryptedPrivateKey) return;
-      try {
-        const bundle = await AuthChainClient.unlockKeyBundle(w.encryptedPrivateKey, pass);
-        if (w.identity && w.identity.id && typeof WalletStore.saveSessionKeys === 'function') {
-          await WalletStore.saveSessionKeys(w.identity.id, bundle).catch(() => {});
-        }
-        input.value = '';
-        resetVerifyPassEye();
-        showNotice('Passphrase confirmada com sucesso.', 'ok');
-      } catch (_) {
-        showNotice('Passphrase incorreta.', 'error');
-      }
-    });
-
-    document.getElementById('btnCopyId').addEventListener('click', async () => {
-      const id = document.getElementById('walletIdFull').value;
-      if (id && navigator.clipboard) {
-        await navigator.clipboard.writeText(id);
-        showNotice('Identificador copiado.', 'ok');
-      }
-    });
-
-    document.getElementById('btnExportBackup').addEventListener('click', () => {
-      const w = WalletStore.loadWallet();
-      const blob = new Blob([JSON.stringify(w, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      const blobUrl = URL.createObjectURL(blob);
-      a.href = blobUrl;
-      a.download = `authchain-wallet-${(w.identity && w.identity.id.slice(0, 8)) || 'backup'}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-      showNotice('Backup exportado. Guarde o arquivo e sua passphrase em segurança.', 'ok');
-    });
-
-    let wipeArmed = false;
-    document.getElementById('btnWipeWallet').addEventListener('click', () => {
-      const btn = document.getElementById('btnWipeWallet');
-      if (!wipeArmed) {
-        wipeArmed = true;
-        btn.textContent = 'Confirmar remoção?';
-        setTimeout(() => {
-          wipeArmed = false;
-          btn.textContent = 'Remover deste Navegador';
-        }, 4000);
-        return;
-      }
-      localStorage.removeItem('authchain_wallet_v1');
-      if (typeof WalletStore.clearSessionKeys === 'function') {
-        WalletStore.clearSessionKeys().catch(() => {});
-      }
-      wipeArmed = false;
-      btn.textContent = 'Remover deste Navegador';
-      showNotice('Carteira removida deste navegador.', 'info');
-      renderWalletView();
-    });
-
-    document.getElementById('btnRefreshNet').addEventListener('click', refreshNetworkInfo);
-
+  document.getElementById('editDisplayName').addEventListener('blur', () => {
+    const input = document.getElementById('editDisplayName');
+    const w = WalletStore.loadWallet();
+    if (!w.identity) return;
+    const nickname = WalletStore.cleanText(input.value, 80);
+    if (nickname === (w.profile.nickname || '')) return;
+    w.profile.nickname = nickname;
+    WalletStore.saveWallet(w);
     renderWalletView();
-    refreshNetworkInfo();
-  </script>
+    flash(document.getElementById('profileFeedback'), 'Salvo');
+  });
+
+  async function loadCreatedAt(w) {
+    const el = document.getElementById('walletCreatedAt');
+    el.textContent = 'Consultando data...';
+    try {
+      const nodeUrl = await WalletStore.resolveNodeUrl();
+      const res = await fetch(`${nodeUrl}/api/chain`);
+      if (!res.ok) throw new Error('chain');
+      const data = await res.json();
+      const block = (data.blocks || []).find((b) => Number(b.index) === Number(w.identity.block));
+      if (!block || !block.publicKey
+          || block.publicKey.x !== w.identity.x || block.publicKey.y !== w.identity.y) {
+        throw new Error('bloco');
+      }
+      let ms = typeof block.timestamp === 'number'
+        ? (block.timestamp < 1e11 ? block.timestamp * 1000 : block.timestamp)
+        : Date.parse(block.timestamp);
+      if (!Number.isFinite(ms)) throw new Error('timestamp');
+      const d = new Date(ms);
+      el.textContent = `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    } catch (_) {
+      el.textContent = 'Data indisponível';
+    }
+  }
+
+  function renderWalletView() {
+    const w = WalletStore.loadWallet();
+    const hasWallet = Boolean(w.identity && w.identity.id && w.encryptedPrivateKey);
+    document.getElementById('createWalletView').hidden = hasWallet;
+    document.getElementById('activeWalletView').hidden = !hasWallet;
+
+    if (hasWallet) {
+      const name = w.profile.nickname || '';
+      document.getElementById('headerIdentityMeta').textContent = `Bloco #${w.identity.block} · ${w.identity.id.slice(0, 12)}...`;
+      document.getElementById('walletNameView').textContent = name || 'Sem nome';
+      document.getElementById('walletAliasView').textContent = aliasFromName(name) || 'Sem alias';
+      document.getElementById('walletIdDisplay').textContent = formatCardId(w.identity.id);
+      document.getElementById('editDisplayName').value = name;
+      renderAvatar(document.getElementById('walletAvatarBox'), w.profile.avatar, name || 'Avatar');
+      loadCreatedAt(w);
+    } else {
+      document.getElementById('headerIdentityMeta').textContent = 'Sem identidade';
+      renderAvatar(document.getElementById('createAvatarBox'), pendingAvatarDataUrl, displayNameInput.value || 'Avatar');
+    }
+  }
+
+  document.getElementById('btnCopyId').addEventListener('click', async () => {
+    const w = WalletStore.loadWallet();
+    const feedback = document.getElementById('copyFeedback');
+    if (!w.identity || !w.identity.id) return;
+    try {
+      await navigator.clipboard.writeText(w.identity.id);
+      flash(feedback, 'ID copiado');
+    } catch (_) {
+      flash(feedback, 'Não foi possível copiar');
+    }
+  });
+
+  document.getElementById('createWalletForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = document.getElementById('btnCreateWallet');
+    const nickname = WalletStore.cleanText(displayNameInput.value, 80);
+    const passInput = document.getElementById('newPassphrase');
+    const passphrase = passInput.value;
+
+    if (!passphrase || passphrase.length < 4) {
+      showNotice('Defina uma passphrase com pelo menos 4 caracteres para proteger sua carteira.', 'error');
+      passInput.focus();
+      return;
+    }
+
+    btn.disabled = true;
+    showNotice('Criando sua carteira...', 'info');
+    try {
+      const activeNode = await WalletStore.resolveNodeUrl();
+      const gen = await AuthChainClient.generateKeyPair({ passphrase });
+      const client = new AuthChainClient({ serverUrl: activeNode });
+
+      showNotice('Registrando sua identidade na rede...', 'info');
+      const reg = await client.registerPublicKey({
+        x: gen.x,
+        y: gen.y,
+        privateKey: gen.keyPair.privateKey
+      });
+
+      const wallet = WalletStore.loadWallet();
+      wallet.identity = { id: reg.id, block: reg.block, x: reg.x, y: reg.y };
+      wallet.encryptedPrivateKey = gen.encryptedPrivateKey;
+      wallet.profile.nickname = nickname;
+      if (pendingAvatarDataUrl) {
+        wallet.profile.avatar = WalletStore.sanitizeAvatarUrl(pendingAvatarDataUrl);
+      }
+      WalletStore.saveWallet(wallet);
+      if (typeof WalletStore.saveSessionKeys === 'function') {
+        await WalletStore.saveSessionKeys(reg.id, {
+          signingKey: gen.keyPair.privateKey,
+          privateKeyJwk: gen.privateKeyJwk,
+          x: gen.x,
+          y: gen.y
+        }).catch(() => {});
+      }
+
+      passInput.value = '';
+      pendingAvatarDataUrl = '';
+      showNotice('Carteira criada e ativada com sucesso.', 'ok');
+      renderWalletView();
+      refreshNetworkInfo();
+    } catch (err) {
+      showNotice(err.message || 'Não foi possível criar a carteira neste momento.', 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // ----- Configurações -----
+  document.getElementById('btnExportBackup').addEventListener('click', () => {
+    const w = WalletStore.loadWallet();
+    const blob = new Blob([JSON.stringify(w, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    const blobUrl = URL.createObjectURL(blob);
+    a.href = blobUrl;
+    a.download = `authchain-wallet-${(w.identity && w.identity.id.slice(0, 8)) || 'backup'}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    showNotice('Backup exportado. Guarde o arquivo e sua passphrase em segurança.', 'ok');
+  });
+
+  const importInput = document.getElementById('walletImportInput');
+  document.getElementById('btnImportWallet').addEventListener('click', () => importInput.click());
+  importInput.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const normalized = WalletStore.normalizeWallet(parsed);
+      if (!normalized || !normalized.identity || !normalized.encryptedPrivateKey) {
+        throw new Error('Arquivo de backup inválido.');
+      }
+      if (typeof WalletStore.clearSessionKeys === 'function') {
+        await WalletStore.clearSessionKeys().catch(() => {});
+      }
+      WalletStore.saveWallet(normalized);
+      pendingAvatarDataUrl = '';
+      renderWalletView();
+      showNotice('Carteira importada com sucesso.', 'ok');
+    } catch (err) {
+      showNotice(err.message || 'Não foi possível importar o arquivo.', 'error');
+    }
+  });
+
+  let wipeArmed = false;
+  document.getElementById('btnWipeWallet').addEventListener('click', () => {
+    const btn = document.getElementById('btnWipeWallet');
+    if (!wipeArmed) {
+      wipeArmed = true;
+      btn.textContent = 'Confirmar?';
+      setTimeout(() => {
+        wipeArmed = false;
+        btn.textContent = 'Limpar';
+      }, 4000);
+      return;
+    }
+    localStorage.removeItem('authchain_wallet_v1');
+    if (typeof WalletStore.clearSessionKeys === 'function') {
+      WalletStore.clearSessionKeys().catch(() => {});
+    }
+    wipeArmed = false;
+    btn.textContent = 'Limpar';
+    showNotice('Carteira removida deste navegador.', 'info');
+    renderWalletView();
+  });
+
+  // ----- Rede -----
+  async function refreshNetworkInfo() {
+    const statusEl = document.getElementById('netStatusText');
+    const nodeEl = document.getElementById('netNodeText');
+    const lenEl = document.getElementById('netChainLength');
+    const lastEl = document.getElementById('netLastBlock');
+    const countEl = document.getElementById('netPeersCount');
+    const peersListEl = document.getElementById('netPeersList');
+
+    statusEl.textContent = 'Consultando rede...';
+    try {
+      const nodeUrl = await WalletStore.resolveNodeUrl();
+      const [healthRes, peersRes, chainRes] = await Promise.all([
+        fetch(`${nodeUrl}/health`),
+        fetch(`${nodeUrl}/api/peers`),
+        fetch(`${nodeUrl}/api/chain`)
+      ]);
+      if (!healthRes.ok) throw new Error('Nó indisponível');
+      const health = await healthRes.json();
+      const peersData = peersRes.ok ? await peersRes.json() : { peers: [] };
+      const chainData = chainRes.ok ? await chainRes.json() : { length: 0, lastBlockHash: '' };
+
+      statusEl.textContent = health && health.ready ? 'Rede online' : 'Inicializando';
+      nodeEl.textContent = nodeUrl;
+      lenEl.textContent = String(typeof chainData.length === 'number' ? chainData.length : 0);
+      lastEl.textContent = chainData.lastBlockHash ? `${String(chainData.lastBlockHash).slice(0, 16)}...` : '—';
+
+      const peers = Array.isArray(peersData.peers) ? peersData.peers : [];
+      countEl.textContent = String(peers.length);
+      peersListEl.textContent = '';
+      if (!peers.length) {
+        const li = document.createElement('li');
+        li.textContent = 'Operando em nó único';
+        peersListEl.appendChild(li);
+      } else {
+        peers.forEach((p) => {
+          const li = document.createElement('li');
+          li.className = 'mono';
+          li.textContent = (p && (p.url || p.nodeId)) ? String(p.url || p.nodeId) : 'Peer conectado';
+          peersListEl.appendChild(li);
+        });
+      }
+    } catch (_) {
+      statusEl.textContent = 'Rede indisponível';
+      nodeEl.textContent = '—';
+      lenEl.textContent = '—';
+      lastEl.textContent = '—';
+      countEl.textContent = '0';
+      peersListEl.textContent = '';
+    }
+  }
+
+  document.getElementById('btnRefreshNet').addEventListener('click', refreshNetworkInfo);
+
+  // ----- Inicialização -----
+  setDrawer(false);
+  renderWalletView();
+  refreshNetworkInfo();
+</script>
 </body>
 </html>
