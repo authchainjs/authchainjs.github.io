@@ -5,7 +5,7 @@
   <link rel="icon" type="image/webp" href="./assets/authchainjs.webp" />
   <link rel="icon" href="./authchainjs.ico" sizes="any" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AuthChainJS — Mensagens</title>
+  <title>AuthChainJS — Messenger</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body class="chat-page">
@@ -17,7 +17,7 @@
           <img src="./assets/wallet-avatar.svg" alt="Avatar" referrerpolicy="no-referrer" />
         </div>
         <div>
-          <h1 style="margin:0;font-size:19px;font-weight:700;">Mensagens</h1>
+          <h1 style="margin:0;font-size:19px;font-weight:700;">Messages</h1>
           <p id="unlockIdentityName" style="margin:2px 0 0;font-size:13px;color:var(--text-soft);">Unlock your wallet</p>
         </div>
       </div>
@@ -1005,7 +1005,7 @@
           id: normId,
           x: extra.x || '',
           y: extra.y || '',
-          nickname: WalletStore.cleanText(extra.nickname || '', 80) || `Contato ${normId.slice(0, 6)}`,
+          nickname: WalletStore.cleanText(extra.nickname || '', 80) || `Contact ${normId.slice(0, 6)}`,
           avatar: WalletStore.sanitizeAvatarUrl(extra.avatar || ''),
           status: 'accepted',
           addedAt: new Date().toISOString()
@@ -1412,7 +1412,7 @@
       const close = document.createElement('button');
       close.type = 'button';
       close.className = 'wa-modal-close';
-      close.setAttribute('aria-label', 'Fechar');
+      close.setAttribute('aria-label', 'Close');
       close.textContent = '✕';
       close.onclick = closeOverlay;
       card.appendChild(close);
@@ -1552,7 +1552,7 @@
       if (!msg) return 'Tap to chat';
       if (msg.kind === 'audio') return 'Audio';
       if (msg.kind === 'video') return 'Video';
-      if (msg.kind === 'file') return msg.fileName ? `Arquivo: ${msg.fileName}` : 'Arquivo';
+      if (msg.kind === 'file') return msg.fileName ? `File: ${msg.fileName}` : 'File';
       return msg.text || '';
     }
 
