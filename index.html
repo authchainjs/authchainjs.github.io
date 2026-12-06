@@ -35,6 +35,10 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
         <span>Messenger</span>
       </a>
+      <button type="button" class="nav-item" data-section="plugins" id="navPlugins" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v4"></path><path d="M12 18v4"></path><path d="M4.93 4.93l2.83 2.83"></path><path d="M16.24 16.24l2.83 2.83"></path><path d="M2 12h4"></path><path d="M18 12h4"></path><path d="M4.93 19.07l2.83-2.83"></path><path d="M16.24 7.76l2.83-2.83"></path><circle cx="12" cy="12" r="4"></circle></svg>
+        <span>Plugins</span>
+      </button>
       <button type="button" class="nav-item" data-section="settings">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
         <span>Configurações</span>
@@ -114,6 +118,23 @@
         </article>
 
       <input id="walletAvatarFileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden tabindex="-1" aria-hidden="true" />
+    </section>
+
+    <!-- PLUGINS -->
+    <section id="sectionPlugins" class="wallet-section" data-panel="plugins" hidden>
+      <h2 class="section-title">Plugins</h2>
+      <p class="plugins-intro">Gerencie e execute os plugins instalados nesta carteira.</p>
+      <div id="pluginsLoading" class="plugins-state" role="status">Consultando instalações...</div>
+      <div id="pluginsEmpty" class="plugins-state" hidden>
+        <h3>Nenhum plugin instalado</h3>
+        <p>Autorize seus primeiros plugins no portal Pluggeding para começar a utilizá-los nesta carteira.</p>
+        <button type="button" id="btnAddPluginsEmpty" class="btn btn-primary">Autorizar plugins</button>
+      </div>
+      <div id="pluginsInstalled" hidden>
+        <div id="pluginsList" class="plugins-list"></div>
+        <button type="button" id="btnAddPlugins" class="btn btn-primary plugins-add-btn">Adicionar plugins</button>
+      </div>
+      <div id="plugin-slot" class="plugin-slot" hidden aria-label="Plugin em execução"></div>
     </section>
 
     <!-- CONFIGURAÇÕES -->
@@ -587,6 +608,136 @@
   setDrawer(false);
   renderWalletView();
   refreshNetworkInfo();
+</script>
+<script type="module">
+  import {
+    initSdk,
+    authorizePlugins,
+    getInstalledPlugins,
+    mountPlugin,
+    destroyAll
+  } from 'https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs';
+
+  const pluginsNav = document.getElementById('navPlugins');
+  const pluginsLoading = document.getElementById('pluginsLoading');
+  const pluginsEmpty = document.getElementById('pluginsEmpty');
+  const pluginsInstalled = document.getElementById('pluginsInstalled');
+  const pluginsList = document.getElementById('pluginsList');
+  const pluginSlot = document.getElementById('plugin-slot');
+  let installedPlugins = [];
+  let authorizationPending = false;
+
+  function setPluginsNotice(message, kind = 'info') {
+    const notice = document.getElementById('globalNotice');
+    notice.textContent = message;
+    notice.className = `notice ${kind === 'ok' ? 'ok' : (kind === 'error' ? 'error' : '')}`;
+    notice.hidden = false;
+  }
+
+  function renderPlugins() {
+    pluginsLoading.hidden = true;
+    pluginsEmpty.hidden = installedPlugins.length > 0;
+    pluginsInstalled.hidden = installedPlugins.length === 0;
+    pluginsList.replaceChildren();
+
+    installedPlugins.forEach(plugin => {
+      const item = document.createElement('div');
+      item.className = 'plugin-item';
+
+      const info = document.createElement('div');
+      info.className = 'plugin-item-info';
+
+      const name = document.createElement('strong');
+      name.textContent = plugin.manifest.name || plugin.key;
+
+      const description = document.createElement('p');
+      description.textContent = plugin.manifest.description || 'Plugin instalado';
+
+      info.append(name, description);
+
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'btn btn-primary';
+      open.textContent = 'Abrir';
+      open.addEventListener('click', async () => {
+        pluginSlot.hidden = false;
+        try {
+          await mountPlugin({
+            key: plugin.key,
+            manifest: plugin.manifest,
+            granted: plugin.granted
+          });
+        } catch (error) {
+          setPluginsNotice(error.message || 'Não foi possível abrir o plugin.', 'error');
+        }
+      });
+
+      item.append(info, open);
+      pluginsList.appendChild(item);
+    });
+  }
+
+  async function refreshInstalledPlugins() {
+    installedPlugins = await getInstalledPlugins();
+    renderPlugins();
+    return installedPlugins;
+  }
+
+  function openAuthorization() {
+    if (authorizationPending) return;
+    authorizationPending = true;
+
+    // authorizePlugins() opens its popup synchronously from this user click.
+    const authorization = authorizePlugins();
+    pluginsEmpty.hidden = true;
+    pluginsInstalled.hidden = true;
+    pluginsLoading.hidden = false;
+    pluginsLoading.textContent = 'Aguardando autorização no portal Pluggeding...';
+
+    authorization.then(async () => {
+      await refreshInstalledPlugins();
+      setPluginsNotice(
+        installedPlugins.length
+          ? 'Instalações atualizadas com sucesso.'
+          : 'Nenhum plugin foi selecionado.',
+        'ok'
+      );
+    }).catch(error => {
+      renderPlugins();
+      setPluginsNotice(error.message || 'Não foi possível abrir o portal de autorização.', 'error');
+    }).finally(() => {
+      authorizationPending = false;
+    });
+  }
+
+  document.getElementById('btnAddPlugins').addEventListener('click', openAuthorization);
+  document.getElementById('btnAddPluginsEmpty').addEventListener('click', openAuthorization);
+
+  pluginsNav.addEventListener('click', () => {
+    if (installedPlugins.length === 0) {
+      pluginsEmpty.hidden = false;
+      openAuthorization();
+      return;
+    }
+    renderPlugins();
+  });
+
+  document.querySelectorAll('[data-section]').forEach(button => {
+    if (button === pluginsNav) return;
+    button.addEventListener('click', () => {
+      destroyAll();
+      pluginSlot.hidden = true;
+    });
+  });
+
+  initSdk();
+  try {
+    await refreshInstalledPlugins();
+  } catch (error) {
+    pluginsLoading.textContent = error.message || 'Não foi possível consultar os plugins instalados.';
+  } finally {
+    pluginsNav.disabled = false;
+  }
 </script>
 </body>
 </html>
