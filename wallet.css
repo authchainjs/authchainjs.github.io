@@ -562,6 +562,74 @@
   width: 100%;
   margin-top: 16px;
 }
+
+/* ----- Confirmação de exclusão de plugins ----- */
+.wallet-app .plugin-remove-dialog {
+  width: min(440px, calc(100% - 32px));
+  max-width: 440px;
+  padding: 0;
+  border: 1px solid var(--w-line);
+  border-radius: 18px;
+  background: var(--w-surface);
+  color: var(--w-text);
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.24);
+}
+.wallet-app .plugin-remove-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(2px);
+}
+.wallet-app .plugin-remove-dialog-content {
+  padding: 26px;
+}
+.wallet-app .plugin-remove-dialog-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 16px;
+  border-radius: 13px;
+  background: #fff0ef;
+  color: var(--w-danger);
+}
+.wallet-app .plugin-remove-dialog-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.wallet-app .plugin-remove-dialog h3 {
+  margin: 0 0 9px;
+  font-size: 19px;
+  font-weight: 650;
+}
+.wallet-app .plugin-remove-dialog p {
+  margin: 0;
+  color: var(--w-muted);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.wallet-app .plugin-remove-dialog p strong {
+  color: var(--w-text);
+}
+.wallet-app .plugin-remove-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+.wallet-app .plugin-remove-dialog-actions .btn-danger {
+  border-color: #f0c7c4;
+  background: #fff4f3;
+  color: var(--w-danger);
+}
+.wallet-app .plugin-remove-dialog-actions .btn-danger:hover {
+  border-color: var(--w-danger);
+  background: #fee9e7;
+}
+@media (max-width: 420px) {
+  .wallet-app .plugin-remove-dialog-content { padding: 22px; }
+  .wallet-app .plugin-remove-dialog-actions { flex-direction: column-reverse; }
+  .wallet-app .plugin-remove-dialog-actions .btn { width: 100%; }
+}
 @media (max-width: 600px) {
   .wallet-app .plugin-item {
     align-items: stretch;
