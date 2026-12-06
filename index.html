@@ -63,7 +63,7 @@
             <img class="id-card-logo" src="./assets/authchainjs.webp" alt="AuthChainJS" width="36" height="36" />
           </div>
           <div class="id-card-profile">
-            <button type="button" id="btnPickCreateAvatar" class="id-avatar-btn" aria-label="Escolher avatar">
+            <button type="button" id="btnPickCreateAvatar" class="id-avatar-btn" aria-label="Choose avatar">
               <span class="id-avatar" id="createAvatarBox"></span>
             </button>
             <div class="id-card-names">
@@ -107,7 +107,7 @@
               <span class="id-avatar" id="walletAvatarBox"></span>
             </button>
             <div class="id-card-names">
-              <input id="walletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="Seu alias" aria-label="Alias" autocomplete="off" spellcheck="false" />
+              <input id="walletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="Your alias" aria-label="Alias" autocomplete="off" spellcheck="false" />
             </div>
           </div>
           <div class="id-card-foot">
@@ -205,7 +205,7 @@
           <ul id="netPeersList" class="net-peers-list"></ul>
         </div>
       </div>
-      <button type="button" id="btnRefreshNet" class="btn">Atualizar rede</button>
+      <button type="button" id="btnRefreshNet" class="btn">Refresh network</button>
     </section>
   </main>
 </div>
@@ -472,7 +472,7 @@
       const block = (data.blocks || []).find((b) => Number(b.index) === Number(w.identity.block));
       if (!block || !block.publicKey
           || block.publicKey.x !== w.identity.x || block.publicKey.y !== w.identity.y) {
-        throw new Error('bloco');
+        throw new Error('block');
       }
       let ms = typeof block.timestamp === 'number'
         ? (block.timestamp < 1e11 ? block.timestamp * 1000 : block.timestamp)
