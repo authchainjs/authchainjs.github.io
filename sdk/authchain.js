@@ -167,7 +167,9 @@
 
         /**
      * Calculate the SHA-256 digest of text or binary input and return hexadecimal output.
-     */
+          * @param {string|Uint8Array|ArrayBuffer} input - Value to hash.
+     * @returns {Promise<string>} Lowercase hexadecimal SHA-256 digest.
+*/
     static async sha256Hex(input) {
             const crypto = getCrypto()
             const bytes = input instanceof Uint8Array
@@ -179,7 +181,11 @@
 
         /**
      * Generate an ECDSA P-256 identity key pair and optionally encrypt its private JWK with a passphrase.
-     */
+          * @param {object} [options] - Key generation and optional encryption settings.
+     * @param {string|null} [options.passphrase=null] - Passphrase used to encrypt the exported private JWK.
+     * @param {number} [options.iterations=300000] - PBKDF2 iteration count.
+     * @returns {Promise<object>} Key pair, JWK values, public coordinates, and optional encrypted private-key record.
+*/
     static async generateKeyPair({ passphrase = null, iterations = 300000 } = {}) {
             const crypto = getCrypto()
             const keyPair = await crypto.subtle.generateKey(
@@ -223,7 +229,11 @@
 
         /**
      * Decrypt an encrypted private-key record and import its ECDSA signing key.
-     */
+          * @param {object} encryptedPrivateKey - PBKDF2/AES-GCM encrypted private-key record.
+     * @param {string} passphrase - Wallet passphrase.
+     * @returns {Promise<object>} Imported signing key, private JWK, and public coordinates.
+     * @throws {Error} If decryption or key import fails.
+*/
     static async unlockKeyBundle(encryptedPrivateKey, passphrase) {
             const crypto = getCrypto()
             const salt = base64UrlToUint8Array(encryptedPrivateKey.salt)
@@ -255,7 +265,10 @@
 
         /**
      * Unlock an encrypted private key and return only the CryptoKey used for signing.
-     */
+          * @param {object} encryptedPrivateKey - Encrypted private-key record.
+     * @param {string} passphrase - Wallet passphrase.
+     * @returns {Promise<CryptoKey>} Imported ECDSA signing key.
+*/
     static async unlockPrivateKey(encryptedPrivateKey, passphrase) {
             const bundle = await AuthChainClient.unlockKeyBundle(encryptedPrivateKey, passphrase)
             return bundle.signingKey
@@ -263,7 +276,11 @@
 
         /**
      * Import public and private ECDSA P-256 keys from JWK values.
-     */
+          * @param {object} keys - JWK key material.
+     * @param {JsonWebKey} [keys.publicKeyJwk] - Public P-256 key.
+     * @param {JsonWebKey} [keys.privateKeyJwk] - Private P-256 key.
+     * @returns {Promise<{publicKey: CryptoKey|null, privateKey: CryptoKey|null}>} Imported keys.
+*/
     static async importKeyPair({ publicKeyJwk, privateKeyJwk }) {
             const crypto = getCrypto()
             const publicKey = publicKeyJwk
@@ -277,7 +294,10 @@
 
         /**
      * Sign a challenge string with ECDSA P-256 and SHA-256.
-     */
+          * @param {CryptoKey} privateKey - ECDSA P-256 private signing key.
+     * @param {string} challengeText - Exact challenge text to sign.
+     * @returns {Promise<string>} Base64URL-encoded ECDSA signature.
+*/
     static async signChallenge(privateKey, challengeText) {
             const crypto = getCrypto()
             const encoded = new TextEncoder().encode(String(challengeText))
@@ -291,7 +311,10 @@
 
         /**
      * Serialize a payload when necessary and sign its exact text representation.
-     */
+          * @param {CryptoKey} privateKey - ECDSA P-256 private signing key.
+     * @param {*} payload - String or JSON-serializable payload.
+     * @returns {Promise<string>} Base64URL-encoded signature over the serialized payload.
+*/
     static async signPayload(privateKey, payload) {
             const text = typeof payload === 'string' ? payload : JSON.stringify(payload)
             return AuthChainClient.signChallenge(privateKey, text)
@@ -299,7 +322,11 @@
 
         /**
      * Verify a signed payload using a public P-256 key represented by its x and y coordinates.
-     */
+          * @param {{x: string, y: string}} publicKeyXY - Public P-256 coordinates in Base64URL form.
+     * @param {*} payload - String or JSON-serializable payload.
+     * @param {string} signatureB64u - Base64URL-encoded signature.
+     * @returns {Promise<boolean>} True only when the signature verifies.
+*/
     static async verifyPayload(publicKeyXY, payload, signatureB64u) {
             if (!publicKeyXY || !publicKeyXY.x || !publicKeyXY.y || !signatureB64u) {
                 return false
@@ -376,7 +403,13 @@
 
         /**
      * Encrypt a message for a peer with ECDH-derived AES-GCM and authenticate the envelope with ECDSA.
-     */
+          * @param {object} options - Encryption inputs.
+     * @param {JsonWebKey} options.myPrivateKeyJwk - Local private key material used for ECDH.
+     * @param {CryptoKey} options.mySigningKey - Local ECDSA key used to authenticate the envelope.
+     * @param {{x: string, y: string}} options.peerPublicKey - Recipient public P-256 coordinates.
+     * @param {string|object|Uint8Array|ArrayBuffer} options.data - Plaintext to encrypt.
+     * @returns {Promise<object>} Envelope containing algorithm, IV, ciphertext, and signature.
+*/
     static async encryptE2EE({ myPrivateKeyJwk, mySigningKey, peerPublicKey, data }) {
             const crypto = getCrypto()
             const aesKey = await AuthChainClient.deriveSharedAesKey(myPrivateKeyJwk, peerPublicKey)
@@ -398,7 +431,14 @@
 
         /**
      * Verify and decrypt an E2EE envelope, returning UTF-8 text or raw bytes.
-     */
+          * @param {object} options - Decryption inputs.
+     * @param {JsonWebKey} options.myPrivateKeyJwk - Local private key material used for ECDH.
+     * @param {{x: string, y: string}} options.peerPublicKey - Sender public P-256 coordinates.
+     * @param {object} options.envelope - Signed E2EE envelope.
+     * @param {boolean} [options.asBytes=false] - Return a Uint8Array instead of decoded UTF-8 text.
+     * @returns {Promise<string|Uint8Array>} Decrypted plaintext.
+     * @throws {Error} If the envelope is incomplete, the signature is invalid, or decryption fails.
+*/
     static async decryptE2EE({ myPrivateKeyJwk, peerPublicKey, envelope, asBytes = false }) {
             if (!envelope || !envelope.iv || !envelope.ciphertext || !envelope.signature) {
                 throw new Error('Incomplete E2EE envelope.')
@@ -422,7 +462,14 @@
 
         /**
      * Solve the registration proof-of-work challenge and sign the resulting proof payload.
-     */
+          * @param {object} options - Registration challenge values.
+     * @param {string} options.salt - Server-issued challenge salt.
+     * @param {number} [options.difficulty=4] - Required leading-zero hexadecimal hash length.
+     * @param {string} options.x - Public key x coordinate.
+     * @param {string} options.y - Public key y coordinate.
+     * @param {CryptoKey} options.privateKey - Private key used to sign the proof.
+     * @returns {Promise<{nonce: number, hash: string, attempts: number, signature: string}>} Proof-of-work result and proof-of-possession signature.
+*/
     static async solveRegistrationProof({ salt, difficulty = 4, x, y, privateKey }) {
             const crypto = getCrypto()
             const encoder = new TextEncoder()
@@ -453,7 +500,12 @@
 
         /**
      * Register the identity's public-key coordinates with the node after solving its challenge and proof of possession.
-     */
+          * @param {object|string} arg1 - Preferred options object, or the x coordinate in the legacy positional form.
+     * @param {string} [arg2] - y coordinate in the legacy positional form.
+     * @param {CryptoKey} [arg3] - Private key in the legacy positional form.
+     * @returns {Promise<object>} Node registration response augmented with proof-of-work metadata.
+     * @throws {Error} If the node challenge or public-key registration request fails.
+*/
     async registerPublicKey(arg1, arg2, arg3) {
             const opts = (arg1 && typeof arg1 === 'object')
                 ? arg1
@@ -507,7 +559,14 @@
 
         /**
      * Authenticate an identity against the node by signing and submitting its one-time challenge.
-     */
+          * @param {object} identity - Identity metadata and private signing key.
+     * @param {string} identity.id - Identity ID.
+     * @param {number} identity.block - Identity registration block.
+     * @param {string} identity.x - Public key x coordinate.
+     * @param {string} identity.y - Public key y coordinate.
+     * @param {CryptoKey} identity.privateKey - Private key used to sign the node challenge.
+     * @returns {Promise<object>} Authenticated identity and node-issued session token.
+*/
     async loginWithBlockchain({ id, block, x, y, privateKey }) {
             const challengeRes = await fetch(`${this.serverUrl}/api/auth/challenge`, {
                 method: 'POST',
@@ -724,7 +783,8 @@
 
         /**
      * Publish the client's presence visibility state to the signaling server.
-     */
+          * @param {boolean} announce - True to announce presence; false to hide it.
+*/
     setPresence(announce) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 return
@@ -734,7 +794,8 @@
 
         /**
      * Request presence information for a list of identity IDs.
-     */
+          * @param {string[]} ids - Identity IDs whose presence should be queried.
+*/
     checkPresence(ids) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 return
@@ -744,7 +805,9 @@
 
         /**
      * Send a peer-to-peer call invitation through the signaling server.
-     */
+          * @param {string} targetId - Target peer identity ID.
+     * @param {object} [payload={}] - Optional call metadata.
+*/
     sendCallRequest(targetId, payload = {}) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 throw new Error('WebSocket is not connected.')
@@ -760,7 +823,9 @@
 
         /**
      * Accept an incoming call invitation from a peer.
-     */
+          * @param {string} targetId - Peer identity ID whose call is accepted.
+     * @param {object} [payload={}] - Optional acceptance metadata.
+*/
     acceptCall(targetId, payload = {}) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 throw new Error('WebSocket is not connected.')
@@ -776,7 +841,9 @@
 
         /**
      * Reject an incoming call invitation and provide a reason.
-     */
+          * @param {string} targetId - Peer identity ID whose call is rejected.
+     * @param {string} [reason='rejected'] - Rejection reason sent through signaling.
+*/
     rejectCall(targetId, reason = 'rejected') {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 return
@@ -812,7 +879,11 @@
 
         /**
      * Establish a WebRTC data-channel connection to a peer identity.
-     */
+          * @param {string} targetId - Remote peer identity ID.
+     * @param {object} [options] - Data-channel options.
+     * @param {string} [options.channelLabel='authchain-data'] - Label for the WebRTC data channel.
+     * @returns {Promise<RTCDataChannel>} The established peer data channel.
+*/
     async connectToPeer(targetId, { channelLabel = 'authchain-data' } = {}) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 throw new Error('WebSocket is not connected.')
@@ -862,7 +933,9 @@
 
         /**
      * Send a payload through an established peer data channel.
-     */
+          * @param {string} targetId - Connected peer identity ID.
+     * @param {string|object|ArrayBuffer|Blob} payload - Data-channel payload.
+*/
     sendData(targetId, payload) {
             const channel = this.dataChannels.get(targetId)
             if (!channel || channel.readyState !== 'open') {
@@ -891,7 +964,11 @@
 
         /**
      * Transmit a large encrypted envelope in chunks and optionally report transfer progress.
-     */
+          * @param {string} targetId - Connected peer identity ID.
+     * @param {object} envelopeObj - Encrypted envelope to serialize and transfer.
+     * @param {(progress: object) => void} [onProgress] - Optional transfer progress callback.
+     * @returns {Promise<void>} Resolves when all chunks have been sent.
+*/
     async sendChunkedEnvelope(targetId, envelopeObj, onProgress) {
             const channel = this.dataChannels.get(targetId)
             if (!channel || channel.readyState !== 'open') {
@@ -1105,7 +1182,8 @@
 
         /**
      * Close the signaling socket and all active peer connections.
-     */
+          * @returns {void} Closes signaling and peer connections and prevents automatic reconnect behavior.
+*/
     disconnect() {
             this._manualDisconnect = true
             this.pendingCandidates.clear()
