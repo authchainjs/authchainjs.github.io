@@ -5,7 +5,7 @@
   <link rel="icon" type="image/webp" href="./assets/authchainjs.webp" />
   <link rel="icon" href="./authchainjs.ico" sizes="any" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Autorizar com AuthChainJS</title>
+  <title>Authorize with AuthChainJS</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body class="auth-page">
@@ -21,7 +21,7 @@
     <section id="viewOnboard" class="panel hidden">
       <div class="panel-header">
         <h1 class="panel-title">Create a Quick Identity</h1>
-        <span class="meta-line">1ª visita</span>
+        <span class="meta-line">First visit</span>
       </div>
       <p class="meta-line" style="margin-top:0;">You don't have an AuthChainJS wallet in this browser yet. Create one now or import your backup to continue.</p>
       <div class="account-banner" style="padding:14px 16px;margin-bottom:16px;">
@@ -29,8 +29,8 @@
           type="button"
           id="btnPickObAvatar"
           class="account-avatar-btn"
-          title="Escolher imagem de avatar"
-          aria-label="Escolher imagem de avatar"
+          title="Choose avatar image"
+          aria-label="Choose avatar image"
         >
           <div class="account-avatar" id="obAvatarBox">
             <img src="./assets/wallet-avatar.svg" alt="Avatar" referrerpolicy="no-referrer" />
@@ -57,7 +57,7 @@
       />
       <div class="field">
         <label for="obNickname">Username</label>
-        <input id="obNickname" type="text" maxlength="80" placeholder="Ex.: Visitante" />
+        <input id="obNickname" type="text" maxlength="80" placeholder="e.g. Guest" />
       </div>
       <div class="field">
         <label for="obPassphrase">Create a passphrase</label>
@@ -84,7 +84,7 @@
       </div>
       <p style="margin-top:0;font-size:14px;">O site <strong id="loginTargetSite"></strong> is requesting authentication with your wallet <strong id="loginNickView"></strong>.</p>
       <div class="field">
-        <label>Dados autorizados para compartilhar neste site:</label>
+        <label>Data authorized for sharing with this website:</label>
         <div id="scopesChecklist"></div>
       </div>
       <div class="field" id="pluginShareField">
@@ -93,7 +93,7 @@
         <div id="pluginsChecklist" class="plugin-share-list"></div>
       </div>
       <div class="field" id="loginPassField">
-        <label for="loginPassphrase">Digite sua passphrase para assinar o desafio</label>
+        <label for="loginPassphrase">Enter your passphrase to sign the challenge</label>
         <input id="loginPassphrase" type="password" autocomplete="current-password" placeholder="Your wallet passphrase" />
       </div>
       <div id="loginUnlockedHint" class="notice ok hidden">Session unlocked in this browser. Click below to authorize.</div>
@@ -134,7 +134,7 @@
       <p style="margin-top:0;font-size:14px;">This site is requesting to add or update this plugin in your local wallet:</p>
       <pre class="code-box" id="pluginPreviewBox" style="margin-bottom:14px;"></pre>
       <div class="btn-row">
-        <button type="button" id="btnCancelPlugin" class="btn">Recusar</button>
+        <button type="button" id="btnCancelPlugin" class="btn">Decline</button>
         <button type="button" id="btnApprovePlugin" class="btn btn-primary" style="flex:1;">Allow & Save to Wallet</button>
       </div>
     </section>
@@ -155,6 +155,9 @@
     let installedPlugins = [];
     let selectedPluginPayload = [];
 
+    /**
+     * Parse and validate the requesting website origin. Only HTTP(S) origins without credentials are accepted.
+     */
     function parseStrictTargetOrigin(rawOrigin) {
       if (typeof rawOrigin !== 'string') return null;
       const trimmed = rawOrigin.trim();
@@ -186,6 +189,9 @@
 
     document.getElementById('originBadge').textContent = validatedTargetOrigin || 'Invalid origin';
     const noticeEl = document.getElementById('popupNotice');
+    /**
+     * Display a status or error message in the authorization popup.
+     */
     function showMsg(msg, kind = 'info') {
       noticeEl.textContent = msg;
       noticeEl.className = `notice ${kind === 'ok' ? 'ok' : (kind === 'error' ? 'error' : '')}`;
@@ -198,16 +204,25 @@
     let selectedScopes = [...requestedScopes];
     let previousHostAuthorization = null;
 
+    /**
+     * Return whether this popup has a valid, same-flow opener origin.
+     */
     function hasTrustedOpener() {
       return Boolean(validatedTargetOrigin && window.opener && window.opener !== window);
     }
 
+    /**
+     * Send a message to the requesting window using the validated target origin.
+     */
     function replyToOpener(payload) {
       if (!hasTrustedOpener()) return false;
       window.opener.postMessage(payload, validatedTargetOrigin);
       return true;
     }
 
+    /**
+     * Disable privileged actions and display an error when the popup cannot verify its opener.
+     */
     function failClosedIfUntrustedOrigin() {
       if (hasTrustedOpener()) return false;
       showMsg('The requesting window origin is missing or invalid. Close this window and try again from the originating website.', 'error');
@@ -218,6 +233,9 @@
       return true;
     }
 
+    /**
+     * Load the locally installed plugin catalog from the Pluggeding SDK and cache the result.
+     */
     async function loadInstalledPlugins() {
       if (installedPlugins.length) return installedPlugins;
       const module = await import(PLUGGEDING_SDK_URL);
@@ -228,6 +246,9 @@
       return installedPlugins;
     }
 
+    /**
+     * Render the installed plugin choices, reflecting existing grants and incremental authorization exclusions.
+     */
     function renderInstalledPlugins(savedKeys = []) {
       const listEl = document.getElementById('pluginsChecklist');
       listEl.textContent = '';
@@ -293,6 +314,9 @@
       });
     }
 
+    /**
+     * Enable or disable plugin checkboxes according to the selected plugins scope and current authorization mode.
+     */
     function updatePluginSelectionState() {
       const scopeCheckbox = document.querySelector('#scopesChecklist input[value="plugins"]');
       const enabled = mode === 'plugins' || Boolean(scopeCheckbox && scopeCheckbox.checked);
@@ -302,6 +326,9 @@
       });
     }
 
+    /**
+     * Initialize and display the popup view required by the requested login, signing, plugin-linking, or plugin-management mode.
+     */
     async function showModeView() {
       const w = WalletStore.loadWallet();
       const hasWallet = Boolean(w.identity && w.identity.id && w.encryptedPrivateKey);
@@ -325,7 +352,7 @@
       if (mode === 'login' || mode === 'plugins') {
         document.getElementById('loginTargetSite').textContent = validatedTargetOrigin;
         document.getElementById('loginNickView').textContent = w.profile.nickname || w.identity.id.slice(0, 10);
-        document.getElementById('loginBlockMeta').textContent = `Bloco #${w.identity.block}`;
+        document.getElementById('loginBlockMeta').textContent = `Block #${w.identity.block}`;
         const listEl = document.getElementById('scopesChecklist');
         listEl.textContent = '';
         previousHostAuthorization = WalletStore.getHostAuthorization(w, validatedTargetOrigin);
@@ -430,7 +457,7 @@
         img.referrerPolicy = 'no-referrer';
         box.appendChild(img);
       } catch (err) {
-        showMsg(err.message || 'Erro ao carregar avatar', 'error');
+        showMsg(err.message || 'Failed to load avatar', 'error');
       } finally {
         e.target.value = '';
       }
@@ -484,7 +511,7 @@
         if (typeof WalletStore.saveSessionKeys === 'function') {
           await WalletStore.saveSessionKeys(reg.id, activeSigningBundle).catch(() => {});
         }
-        showMsg(`Identity created in Block #${reg.block}! Revise os dados e plugins que deseja compartilhar.`, 'ok');
+        showMsg(`Identity created in Block #${reg.block}! Review the data and plugins you want to share.`, 'ok');
         await showModeView();
       } catch (err) {
         showMsg(err.message || 'Wallet creation failed', 'error');
@@ -512,6 +539,9 @@
       }
     };
 
+    /**
+     * Unlock the wallet if needed, persist the selected grants, and send the identity and node details to the host for challenge verification.
+     */
     async function startLoginHandshake(passOverride) {
       if (!hasTrustedOpener()) {
         throw new Error('Invalid requesting window.');
@@ -567,7 +597,7 @@
     };
 
     document.getElementById('btnCancelLogin').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Sign-in declined by user' });
-    document.getElementById('btnCancelSign').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Assinatura cancelada' });
+    document.getElementById('btnCancelSign').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Signing cancelled' });
     document.getElementById('btnCancelPlugin').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Plugin declined' });
 
     document.getElementById('btnApproveSign').onclick = async () => {
@@ -682,7 +712,7 @@
         pendingPluginObj = msg.plugin;
         showModeView();
       } else if (msg.type === 'AUTHCHAIN_ERROR') {
-        showMsg(WalletStore.cleanText(String(msg.error || 'Erro no servidor AuthChainJS'), 240), 'error');
+        showMsg(WalletStore.cleanText(String(msg.error || 'AuthChainJS server error'), 240), 'error');
         document.getElementById('btnApproveLogin').disabled = false;
       }
     });
