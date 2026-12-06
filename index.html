@@ -812,6 +812,10 @@
 
   function openAuthorization() {
     if (authorizationPending) return;
+    if (!pluginsLoaded) {
+      setPluginsNotice('Aguarde a conclusão da leitura dos plugins instalados.', 'info');
+      return;
+    }
     authorizationPending = true;
 
     // Pass the exact installation list currently displayed by the wallet.
