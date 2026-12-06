@@ -649,30 +649,17 @@
     notice.hidden = false;
   }
 
-  function pluginIconUrl(manifest, installation) {
+  function pluginIconUrl(manifest) {
     const icon = typeof manifest?.icon === 'string' ? manifest.icon.trim() : '';
     if (!icon) return '';
 
     try {
       const source = manifest.source || {};
-      const manifestUrl = typeof installation?.source === 'string'
-        ? installation.source
-        : '';
-      const base = source.host === 'cdn.jsdelivr.net'
-        ? `https://cdn.jsdelivr.net${source.path || '/'}`
-        : manifestUrl;
-
-      if (!base) return '';
-
-      const baseUrl = new URL(base);
-      if (baseUrl.protocol !== 'https:' || baseUrl.hostname !== 'cdn.jsdelivr.net') {
-        return '';
-      }
-
-      const url = new URL(icon, baseUrl);
-      return url.protocol === 'https:' && url.hostname === 'cdn.jsdelivr.net'
-        ? url.href
-        : '';
+      const base = source.host
+        ? `${source.protocol || 'https'}://${source.host}${source.path || '/'}`
+        : window.location.href;
+      const url = new URL(icon, base);
+      return ['https:', 'http:'].includes(url.protocol) ? url.href : '';
     } catch (_) {
       return '';
     }
@@ -726,7 +713,7 @@
 
       const icon = document.createElement('div');
       icon.className = 'plugin-item-icon';
-      const iconUrl = pluginIconUrl(plugin.manifest, plugin.installation);
+      const iconUrl = pluginIconUrl(plugin.manifest);
       if (iconUrl) {
         const image = document.createElement('img');
         image.src = iconUrl;
