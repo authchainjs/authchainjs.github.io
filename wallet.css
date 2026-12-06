@@ -354,6 +354,21 @@
 .wallet-app .id-alias { margin: 2px 0 0; font-size: 14px; color: var(--w-muted); overflow-wrap: anywhere; }
 
 /* ----- Cartão horizontal (desktop e tablet) ----- */
+@media (max-width: 575.98px) {
+  .wallet-app .plugin-item {
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+  }
+  .wallet-app .plugin-item-actions {
+    gap: 5px;
+  }
+  .wallet-app .plugin-item-actions .plugin-action-btn {
+    padding: 5px 7px;
+    font-size: 11px;
+  }
+}
+
 @media (min-width: 601px) {
   .wallet-app #sectionWallet { max-width: 740px; }
   .wallet-app #createWalletView,
@@ -504,6 +519,44 @@
 }
 .wallet-app .plugin-item-actions .btn-danger {
   color: var(--w-danger);
+}
+
+.wallet-app .plugin-item-actions .plugin-action-btn {
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.wallet-app .plugin-item-actions .plugin-permissions-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--w-line);
+  border-radius: 50%;
+  background: var(--w-surface);
+  color: var(--w-muted);
+  cursor: pointer;
+}
+.wallet-app .plugin-item-actions .plugin-permissions-btn:hover {
+  border-color: var(--w-accent);
+  color: var(--w-accent);
+}
+.wallet-app .plugin-item-actions .plugin-permissions-btn:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+.wallet-app .plugin-item-actions .plugin-permissions-btn svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .wallet-app .plugins-add-btn {
   width: 100%;
