@@ -257,4 +257,10 @@ The popup uses the message types `AUTHCHAIN_POPUP_READY`, `AUTHCHAIN_IDENTITY_RE
 
 ## License
 
-Source files carry MIT license headers.
+AuthChainJS is distributed under the [MIT License](LICENSE).
+
+Copyright (c) 2018-2026 [Lauro Moraes](https://github.com/subversivo58).
+
+- **Project website:** https://authchainjs.github.io/
+- **GitHub repository:** https://github.com/authchainjs/authchainjs.github.io
+- **Copyright holder:** https://github.com/subversivo58
