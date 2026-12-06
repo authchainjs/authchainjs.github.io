@@ -236,6 +236,12 @@
     const rawTarget = (urlParams.get('to') || '').trim();
     const initialTargetId = WalletStore.isValidHexId(rawTarget) ? rawTarget.toLowerCase() : '';
 
+    /**
+
+     * Parse and validate the origin allowed to communicate with the embedded messenger.
+
+     */
+
     function parseStrictOrigin(raw) {
       if (!raw || raw === 'null' || raw === '*') return null;
       try {
@@ -336,6 +342,12 @@
     const SKIN_VARIANT_OF = new Map();        // item com tom -> chave (emoji sem tom)
     const SKIN_VARIANTS_BY_BASE = new Map();  // chave -> { template, slots }
 
+    /**
+
+     * Build a lookup from base emoji characters to their skin-tone variants.
+
+     */
+
     function buildSkinToneIndex() {
       for (const cat of EMOJI_CATEGORIES) {
         if (cat.id === 'recent') continue;
@@ -365,6 +377,12 @@
       '💏': ['🧑', '🧑', '\u200D❤\u200D💋\u200D']
     };
 
+    /**
+
+     * Resolve the emoji pair metadata used by the skin-tone picker.
+
+     */
+
     function pairInfo(key) {
       const p = PAIR_PEOPLE[key];
       if (!p) return null;
@@ -376,6 +394,9 @@
     }
 
     // Valor final: tons iguais usam a forma 👬 com um tom; tons diferentes usam o template
+    /**
+     * Select the emoji variant matching the requested skin-tone combination.
+     */
     function valueFor(info, tones) {
       if (info.sameTemplate && tones.length === 2 && tones[0] !== -1 && tones[0] === tones[1]) {
         return fillTemplate(info.sameTemplate, [tones[0]]);
@@ -385,6 +406,9 @@
 
     let emojiDataReady = null;
     let SUPPORTED_EMOJI = new Set();
+    /**
+     * Load the emoji dataset on demand and expose it to the messenger UI.
+     */
     function ensureEmojiData() {
       if (!emojiDataReady) {
         emojiDataReady = import('./emojis-data.js').then((mod) => {
@@ -405,6 +429,12 @@
       return emojiDataReady;
     }
 
+    /**
+
+     * Load the user's saved emoji skin-tone preferences.
+
+     */
+
     function loadSkinTones() {
       try {
         const ls = getActiveLocalStorage();
@@ -415,6 +445,12 @@
       }
     }
 
+    /**
+
+     * Persist the selected emoji skin-tone preferences.
+
+     */
+
     function saveSkinTones(tones) {
       try {
         const ls = getActiveLocalStorage();
@@ -422,15 +458,30 @@
       } catch (_) {}
     }
 
+    /**
+
+     * Convert a skin-tone selection into its Unicode modifier character.
+
+     */
+
     function toneChar(t) {
       return Number.isInteger(t) && t >= 0 && t <= 4 ? SKIN_TONE_MODS[t] : '';
     }
+
+    /**
+
+     * Apply selected skin-tone modifiers to an emoji sequence template.
+
+     */
 
     function fillTemplate(tpl, tones) {
       return tpl.replace(/\{(\d)\}/g, (_, k) => toneChar(tones[Number(k)] ?? -1));
     }
 
     // Emoji da pessoa (ou mão) em cada posição do template, sem o tom
+    /**
+     * Resolve the base emoji character for a skin-tone template slot.
+     */
     function slotBase(tpl, k) {
       const idx = tpl.indexOf(`{${k}}`);
       const before = tpl.slice(0, idx).replace(/\{\d\}/g, '');
@@ -438,6 +489,9 @@
     }
 
     // Emoji mostrado na grade: usa os tons memorizados, se houver
+    /**
+     * Return the display form of an emoji using the current skin-tone preferences.
+     */
     function displayEmoji(ch) {
       const key = stripVS(ch);
       const info = SKIN_VARIANTS_BY_BASE.has(key) ? (pairInfo(key) || SKIN_VARIANTS_BY_BASE.get(key)) : null;
@@ -449,6 +503,12 @@
       return SUPPORTED_EMOJI.has(v) ? v : ch;
     }
 
+    /**
+
+     * Close the emoji skin-tone selection popup.
+
+     */
+
     function closeSkinTonePopup() {
       const o = document.getElementById('waSkinOverlay');
       if (o) o.remove();
@@ -457,6 +517,9 @@
     }
 
     // Balão aberto ao segurar o emoji: uma fileira de tons por pessoa, barra, padrão e montado. Sem texto.
+    /**
+     * Open the skin-tone selector anchored to the selected emoji control.
+     */
     function openSkinTonePopup(baseCh, anchorEl) {
       const key = stripVS(baseCh);
       const info = SKIN_VARIANTS_BY_BASE.has(key) ? (pairInfo(key) || SKIN_VARIANTS_BY_BASE.get(key)) : null;
@@ -569,6 +632,12 @@
 
     let activeEmojiCat = 'smileys';
 
+    /**
+
+     * Return the active localStorage object, including any injected storage backend.
+
+     */
+
     function getActiveLocalStorage() {
       if (typeof WalletStore.getStorageBackend === 'function') {
         const backend = WalletStore.getStorageBackend();
@@ -576,6 +645,12 @@
       }
       return typeof localStorage !== 'undefined' ? localStorage : null;
     }
+
+    /**
+
+     * Load the recently used emoji list from local storage.
+
+     */
 
     function loadRecentEmojis() {
       try {
@@ -587,6 +662,12 @@
       return ['😀', '😂', '❤️', '👍', '🙏', '🔥', '😍', '🎉', '😊', '😎', '✅', '🚀'];
     }
 
+    /**
+
+     * Add an emoji to the recent list and persist the updated order.
+
+     */
+
     function recordRecentEmoji(ch) {
       const list = loadRecentEmojis().filter(item => item !== ch);
       list.unshift(ch);
@@ -595,6 +676,12 @@
         if (ls) ls.setItem(RECENT_EMOJIS_KEY, JSON.stringify(list.slice(0, 24)));
       } catch (_) {}
     }
+
+    /**
+
+     * Render the searchable emoji picker and its category contents.
+
+     */
 
     function renderEmojiPopup() {
       const tabsEl = document.getElementById('emojiCategoryTabs');
@@ -698,6 +785,12 @@
       appendSection(selectedCat.label, selectedCat.items.map(item => item[0]).filter(ch => !SKIN_VARIANT_OF.has(ch)));
     }
 
+    /**
+
+     * Show or hide the emoji picker and update its expanded state.
+
+     */
+
     function setEmojiPopupOpen(open) {
       const popup = document.getElementById('emojiPickerPopup');
       const btn = document.getElementById('btnEmojiPicker');
@@ -712,11 +805,23 @@
       }
     }
 
+    /**
+
+     * Adjust the message composer height to fit its current content.
+
+     */
+
     function autoSizeComposer() {
       const textarea = document.getElementById('msgInput');
       textarea.style.height = 'auto';
       textarea.style.height = `${Math.min(textarea.scrollHeight, 116)}px`;
     }
+
+    /**
+
+     * Insert an emoji at the current cursor position in the message composer.
+
+     */
 
     function insertEmojiIntoComposer(emoji) {
       const input = document.getElementById('msgInput');
@@ -738,6 +843,12 @@
       syncComposerActionButtons();
     }
 
+    /**
+
+     * Generate a unique identifier for a locally stored message.
+
+     */
+
     function generateMsgId() {
       if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
         return `m_${crypto.randomUUID()}`;
@@ -747,12 +858,24 @@
       return `m_${Date.now()}_${hex}`;
     }
 
+    /**
+
+     * Display a notice explaining the current wallet lock or unlock state.
+
+     */
+
     function showUnlockNotice(msg, kind = 'info') {
       const el = document.getElementById('unlockNotice');
       el.textContent = msg;
       el.className = `notice ${kind === 'ok' ? 'ok' : (kind === 'error' ? 'error' : '')}`;
       el.classList.remove('hidden');
     }
+
+    /**
+
+     * Show a short-lived messenger toast notification.
+
+     */
 
     function setToast(msg) {
       const el = document.getElementById('transferStatus');
@@ -764,6 +887,12 @@
         el.classList.remove('hidden');
       }
     }
+
+    /**
+
+     * Render a contact avatar image or a fallback label.
+
+     */
 
     function setAvatarContent(boxEl, avatarUrl, fallbackText) {
       boxEl.textContent = '';
@@ -782,6 +911,12 @@
       }
     }
 
+    /**
+
+     * Update the composer action buttons according to the current message input.
+
+     */
+
     function syncComposerActionButtons() {
       const hasTarget = Boolean(activePeerId);
       const hasText = document.getElementById('msgInput').value.trim().length > 0;
@@ -791,6 +926,12 @@
       document.getElementById('btnEmojiPicker').disabled = !hasTarget;
       document.getElementById('attachBtnLabel').classList.toggle('disabled', !hasTarget);
     }
+
+    /**
+
+     * Refresh the current user's visible connection and presence status.
+
+     */
 
     function syncSelfStatusUI() {
       const el = document.getElementById('selfStatusLine');
@@ -808,6 +949,12 @@
         el.classList.remove('online');
       }
     }
+
+    /**
+
+     * Update the presence control to reflect the current announcement setting.
+
+     */
 
     function syncPresenceButton() {
       const active = Boolean(wallet.settings && wallet.settings.announcePresence);
@@ -832,9 +979,21 @@
       });
     })();
 
+    /**
+
+     * Find a contact record by its normalized identity ID.
+
+     */
+
     function findContact(id) {
       return (wallet.contacts || []).find(c => c.id === id) || null;
     }
+
+    /**
+
+     * Create or update a wallet contact record using the supplied peer metadata.
+
+     */
 
     function ensureContactInWallet(peerId, extra = {}) {
       if (!WalletStore.isValidHexId(peerId)) return;
@@ -854,6 +1013,12 @@
         WalletStore.saveWallet(wallet);
       }
     }
+
+    /**
+
+     * Resolve a peer's public key coordinates from trusted contact or network data.
+
+     */
 
     async function resolvePeerPublicKey(peerId) {
       if (!WalletStore.isValidHexId(peerId)) {
@@ -881,6 +1046,12 @@
       return data.publicKey;
     }
 
+    /**
+
+     * Build the profile fields shared with a peer during messenger initialization.
+
+     */
+
     async function buildOwnProfilePayload() {
       try {
         const pkg = await WalletStore.buildSignedProfilePackage(
@@ -900,6 +1071,9 @@
     }
 
     // Verifica a assinatura do perfil enviado pelo peer e atualiza nome/avatar do contato.
+    /**
+     * Validate and apply profile data received from a peer.
+     */
     async function applyPeerProfile(peerId, payload) {
       if (!payload || !payload.profileText || !payload.profileSignature) return null;
       if (!WalletStore.isValidHexId(peerId)) return null;
@@ -921,6 +1095,12 @@
       return { nickname, avatar };
     }
 
+    /**
+
+     * Format an audio duration as a user-readable time string.
+
+     */
+
     function formatAudioTime(sec) {
       if (!Number.isFinite(sec) || sec < 0) return '0:00';
       const s = Math.floor(sec);
@@ -929,6 +1109,12 @@
 
     const CLOCK_ICON_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>';
     const SHARE_ICON_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>';
+
+    /**
+
+     * Update the outgoing message delivery indicator.
+
+     */
 
     function setTickState(tickEl, acked) {
       tickEl.className = `wa-tick ${acked ? 'delivered' : 'pending'}`;
@@ -941,6 +1127,12 @@
 
     const MIC_ICON_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="#53bdeb" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
 
+    /**
+
+     * Create a stable numeric seed used to render a deterministic audio waveform.
+
+     */
+
     function audioWaveSeed(str) {
       let h = 2166136261;
       for (let i = 0; i < str.length; i++) {
@@ -952,6 +1144,9 @@
 
     // Player estilo WhatsApp: foto do remetente dentro do balão (oposta ao botão),
     // play, forma de onda clicável, microfone na foto e rodapé com duração + hora/ticks.
+    /**
+     * Create the audio playback UI for a received audio attachment.
+     */
     function buildAudioPlayer(url, peerContact, metaEl, seedId) {
       const isMine = !peerContact;
       const card = document.createElement('div');
@@ -1116,10 +1311,22 @@
       return card;
     }
 
+    /**
+
+     * Close the currently displayed messenger overlay.
+
+     */
+
     function closeOverlay() {
       const old = document.getElementById('waOverlay');
       if (old) old.remove();
     }
+
+    /**
+
+     * Display the supplied contact or message overlay.
+
+     */
 
     function openOverlay(card) {
       closeOverlay();
@@ -1134,6 +1341,12 @@
       document.body.appendChild(overlay);
     }
 
+    /**
+
+     * Copy text to the clipboard and optionally display success feedback.
+
+     */
+
     async function copyText(text, okMsg) {
       try {
         await navigator.clipboard.writeText(text);
@@ -1143,6 +1356,12 @@
       }
       setTimeout(() => setToast(''), 2000);
     }
+
+    /**
+
+     * Update a contact's blocked state in the local wallet.
+
+     */
 
     function setContactBlocked(peerId, blocked) {
       ensureContactInWallet(peerId);
@@ -1156,6 +1375,12 @@
       renderThread();
     }
 
+    /**
+
+     * Delete the local message history associated with a peer.
+
+     */
+
     async function clearConversation(peerId) {
       if (!window.confirm('Delete all messages in this conversation from this device?')) return;
       await WalletStore.messages.clearPeer(peerId);
@@ -1168,6 +1393,12 @@
       await renderContactsSidebar();
       await renderThread();
     }
+
+    /**
+
+     * Open the information panel for the currently selected contact.
+
+     */
 
     function openContactInfo() {
       if (!activePeerId) return;
@@ -1253,6 +1484,12 @@
       openOverlay(card);
     }
 
+    /**
+
+     * Display the available actions for a message.
+
+     */
+
     function openMessageMenu(m) {
       const card = document.createElement('div');
 
@@ -1281,6 +1518,12 @@
       openOverlay(card);
     }
 
+    /**
+
+     * Delete a message from the local conversation store.
+
+     */
+
     async function deleteMessageLocal(msgId) {
       await WalletStore.messages.remove(msgId);
       await WalletStore.outbox.remove(msgId).catch(() => {});
@@ -1288,10 +1531,22 @@
       await renderThread();
     }
 
+    /**
+
+     * Format a message timestamp for compact conversation display.
+
+     */
+
     function formatShortTime(ts) {
       if (!ts) return '';
       return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
+
+    /**
+
+     * Create a plain-text preview for a message of any supported kind.
+
+     */
 
     function previewTextForMessage(msg) {
       if (!msg) return 'Tap to chat';
@@ -1300,6 +1555,12 @@
       if (msg.kind === 'file') return msg.fileName ? `Arquivo: ${msg.fileName}` : 'Arquivo';
       return msg.text || '';
     }
+
+    /**
+
+     * Render the contact list and its latest-message previews.
+
+     */
 
     async function renderContactsSidebar() {
       wallet = WalletStore.loadWallet();
@@ -1383,6 +1644,12 @@
       });
     }
 
+    /**
+
+     * Append an explanatory notice when media cannot be displayed.
+
+     */
+
     function appendBlockedMediaNotice(container, label) {
       const warn = document.createElement('div');
       warn.style.fontSize = '12px';
@@ -1396,11 +1663,20 @@
     const JUMP_THRESHOLD_PX = 80;
     let unreadBelow = 0;
 
+    /**
+
+     * Determine whether a scroll container is close to its bottom edge.
+
+     */
+
     function isNearBottom(el) {
       return el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_THRESHOLD_PX;
     }
 
     // Botão "descer" fixo sobre a área de mensagens. Nunca rola sozinho.
+    /**
+     * Create the control used to jump to the latest messages.
+     */
     function ensureJumpButton() {
       let btn = document.getElementById('waJumpBtn');
       if (btn) return btn;
@@ -1423,6 +1699,12 @@
       return btn;
     }
 
+    /**
+
+     * Show or hide the jump-to-latest control based on scroll position.
+
+     */
+
     function updateJumpButton() {
       const btn = ensureJumpButton();
       const listEl = document.getElementById('messagesList');
@@ -1436,6 +1718,12 @@
       const thread = listEl.parentElement;
       btn.style.bottom = `${thread.offsetHeight - listEl.offsetTop - listEl.offsetHeight + 12}px`;
     }
+
+    /**
+
+     * Render the active conversation, including text, media, and delivery state.
+
+     */
 
     async function renderThread() {
       const titleEl = document.getElementById('activePeerTitle');
@@ -1650,6 +1938,12 @@
       updateJumpButton();
     }
 
+    /**
+
+     * Select a conversation peer and synchronize the active thread state.
+
+     */
+
     function selectPeer(id) {
       if (!WalletStore.isValidHexId(id)) return;
       activePeerId = id.toLowerCase();
@@ -1663,6 +1957,12 @@
         }
       }
     }
+
+    /**
+
+     * Send queued outgoing messages that are waiting for the selected peer.
+
+     */
 
     async function flushOutboxForPeer(peerId) {
       if (!client || !client.isPeerOpen(peerId) || flushingPeers.has(peerId)) return;
@@ -1691,6 +1991,12 @@
         setToast('');
       }
     }
+
+    /**
+
+     * Persist a message in the outbox and send it when the peer connection is available.
+
+     */
 
     async function queueAndSendMessage(kind, payloadFields) {
       if (!activePeerId || !keyBundle) return;
@@ -1754,6 +2060,12 @@
       }
     }
 
+    /**
+
+     * Start a call invitation to the specified peer.
+
+     */
+
     async function initiateCallToPeer(targetId) {
       const profPkg = await WalletStore.buildSignedProfilePackage(
         keyBundle.signingKey,
@@ -1767,6 +2079,12 @@
         profileSignature: profPkg.profileSignature
       });
     }
+
+    /**
+
+     * Establish or reuse a peer data channel when the peer is eligible for connection.
+
+     */
 
     async function maybeConnectToPeer(targetId, { force = false } = {}) {
       if (!targetId || !WalletStore.isValidHexId(targetId)) return;
@@ -1784,6 +2102,12 @@
       lastCallAttemptAt.set(normId, Date.now());
       await initiateCallToPeer(normId);
     }
+
+    /**
+
+     * Refresh presence information for the wallet's contacts.
+
+     */
 
     async function syncContactsPresence() {
       if (!client || !client.isConnected() || !wallet.identity) return;
@@ -1803,6 +2127,12 @@
       }
     }
 
+    /**
+
+     * Authenticate and connect the messenger client to the signaling service.
+
+     */
+
     async function connectSignalingClient() {
       if (!client || !keyBundle || !wallet.identity || isManuallyLocked) return false;
       await client.connect({
@@ -1816,6 +2146,12 @@
       await syncContactsPresence();
       return true;
     }
+
+    /**
+
+     * Schedule a signaling reconnection attempt according to the requested delay mode.
+
+     */
 
     function scheduleReconnect(immediate = false) {
       if (isManuallyLocked || !keyBundle || !client) return;
@@ -1843,6 +2179,12 @@
         }
       }, delay);
     }
+
+    /**
+
+     * Initialize the messenger session using an unlocked wallet key bundle.
+
+     */
 
     async function enterMessengerWithBundle(bundle) {
       isManuallyLocked = false;
@@ -2081,6 +2423,12 @@
       }, 12000);
     }
 
+    /**
+
+     * Request persistent storage access when the browser supports the Storage Access API.
+
+     */
+
     async function tryGetStorageHandle() {
       if (typeof document.requestStorageAccess !== 'function') {
         return null;
@@ -2108,6 +2456,12 @@
       return null;
     }
 
+    /**
+
+     * Determine whether the messenger is running inside a cross-origin frame.
+
+     */
+
     function isCrossOriginEmbedded() {
       if (!isEmbedded) return false;
       try {
@@ -2116,6 +2470,12 @@
         return true;
       }
     }
+
+    /**
+
+     * Open the messenger as a separate window when embedded storage access is unavailable.
+
+     */
 
     function triggerPopoutMessenger() {
       const target = activePeerId || initialTargetId || '';
@@ -2126,6 +2486,12 @@
       const q = target ? `?to=${encodeURIComponent(target)}` : '';
       window.open(`./chat.html${q}`, 'authchain_messenger');
     }
+
+    /**
+
+     * Display the user prompt for granting storage access to the embedded messenger.
+
+     */
 
     function showEmbedAccessPrompt(canRequestAccess) {
       document.getElementById('unlockGate').classList.remove('hidden');
@@ -2144,6 +2510,12 @@
         grantBtn.classList.add('hidden');
       }
     }
+
+    /**
+
+     * Run messenger startup, including embedded-storage checks and session initialization.
+
+     */
 
     async function bootMessenger({ skipEmbedCheck = false } = {}) {
       if (!skipEmbedCheck && isCrossOriginEmbedded()) {
@@ -2303,6 +2675,12 @@
       setToast(nextVisible ? 'Online status visible' : 'Stealth mode (invisible)');
       setTimeout(() => setToast(''), 2000);
     };
+
+    /**
+
+     * Refresh connection and message state when the page returns to the foreground.
+
+     */
 
     function handleReturnToForeground() {
       if (!keyBundle || isManuallyLocked) return;
