@@ -29,10 +29,10 @@
           Tap below to connect your AuthChainJS wallet and securely load your conversations on this website.
         </p>
         <button type="button" id="btnGrantStorageAccess" class="btn btn-primary" style="width:100%;background:var(--wa-accent-dark);border-color:var(--wa-accent-dark);">
-          Abrir minhas conversas
+          Open my conversations
         </button>
         <button type="button" id="btnPopoutMessenger" class="btn btn-secondary" style="width:100%;">
-          Abrir mensageiro em nova aba
+          Open messenger in a new tab
         </button>
       </div>
 
@@ -85,12 +85,12 @@
         <div class="wa-user-pill">
           <div class="wa-avatar" id="selfAvatarBox">AC</div>
           <div class="wa-user-meta">
-            <span class="wa-user-name" id="selfHeaderInfo">Minhas conversas</span>
+            <span class="wa-user-name" id="selfHeaderInfo">My conversations</span>
             <span class="wa-user-status" id="selfStatusLine">Conectando...</span>
           </div>
         </div>
         <div class="wa-bar-actions">
-          <button type="button" id="btnToggleNewChat" class="wa-icon-btn" title="Nova conversa" aria-label="Nova conversa">
+          <button type="button" id="btnToggleNewChat" class="wa-icon-btn" title="New conversation" aria-label="New conversation">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
               <line x1="12" y1="8" x2="12" y2="14"></line>
@@ -124,11 +124,11 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input id="contactFilterInput" type="search" placeholder="Pesquisar conversa" aria-label="Pesquisar conversa" />
+          <input id="contactFilterInput" type="search" placeholder="Search conversations" aria-label="Search conversations" />
         </div>
 
         <form id="newChatForm" class="wa-new-chat-bar hidden">
-          <input id="quickPeerId" type="text" placeholder="Cole o ID do contato para conversar" aria-label="ID do contato" />
+          <input id="quickPeerId" type="text" placeholder="Paste the contact ID to chat" aria-label="Contact ID" />
           <button type="submit" id="btnCallNewPeer" class="btn btn-sm btn-primary" style="background:var(--wa-accent-dark);border-color:var(--wa-accent-dark);">Abrir</button>
         </form>
       </div>
@@ -1475,7 +1475,7 @@
         startBtn.className = 'btn btn-sm btn-primary';
         startBtn.style.background = 'var(--wa-accent-dark)';
         startBtn.style.borderColor = 'var(--wa-accent-dark)';
-        startBtn.textContent = 'Nova conversa';
+        startBtn.textContent = 'New conversation';
         startBtn.onclick = () => {
           document.getElementById('chatWorkspace').setAttribute('data-mobile-view', 'list');
           document.getElementById('newChatForm').classList.remove('hidden');
@@ -1601,7 +1601,7 @@
         return bubble;
       };
 
-      // Conversa aberta: só adiciona balões novos ao fim e atualiza o "✓" dos já existentes.
+      // Open conversation: append only new message bubbles and update existing ones.
       // Assim o áudio que está tocando não é removido da tela.
       const openingThread = renderedPeerId !== activePeerId;
       if (openingThread) {
@@ -1639,7 +1639,7 @@
         unreadBelow = 0;
       } else if (addedCount > 0) {
         if (wasNearBottom) {
-          // Já estava no fim: acompanha a mensagem nova
+          // Already at the bottom: follow the new message
           listEl.scrollTop = listEl.scrollHeight;
           unreadBelow = 0;
         } else {
@@ -1736,7 +1736,7 @@
       await renderContactsSidebar();
       await renderThread();
 
-      // Envio feito por você: desce até a mensagem enviada, mesmo se estava lendo o histórico
+      // Your message was sent: scroll to it, even if you were reading history
       const ownList = document.getElementById('messagesList');
       if (ownList) {
         ownList.scrollTop = ownList.scrollHeight;
@@ -1932,7 +1932,7 @@
               nickname: verifiedNick,
               avatar: verifiedAvatar
             };
-            document.getElementById('incomingCallText').textContent = `${verifiedNick} quer conversar com você.`;
+            document.getElementById('incomingCallText').textContent = `${verifiedNick} wants to chat with you.`;
             document.getElementById('incomingCallBanner').classList.remove('hidden');
           } catch (_) {}
         },
