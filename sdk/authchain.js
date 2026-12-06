@@ -1594,7 +1594,7 @@
                                 }
                                 const parsedProfile = JSON.parse(msg.profileText)
                                 if (parsedProfile.origin !== window.location.origin || parsedProfile.id !== verifyData.id) {
-                                    throw new Error('O pacote de perfil não corresponde a este anfitrião ou identidade.')
+                                    throw new Error('The profile package does not match this host or identity.')
                                 }
                                 verifiedProfile = parsedProfile.profile || {}
                                 var verifiedPlugins = Array.isArray(parsedProfile.plugins)
