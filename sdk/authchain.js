@@ -1,5 +1,7 @@
 /**
- * AuthChainJS Unified Browser SDK
+ * @fileoverview AuthChainJS browser SDK: identity cryptography, node authentication, signaling, WebRTC peer transport, and host-site integration.
+ *
+ * @module AuthChainJS
  * - ECDSA P-256 KeyGen & PBKDF2+Salt Encrypted Storage
  * - End-to-End Encryption (ECDH P-256 + AES-256-GCM + ECDSA Auth)
  * - WebRTC DataChannel P2P Messaging (with Chunked Media + Backpressure)
@@ -102,6 +104,15 @@
             .replace(/'/g, '&#39;')
     }
 
+    /**
+     * Low-level client for AuthChainJS cryptography, node HTTP APIs, and signaling/WebRTC transport.
+     *
+     * @class
+     * @param {object} [options] - Client configuration and lifecycle callbacks.
+     * @param {string} [options.serverUrl] - AuthChainJS node base URL.
+     * @param {string} [options.wsUrl] - Signaling WebSocket URL; derived from serverUrl when omitted.
+     * @param {RTCIceServer[]} [options.iceServers] - ICE servers used by peer connections.
+     */
     class AuthChainClient {
         /**
      * Create a client configured for the AuthChainJS signaling and blockchain services.
@@ -390,7 +401,7 @@
      */
     static async decryptE2EE({ myPrivateKeyJwk, peerPublicKey, envelope, asBytes = false }) {
             if (!envelope || !envelope.iv || !envelope.ciphertext || !envelope.signature) {
-                throw new Error('Envelope E2EE incompleto')
+                throw new Error('Incomplete E2EE envelope.')
             }
             const authentic = await AuthChainClient.verifyPayload(
                 peerPublicKey,
@@ -398,7 +409,7 @@
                 envelope.signature
             )
             if (!authentic) {
-                throw new Error('Assinatura E2EE inválida — remetente não verificado')
+                throw new Error('Invalid E2EE signature — sender could not be verified.')
             }
             const crypto = getCrypto()
             const aesKey = await AuthChainClient.deriveSharedAesKey(myPrivateKeyJwk, peerPublicKey)
@@ -450,13 +461,13 @@
 
             const { x, y, privateKey, onChallenge } = opts
             if (!privateKey) {
-                throw new Error('registerPublicKey requer privateKey para assinar a prova de posse e resolver o PoW anti-spam')
+                throw new Error('registerPublicKey requires privateKey to sign the proof of possession and solve the anti-spam proof of work.')
             }
 
             const challengeRes = await fetch(`${this.serverUrl}/api/keys/challenge`)
             const regChallenge = await challengeRes.json()
             if (!challengeRes.ok) {
-                throw new Error(regChallenge.error || 'Falha ao obter desafio/salt de registro')
+                throw new Error(regChallenge.error || 'Failed to retrieve the registration challenge and salt.')
             }
 
             if (typeof onChallenge === 'function') {
@@ -484,7 +495,7 @@
             })
             const data = await res.json()
             if (!res.ok) {
-                throw new Error(data.error || 'Falha ao registrar chave na blockchain')
+                throw new Error(data.error || 'Failed to register the public key on the blockchain.')
             }
             this.identity = { id: data.id, block: data.block, x: data.x, y: data.y }
             return {
@@ -505,7 +516,7 @@
             })
             const challengeData = await challengeRes.json()
             if (!challengeRes.ok) {
-                throw new Error(challengeData.error || 'Falha ao obter desafio criptografico')
+                throw new Error(challengeData.error || 'Failed to retrieve the cryptographic challenge.')
             }
 
             const signature = await AuthChainClient.signChallenge(privateKey, challengeData.challenge)
@@ -520,7 +531,7 @@
             })
             const verifyData = await verifyRes.json()
             if (!verifyRes.ok || !verifyData.authenticated) {
-                throw new Error(verifyData.error || 'Assinatura invalida')
+                throw new Error(verifyData.error || 'Invalid signature.')
             }
 
             this.identity = {
@@ -601,13 +612,13 @@
                     }
 
                     if (msg.action === 'challengeError') {
-                        fail(new Error(msg.error || 'Identity nao encontrada'))
+                        fail(new Error(msg.error || 'Identity not found.'))
                         return
                     }
 
                     if (msg.action === 'verifyResult') {
                         if (!msg.authenticated) {
-                            fail(new Error(msg.error || 'Falha na verificacao criptografica'))
+                            fail(new Error(msg.error || 'Cryptographic verification failed.'))
                             return
                         }
                         this.identity = {
@@ -695,10 +706,10 @@
                     }
                 }
 
-                ws.onerror = () => fail(new Error('Erro de conexao WebSocket'))
+                ws.onerror = () => fail(new Error('WebSocket connection error.'))
                 ws.onclose = (event) => {
                     if (!settled) {
-                        fail(new Error('WebSocket fechado antes da autenticacao'))
+                        fail(new Error('WebSocket closed before authentication completed.'))
                         return
                     }
                     if (this.ws === ws) {
@@ -736,7 +747,7 @@
      */
     sendCallRequest(targetId, payload = {}) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-                throw new Error('WebSocket nao esta conectado')
+                throw new Error('WebSocket is not connected.')
             }
             this.ws.send(JSON.stringify({
                 data: {
@@ -752,7 +763,7 @@
      */
     acceptCall(targetId, payload = {}) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-                throw new Error('WebSocket nao esta conectado')
+                throw new Error('WebSocket is not connected.')
             }
             this.ws.send(JSON.stringify({
                 data: {
@@ -784,7 +795,7 @@
      */
     announceRoom({ roomToken = 'default-room', broadcaster = null, credential = null } = {}) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-                throw new Error('WebSocket nao esta conectado')
+                throw new Error('WebSocket is not connected.')
             }
             const id = broadcaster || (this.identity && this.identity.id) || this.socketId
             this.broadcasterId = id
@@ -804,7 +815,7 @@
      */
     async connectToPeer(targetId, { channelLabel = 'authchain-data' } = {}) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-                throw new Error('WebSocket nao esta conectado')
+                throw new Error('WebSocket is not connected.')
             }
             const existingChannel = this.dataChannels.get(targetId)
             if (existingChannel && existingChannel.readyState === 'open') {
@@ -855,7 +866,7 @@
     sendData(targetId, payload) {
             const channel = this.dataChannels.get(targetId)
             if (!channel || channel.readyState !== 'open') {
-                throw new Error(`DataChannel com ${targetId} nao esta aberto`)
+                throw new Error(`DataChannel for ${targetId} is not open.`)
             }
             const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload)
             if (serialized.length <= 24000) {
@@ -884,7 +895,7 @@
     async sendChunkedEnvelope(targetId, envelopeObj, onProgress) {
             const channel = this.dataChannels.get(targetId)
             if (!channel || channel.readyState !== 'open') {
-                throw new Error(`DataChannel com ${targetId} nao esta aberto`)
+                throw new Error(`DataChannel for ${targetId} is not open.`)
             }
             const serialized = JSON.stringify(envelopeObj)
             const chunkSize = 20000
@@ -898,7 +909,7 @@
             for (let i = 0; i < totalChunks; i++) {
                 while (channel.bufferedAmount > 512 * 1024) {
                     if (channel.readyState !== 'open') {
-                        throw new Error('DataChannel fechado durante transferencia')
+                        throw new Error('DataChannel closed during transfer.')
                     }
                     await new Promise(r => setTimeout(r, 25))
                 }
