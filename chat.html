@@ -18,7 +18,7 @@
         </div>
         <div>
           <h1 style="margin:0;font-size:19px;font-weight:700;">Mensagens</h1>
-          <p id="unlockIdentityName" style="margin:2px 0 0;font-size:13px;color:var(--text-soft);">Desbloqueie sua carteira</p>
+          <p id="unlockIdentityName" style="margin:2px 0 0;font-size:13px;color:var(--text-soft);">Unlock your wallet</p>
         </div>
       </div>
 
@@ -26,7 +26,7 @@
 
       <div id="embedAccessGate" class="wa-embed-gate hidden">
         <p id="embedAccessDesc" style="margin:0;font-size:13px;line-height:1.45;color:var(--text-soft);">
-          Toque abaixo para conectar sua carteira AuthChainJS e carregar suas conversas neste site com segurança.
+          Tap below to connect your AuthChainJS wallet and securely load your conversations on this website.
         </p>
         <button type="button" id="btnGrantStorageAccess" class="btn btn-primary" style="width:100%;background:var(--wa-accent-dark);border-color:var(--wa-accent-dark);">
           Abrir minhas conversas
@@ -37,7 +37,7 @@
       </div>
 
       <div id="noWalletMsg" class="notice hidden">
-        Você ainda não tem uma carteira. <a href="./index.html" target="authchain_wallet">Criar carteira</a>
+        You don't have a wallet yet. <a href="./index.html" target="authchain_wallet">Create wallet</a>
       </div>
 
       <form id="unlockForm" novalidate>
@@ -71,7 +71,7 @@
           </div>
         </div>
         <button type="submit" id="btnUnlockChat" class="btn btn-primary" style="width:100%;background:var(--wa-accent-dark);border-color:var(--wa-accent-dark);">
-          Entrar
+          Sign in
         </button>
       </form>
     </div>
@@ -103,7 +103,7 @@
               <circle cx="12" cy="12" r="3"></circle>
             </svg>
           </button>
-          <a href="./index.html" target="authchain_wallet" class="wa-icon-btn" title="Minha carteira" aria-label="Abrir carteira">
+          <a href="./index.html" target="authchain_wallet" class="wa-icon-btn" title="My wallet" aria-label="Open wallet">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="5" width="20" height="14" rx="2"></rect>
               <path d="M16 12h4"></path>
@@ -140,7 +140,7 @@
     <section class="wa-thread">
       <div class="wa-bar">
         <div class="wa-peer-info">
-          <button type="button" id="btnBackToList" class="wa-icon-btn wa-back-btn" aria-label="Voltar para conversas">
+          <button type="button" id="btnBackToList" class="wa-icon-btn wa-back-btn" aria-label="Back to conversations">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="19" y1="12" x2="5" y2="12"></line>
               <polyline points="12 19 5 12 12 5"></polyline>
@@ -149,7 +149,7 @@
           <div class="wa-avatar" id="activePeerAvatar">AC</div>
           <div class="wa-peer-text">
             <h2 class="wa-peer-name" id="activePeerTitle">Suas mensagens</h2>
-            <div class="wa-peer-status" id="activePeerMeta">Escolha ou inicie uma conversa</div>
+            <div class="wa-peer-status" id="activePeerMeta">Choose or start a conversation</div>
           </div>
         </div>
       </div>
@@ -165,7 +165,7 @@
       <div class="wa-messages" id="messagesList">
         <div class="wa-empty-state">
           <h3 class="wa-empty-title">Suas mensagens privadas</h3>
-          <p style="margin:0;">Escolha uma conversa ao lado ou clique no botão de nova conversa para conversar com um contato.</p>
+          <p style="margin:0;">Choose a conversation from the list or click the new conversation button to chat with a contact.</p>
         </div>
       </div>
 
@@ -191,7 +191,7 @@
           </svg>
         </button>
 
-        <label class="wa-icon-btn" id="attachBtnLabel" title="Anexar foto, áudio ou vídeo" aria-label="Anexar arquivo">
+        <label class="wa-icon-btn" id="attachBtnLabel" title="Attach a photo, audio, or video" aria-label="Anexar arquivo">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
           </svg>
@@ -203,13 +203,13 @@
             id="msgInput"
             class="wa-msg-input"
             rows="1"
-            placeholder="Digite uma mensagem"
-            aria-label="Digite uma mensagem"
+            placeholder="Type a message"
+            aria-label="Type a message"
             disabled
           ></textarea>
         </div>
 
-        <button type="button" id="btnRecordAudio" class="wa-mic-btn" title="Gravar áudio" aria-label="Gravar áudio" disabled>
+        <button type="button" id="btnRecordAudio" class="wa-mic-btn" title="Record audio" aria-label="Record audio" disabled>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
             <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
@@ -218,7 +218,7 @@
           </svg>
         </button>
 
-        <button type="button" id="btnSendText" class="wa-send-btn" title="Enviar mensagem" aria-label="Enviar mensagem" disabled>
+        <button type="button" id="btnSendText" class="wa-send-btn" title="Send message" aria-label="Send message" disabled>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="22" y1="2" x2="11" y2="13"></line>
             <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
@@ -319,7 +319,7 @@
       {
         id: "symbols",
         icon: "❤️",
-        label: "Corações e símbolos",
+        label: "Hearts & Symbols",
         items: []
       },
       {
@@ -683,7 +683,7 @@
           none.style.textAlign = 'center';
           none.style.fontSize = '13px';
           none.style.color = '#667781';
-          none.textContent = 'Nenhum emoji encontrado.';
+          none.textContent = 'No emoji found.';
           bodyEl.appendChild(none);
         }
         return;
@@ -708,7 +708,7 @@
         renderEmojiPopup();
         ensureEmojiData()
           .then(() => renderEmojiPopup())
-          .catch(() => setToast('Não foi possível carregar os emojis. Tente de novo.'));
+          .catch(() => setToast('Could not load emojis. Try again.'));
       }
     }
 
@@ -721,7 +721,7 @@
     function insertEmojiIntoComposer(emoji) {
       const input = document.getElementById('msgInput');
       if (input.disabled) {
-        setToast('Abra ou selecione uma conversa antes de escrever.');
+        setToast('Open or select a conversation before typing.');
         setTimeout(() => setToast(''), 2200);
         return;
       }
@@ -814,7 +814,7 @@
       const btn = document.getElementById('btnPresenceToggle');
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      btn.title = active ? 'Visível para contatos (online)' : 'Modo discreto (invisível)';
+      btn.title = active ? 'Visible to contacts (online)' : 'Stealth mode (invisible)';
       syncSelfStatusUI();
     }
 
@@ -869,13 +869,13 @@
         return { x: temp.x, y: temp.y };
       }
       const res = await fetch(`${activeNodeUrl}/api/keys/${encodeURIComponent(normalizedId)}`);
-      if (!res.ok) throw new Error('Contato não encontrado na rede.');
+      if (!res.ok) throw new Error('Contact not found on the network.');
       const data = await res.json();
       if (!data || !data.publicKey || typeof data.publicKey.x !== 'string' || typeof data.publicKey.y !== 'string') {
         throw new Error('Chave pública inválida recebida do servidor.');
       }
       if (String(data.id || '').toLowerCase() !== normalizedId) {
-        throw new Error('Identidade retornada pelo servidor não corresponde ao contato.');
+        throw new Error('The identity returned by the server does not match the contact.');
       }
       tempTrustedKeys.set(normalizedId, { x: data.publicKey.x, y: data.publicKey.y });
       return data.publicKey;
@@ -1139,7 +1139,7 @@
         await navigator.clipboard.writeText(text);
         setToast(okMsg || 'Copiado');
       } catch (_) {
-        setToast('Não foi possível copiar.');
+        setToast('Could not copy.');
       }
       setTimeout(() => setToast(''), 2000);
     }
@@ -1157,7 +1157,7 @@
     }
 
     async function clearConversation(peerId) {
-      if (!window.confirm('Apagar todas as mensagens desta conversa neste aparelho?')) return;
+      if (!window.confirm('Delete all messages in this conversation from this device?')) return;
       await WalletStore.messages.clearPeer(peerId);
       const items = (await WalletStore.outbox.list()).filter(i => i.toId === peerId);
       for (const item of items) {
@@ -1204,7 +1204,7 @@
 
       const idLabel = document.createElement('div');
       idLabel.className = 'wa-info-label';
-      idLabel.textContent = 'ID na blockchain (toque para copiar)';
+      idLabel.textContent = 'Blockchain ID (tap to copy)';
       card.appendChild(idLabel);
 
       const idEl = document.createElement('div');
@@ -1218,7 +1218,7 @@
       const shareBtn = document.createElement('button');
       shareBtn.type = 'button';
       shareBtn.className = 'wa-icon-btn';
-      shareBtn.setAttribute('aria-label', 'Compartilhar contato');
+      shareBtn.setAttribute('aria-label', 'Share contact');
       shareBtn.innerHTML = SHARE_ICON_SVG;
       shareBtn.onclick = () => {
         if (navigator.share) {
@@ -1233,7 +1233,7 @@
       const blockBtn = document.createElement('button');
       blockBtn.type = 'button';
       blockBtn.className = 'wa-modal-btn danger';
-      blockBtn.textContent = blocked ? 'Desbloquear contato' : 'Bloquear contato';
+      blockBtn.textContent = blocked ? 'Unblock contact' : 'Block contact';
       blockBtn.onclick = () => {
         setContactBlocked(peerId, !blocked);
         closeOverlay();
@@ -1243,7 +1243,7 @@
       const clearBtn = document.createElement('button');
       clearBtn.type = 'button';
       clearBtn.className = 'wa-modal-btn danger';
-      clearBtn.textContent = 'Limpar conversa';
+      clearBtn.textContent = 'Clear conversation';
       clearBtn.onclick = async () => {
         closeOverlay();
         await clearConversation(peerId);
@@ -1258,13 +1258,13 @@
 
       const title = document.createElement('div');
       title.className = 'wa-info-label';
-      title.textContent = 'Mensagem selecionada';
+      title.textContent = 'Message selected';
       card.appendChild(title);
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'wa-modal-btn danger';
-      delBtn.textContent = 'Apagar mensagem';
+      delBtn.textContent = 'Delete message';
       delBtn.onclick = async () => {
         closeOverlay();
         await deleteMessageLocal(m.msgId);
@@ -1274,7 +1274,7 @@
       const cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
       cancelBtn.className = 'wa-modal-btn';
-      cancelBtn.textContent = 'Cancelar';
+      cancelBtn.textContent = 'Cancel';
       cancelBtn.onclick = closeOverlay;
       card.appendChild(cancelBtn);
 
@@ -1294,9 +1294,9 @@
     }
 
     function previewTextForMessage(msg) {
-      if (!msg) return 'Toque para conversar';
-      if (msg.kind === 'audio') return 'Áudio';
-      if (msg.kind === 'video') return 'Vídeo';
+      if (!msg) return 'Tap to chat';
+      if (msg.kind === 'audio') return 'Audio';
+      if (msg.kind === 'video') return 'Video';
       if (msg.kind === 'file') return msg.fileName ? `Arquivo: ${msg.fileName}` : 'Arquivo';
       return msg.text || '';
     }
@@ -1332,8 +1332,8 @@
         empty.style.fontSize = '13px';
         empty.style.color = '#667781';
         empty.textContent = query
-          ? 'Nenhuma conversa encontrada.'
-          : 'Nenhuma conversa ainda. Toque no ícone de nova conversa acima para começar.';
+          ? 'No conversations found.'
+          : 'No conversations yet. Tap the new conversation icon above to get started.';
         el.appendChild(empty);
         return;
       }
@@ -1447,14 +1447,14 @@
 
       msgInput.disabled = !hasTarget;
       msgInput.placeholder = hasTarget
-        ? 'Digite uma mensagem'
-        : 'Selecione ou inicie uma conversa para digitar...';
+        ? 'Type a message'
+        : 'Select or start a conversation to type...';
       document.getElementById('mediaFileInput').disabled = !hasTarget;
       syncComposerActionButtons();
 
       if (!hasTarget) {
         titleEl.textContent = 'Suas mensagens';
-        metaEl.textContent = 'Escolha ou inicie uma conversa';
+        metaEl.textContent = 'Choose or start a conversation';
         setAvatarContent(avatarEl, '', 'AC');
         avatarEl.onclick = null;
         avatarEl.style.cursor = 'default';
@@ -1466,10 +1466,10 @@
         empty.className = 'wa-empty-state';
         const h3 = document.createElement('h3');
         h3.className = 'wa-empty-title';
-        h3.textContent = 'Nenhuma conversa aberta';
+        h3.textContent = 'No conversation open';
         const p = document.createElement('p');
         p.style.margin = '0 0 12px';
-        p.textContent = 'Selecione uma conversa na lista ou cole o ID do contato para começar a conversar.';
+        p.textContent = 'Select a conversation from the list or paste a contact ID to start chatting.';
         const startBtn = document.createElement('button');
         startBtn.type = 'button';
         startBtn.className = 'btn btn-sm btn-primary';
@@ -1505,7 +1505,7 @@
       } else if (isOnline) {
         metaEl.textContent = hasPendingOut ? 'online · conectando...' : 'online';
       } else {
-        metaEl.textContent = hasPendingOut ? 'offline · aguardando contato ficar online' : 'offline';
+        metaEl.textContent = hasPendingOut ? 'offline · waiting for contact to come online' : 'offline';
       }
       setAvatarContent(avatarEl, contact && contact.avatar, displayName);
       avatarEl.style.cursor = 'pointer';
@@ -1517,7 +1517,7 @@
         renderedBubbles.clear();
         const empty = document.createElement('div');
         empty.className = 'wa-empty-state';
-        empty.textContent = 'Nenhuma mensagem ainda. Digite sua mensagem no campo abaixo para enviar.';
+        empty.textContent = 'No messages yet. Type your message in the field below to send it.';
         listEl.appendChild(empty);
         return;
       }
@@ -1680,7 +1680,7 @@
               from: wallet.identity.id,
               envelope: item.envelope
             }, (ratio) => {
-              if (ratio < 1) setToast(`Enviando mídia... ${Math.round(ratio * 100)}%`);
+              if (ratio < 1) setToast(`Sending media... ${Math.round(ratio * 100)}%`);
             });
           } catch (_) {
             break;
@@ -1696,7 +1696,7 @@
       if (!activePeerId || !keyBundle) return;
       const targetContact = findContact(activePeerId);
       if (targetContact && targetContact.status === 'blocked') {
-        setToast('Contato bloqueado. Desbloqueie para enviar.');
+        setToast('Contact blocked. Unblock them to send messages.');
         setTimeout(() => setToast(''), 2500);
         return;
       }
@@ -2039,7 +2039,7 @@
               if (!activePeerId) selectPeer(normPeer);
               else if (activePeerId === normPeer) renderThread();
             } catch (_) {
-              setToast('Não foi possível ler uma mensagem recebida.');
+              setToast('Could not read an incoming message.');
               setTimeout(() => setToast(''), 3000);
             }
           }
@@ -2136,11 +2136,11 @@
       const grantBtn = document.getElementById('btnGrantStorageAccess');
       gate.classList.remove('hidden');
       if (canRequestAccess) {
-        desc.textContent = 'Toque abaixo para conectar sua carteira AuthChainJS e carregar suas conversas neste site com segurança.';
+        desc.textContent = 'Tap below to connect your AuthChainJS wallet and securely load your conversations on this website.';
         grantBtn.classList.remove('hidden');
         grantBtn.disabled = false;
       } else {
-        desc.textContent = 'Este navegador bloqueia o acesso à carteira dentro de outros sites. Abra o mensageiro em aba própria para usar sua carteira e conversas.';
+        desc.textContent = 'This browser blocks wallet access from within other websites. Open the messenger in its own tab to use your wallet and conversations.';
         grantBtn.classList.add('hidden');
       }
     }
@@ -2182,7 +2182,7 @@
       document.getElementById('noWalletMsg').classList.add('hidden');
       document.getElementById('unlockForm').classList.remove('hidden');
 
-      const nick = (wallet.profile && wallet.profile.nickname) || 'Sua conta está pronta';
+      const nick = (wallet.profile && wallet.profile.nickname) || 'Your account is ready';
       document.getElementById('unlockIdentityName').textContent = nick;
       setAvatarContent(document.getElementById('unlockAvatarBox'), wallet.profile && wallet.profile.avatar, nick);
       syncPresenceButton();
@@ -2247,7 +2247,7 @@
       const passEl = document.getElementById('chatPassphrase');
       const pass = passEl.value;
       if (!pass) {
-        showUnlockNotice('Digite sua passphrase para entrar.', 'error');
+        showUnlockNotice('Enter your passphrase to sign in.', 'error');
         return;
       }
 
@@ -2262,7 +2262,7 @@
         await enterMessengerWithBundle(bundle);
       } catch (_) {
         btn.disabled = false;
-        showUnlockNotice('Passphrase incorreta ou erro ao conectar.', 'error');
+        showUnlockNotice('Incorrect passphrase or connection error.', 'error');
       }
     });
 
@@ -2300,7 +2300,7 @@
       if (client && client.isConnected()) {
         client.setPresence(nextVisible);
       }
-      setToast(nextVisible ? 'Status online visível' : 'Modo discreto (invisível)');
+      setToast(nextVisible ? 'Online status visible' : 'Stealth mode (invisible)');
       setTimeout(() => setToast(''), 2000);
     };
 
@@ -2345,12 +2345,12 @@
       e.preventDefault();
       const targetId = document.getElementById('quickPeerId').value.trim().toLowerCase();
       if (!WalletStore.isValidHexId(targetId)) {
-        setToast('Cole um identificador válido para iniciar a conversa.');
+        setToast('Paste a valid ID to start a conversation.');
         setTimeout(() => setToast(''), 2500);
         return;
       }
       if (wallet.identity && targetId === wallet.identity.id) {
-        setToast('Esse é o seu próprio ID. Cole o ID do outro usuário.');
+        setToast('That's your own ID. Paste another user's ID.');
         setTimeout(() => setToast(''), 2800);
         return;
       }
@@ -2362,7 +2362,7 @@
         selectPeer(targetId);
         await maybeConnectToPeer(targetId, { force: true }).catch(() => {});
       } catch (err) {
-        setToast(err.message || 'Contato não encontrado.');
+        setToast(err.message || 'Contact not found.');
         setTimeout(() => setToast(''), 2500);
       }
     });
@@ -2464,7 +2464,7 @@
         r.readAsDataURL(file);
       });
       if (!WalletStore.sanitizeMediaDataUrl(dataUrl, kind)) {
-        setToast('Formato de arquivo não suportado.');
+        setToast('Unsupported file format.');
         setTimeout(() => setToast(''), 2500);
         e.target.value = '';
         return;
@@ -2482,13 +2482,13 @@
       if (mediaRecorder && mediaRecorder.state === 'recording') {
         mediaRecorder.stop();
         btn.classList.remove('recording');
-        btn.title = 'Gravar áudio';
+        btn.title = 'Record audio';
         setToast('');
         syncComposerActionButtons();
         return;
       }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setToast('Microfone indisponível neste navegador.');
+        setToast('Microphone unavailable in this browser.');
         setTimeout(() => setToast(''), 2500);
         return;
       }
@@ -2516,11 +2516,11 @@
         };
         mediaRecorder.start();
         btn.classList.add('recording');
-        btn.title = 'Parar e enviar áudio';
-        setToast('Gravando áudio... toque novamente para enviar.');
+        btn.title = 'Stop and send audio';
+        setToast('Recording audio... tap again to send.');
         syncComposerActionButtons();
       } catch (_) {
-        setToast('Não foi possível acessar o microfone.');
+        setToast('Could not access the microphone.');
         setTimeout(() => setToast(''), 2500);
       }
     };
