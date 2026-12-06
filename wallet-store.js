@@ -170,8 +170,35 @@
                 hidePresence: false
             },
             contacts: [],
-            plugins: []
+            plugins: [],
+            hostAuthorizations: []
         }
+    }
+
+    function normalizeHostAuthorizations(rawAuthorizations) {
+        if (!Array.isArray(rawAuthorizations)) return []
+        const seen = new Set()
+        const out = []
+        for (const item of rawAuthorizations) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+            const origin = sanitizeNodeUrl(item.origin || '')
+            if (!origin || seen.has(origin)) continue
+            seen.add(origin)
+            const scopes = Array.isArray(item.scopes)
+                ? Array.from(new Set(item.scopes.map(s => cleanText(String(s || ''), 40)).filter(s => ALLOWED_SCOPES.has(s))))
+                : []
+            const plugins = Array.isArray(item.plugins)
+                ? Array.from(new Set(item.plugins.map(key => cleanText(String(key || ''), 160)).filter(key => /^[A-Za-z0-9._:@/-]{1,160}$/.test(key))))
+                : []
+            out.push({
+                origin,
+                scopes,
+                plugins,
+                updatedAt: isSafeString(item.updatedAt, 64) ? item.updatedAt : new Date().toISOString()
+            })
+            if (out.length >= 100) break
+        }
+        return out
     }
 
     function normalizeIdentity(rawId) {
@@ -307,8 +334,35 @@
                 hidePresence
             },
             contacts: normalizeContacts(raw.contacts),
-            plugins: normalizePlugins(raw.plugins)
+            plugins: normalizePlugins(raw.plugins),
+            hostAuthorizations: normalizeHostAuthorizations(raw.hostAuthorizations)
         }
+    }
+
+    function getHostAuthorization(wallet, rawOrigin) {
+        const origin = sanitizeNodeUrl(rawOrigin || '')
+        if (!origin) return null
+        const normalized = normalizeWallet(wallet)
+        return normalized.hostAuthorizations.find(item => item.origin === origin) || null
+    }
+
+    function saveHostAuthorization(wallet, rawOrigin, scopes, pluginKeys) {
+        const origin = sanitizeNodeUrl(rawOrigin || '')
+        if (!origin) throw new Error('Origem do anfitrião inválida.')
+        const normalized = normalizeWallet(wallet)
+        const authorization = {
+            origin,
+            scopes: Array.isArray(scopes)
+                ? Array.from(new Set(scopes.filter(scope => ALLOWED_SCOPES.has(scope))))
+                : [],
+            plugins: Array.isArray(pluginKeys)
+                ? Array.from(new Set(pluginKeys.filter(key => typeof key === 'string' && /^[A-Za-z0-9._:@/-]{1,160}$/.test(key))))
+                : [],
+            updatedAt: new Date().toISOString()
+        }
+        const hostAuthorizations = normalized.hostAuthorizations.filter(item => item.origin !== origin)
+        hostAuthorizations.push(authorization)
+        return saveWallet({ ...normalized, hostAuthorizations })
     }
 
     function loadWallet() {
@@ -366,7 +420,7 @@
     }
 
     function filterProfileByScopes(wallet, scopes = []) {
-        const allowAll = !Array.isArray(scopes) || scopes.length === 0
+        const allowAll = !Array.isArray(scopes)
         const has = (name) => allowAll || scopes.includes(name)
         const p = wallet.profile || {}
         const out = {}
@@ -390,8 +444,20 @@
         return { filteredProfile: out, plugins: enabledPlugins }
     }
 
-    async function buildSignedProfilePackage(signingKey, wallet, scopes, audienceOrigin) {
-        const { filteredProfile, plugins } = filterProfileByScopes(wallet, scopes)
+    async function buildSignedProfilePackage(signingKey, wallet, scopes, audienceOrigin, sharedPlugins = []) {
+        const { filteredProfile } = filterProfileByScopes(wallet, scopes)
+        const plugins = Array.isArray(sharedPlugins)
+            ? sharedPlugins.filter(item => item && typeof item === 'object' && !Array.isArray(item) &&
+                typeof item.key === 'string' && /^[A-Za-z0-9._:@/-]{1,160}$/.test(item.key) &&
+                item.manifest && typeof item.manifest === 'object' && !Array.isArray(item.manifest))
+                .map(item => ({
+                    key: item.key,
+                    manifest: JSON.parse(JSON.stringify(item.manifest)),
+                    granted: Array.isArray(item.granted)
+                        ? Array.from(new Set(item.granted.filter(permission => typeof permission === 'string').slice(0, 100)))
+                        : []
+                }))
+            : []
         const pkg = {
             id: wallet.identity ? wallet.identity.id : '',
             origin: audienceOrigin || '',
@@ -399,7 +465,7 @@
             profile: filteredProfile
         }
         if (Array.isArray(scopes) && scopes.includes('plugins')) {
-            pkg.plugins = plugins.map(pl => ({ id: pl.id, name: pl.name, origin: pl.origin }))
+            pkg.plugins = plugins
         }
         const profileText = JSON.stringify(pkg)
         const profileSignature = await root.AuthChainClient.signPayload(signingKey, profileText)
@@ -407,7 +473,7 @@
             profileText,
             profileSignature,
             filteredProfile,
-            plugins
+            plugins: Array.isArray(scopes) && scopes.includes('plugins') ? plugins : []
         }
     }
 
@@ -589,6 +655,8 @@
         saveWallet,
         createEmptyWallet,
         normalizeWallet,
+        getHostAuthorization,
+        saveHostAuthorization,
         resolveNodeUrl,
         filterProfileByScopes,
         buildSignedProfilePackage,
