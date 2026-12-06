@@ -35,7 +35,7 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
         <span>Messenger</span>
       </a>
-      <button type="button" class="nav-item" data-section="plugins" id="navPlugins" disabled>
+      <button type="button" class="nav-item" data-section="plugins" id="navPlugins">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v4"></path><path d="M12 18v4"></path><path d="M4.93 4.93l2.83 2.83"></path><path d="M16.24 16.24l2.83 2.83"></path><path d="M2 12h4"></path><path d="M18 12h4"></path><path d="M4.93 19.07l2.83-2.83"></path><path d="M16.24 7.76l2.83-2.83"></path><circle cx="12" cy="12" r="4"></circle></svg>
         <span>Plugins</span>
       </button>
@@ -622,6 +622,7 @@
   const pluginsInstalled = document.getElementById('pluginsInstalled');
   const pluginsList = document.getElementById('pluginsList');
   let installedPlugins = [];
+  let pluginsLoaded = false;
   let authorizationPending = false;
 
   function setPluginsNotice(message, kind = 'info') {
@@ -671,6 +672,7 @@
 
   async function refreshInstalledPlugins() {
     installedPlugins = await getInstalledPlugins();
+    pluginsLoaded = true;
     renderPlugins();
     return installedPlugins;
   }
@@ -706,22 +708,31 @@
   document.getElementById('btnAddPluginsEmpty').addEventListener('click', openAuthorization);
 
   pluginsNav.addEventListener('click', () => {
+    if (!pluginsLoaded) {
+      pluginsLoading.hidden = false;
+      pluginsLoading.textContent = 'Consultando instalações...';
+      pluginsEmpty.hidden = true;
+      pluginsInstalled.hidden = true;
+      return;
+    }
+
     if (installedPlugins.length === 0) {
       pluginsEmpty.hidden = false;
       openAuthorization();
       return;
     }
+
     renderPlugins();
   });
 
   initSdk();
-  try {
-    await refreshInstalledPlugins();
-  } catch (error) {
+  refreshInstalledPlugins().catch(error => {
+    pluginsLoaded = true;
+    pluginsLoading.hidden = false;
     pluginsLoading.textContent = error.message || 'Não foi possível consultar os plugins instalados.';
-  } finally {
-    pluginsNav.disabled = false;
-  }
+    pluginsEmpty.hidden = true;
+    pluginsInstalled.hidden = true;
+  });
 </script>
 </body>
 </html>
