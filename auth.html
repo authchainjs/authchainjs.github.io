@@ -172,7 +172,7 @@
 
     const params = new URLSearchParams(window.location.search);
     const rawMode = params.get('mode') || 'login';
-    const mode = (rawMode === 'login' || rawMode === 'sign' || rawMode === 'plugin') ? rawMode : 'login';
+    const mode = (rawMode === 'login' || rawMode === 'plugins' || rawMode === 'sign' || rawMode === 'plugin') ? rawMode : 'login';
     const validatedTargetOrigin = parseStrictTargetOrigin(params.get('origin') || '');
     const safeNodeParam = WalletStore.sanitizeNodeUrl(params.get('node') || '');
     const requestedScopes = Array.from(new Set(
@@ -181,6 +181,7 @@
         .map(s => s.trim())
         .filter(s => Object.prototype.hasOwnProperty.call(SCOPE_LABELS, s))
     ));
+    const excludedPluginKeys = Array.from(new Set((params.get('excluded') || '').split(',').filter(key => /^[A-Za-z0-9._:@/-]{1,160}$/.test(key))));
     const reasonParam = WalletStore.cleanText(params.get('reason') || 'Assinar ação criptográfica', 200);
 
     document.getElementById('originBadge').textContent = validatedTargetOrigin || 'Origem inválida';
@@ -195,6 +196,7 @@
     let pendingPluginObj = null;
     let activeSigningBundle = null;
     let selectedScopes = [...requestedScopes];
+    let previousHostAuthorization = null;
 
     function hasTrustedOpener() {
       return Boolean(validatedTargetOrigin && window.opener && window.opener !== window);
@@ -229,22 +231,27 @@
     function renderInstalledPlugins(savedKeys = []) {
       const listEl = document.getElementById('pluginsChecklist');
       listEl.textContent = '';
-      if (!installedPlugins.length) {
+      const availablePlugins = mode === 'plugins'
+        ? installedPlugins.filter(item => !savedKeys.includes(item.key) || excludedPluginKeys.includes(item.key))
+        : installedPlugins;
+      if (!availablePlugins.length) {
         const empty = document.createElement('p');
         empty.className = 'meta-line';
-        empty.textContent = 'Nenhum plugin instalado nesta carteira.';
+        empty.textContent = mode === 'plugins'
+          ? 'Todos os plugins instalados já estão autorizados para este site.'
+          : 'Nenhum plugin instalado nesta carteira.';
         listEl.appendChild(empty);
         return;
       }
 
-      installedPlugins.forEach(item => {
+      availablePlugins.forEach(item => {
         const manifest = item.manifest || {};
         const label = document.createElement('label');
         label.className = 'scope-item';
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.value = item.key;
-        checkbox.checked = savedKeys.includes(item.key);
+        checkbox.checked = mode === 'plugins' ? false : savedKeys.includes(item.key);
         checkbox.className = 'shared-plugin-checkbox';
         checkbox.style.width = '16px';
         checkbox.style.height = '16px';
@@ -288,7 +295,7 @@
 
     function updatePluginSelectionState() {
       const scopeCheckbox = document.querySelector('#scopesChecklist input[value="plugins"]');
-      const enabled = Boolean(scopeCheckbox && scopeCheckbox.checked);
+      const enabled = mode === 'plugins' || Boolean(scopeCheckbox && scopeCheckbox.checked);
       document.getElementById('pluginsChecklist').style.opacity = enabled ? '1' : '0.5';
       document.querySelectorAll('.shared-plugin-checkbox').forEach(checkbox => {
         checkbox.disabled = !enabled;
@@ -315,13 +322,15 @@
         return;
       }
 
-      if (mode === 'login') {
+      if (mode === 'login' || mode === 'plugins') {
         document.getElementById('loginTargetSite').textContent = validatedTargetOrigin;
         document.getElementById('loginNickView').textContent = w.profile.nickname || w.identity.id.slice(0, 10);
         document.getElementById('loginBlockMeta').textContent = `Bloco #${w.identity.block}`;
         const listEl = document.getElementById('scopesChecklist');
         listEl.textContent = '';
-        const previousAuthorization = WalletStore.getHostAuthorization(w, validatedTargetOrigin);
+        previousHostAuthorization = WalletStore.getHostAuthorization(w, validatedTargetOrigin);
+        const previousAuthorization = previousHostAuthorization;
+        listEl.parentElement.classList.toggle('hidden', mode === 'plugins');
         const scopesToRender = requestedScopes.length ? requestedScopes : ['nickname'];
         scopesToRender.forEach(sc => {
           const label = document.createElement('label');
@@ -521,10 +530,19 @@
       const checked = Array.from(document.querySelectorAll('#scopesChecklist input[type="checkbox"]:checked'))
         .map(c => c.value)
         .filter(sc => Object.prototype.hasOwnProperty.call(SCOPE_LABELS, sc));
-      selectedScopes = checked;
-      const selectedKeys = selectedScopes.includes('plugins')
+      const selectedNewKeys = mode === 'plugins'
         ? Array.from(document.querySelectorAll('.shared-plugin-checkbox:checked')).map(checkbox => checkbox.value)
         : [];
+      if (mode === 'plugins') {
+        selectedScopes = Array.from(new Set([...(previousHostAuthorization?.scopes || []), 'plugins']));
+      } else {
+        selectedScopes = checked;
+      }
+      const selectedKeys = mode === 'plugins'
+        ? Array.from(new Set([...(previousHostAuthorization?.plugins || []), ...selectedNewKeys]))
+        : (selectedScopes.includes('plugins')
+          ? Array.from(document.querySelectorAll('.shared-plugin-checkbox:checked')).map(checkbox => checkbox.value)
+          : []);
       selectedPluginPayload = installedPlugins
         .filter(item => selectedKeys.includes(item.key))
         .map(item => ({
