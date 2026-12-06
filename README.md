@@ -257,4 +257,4 @@ The popup uses the message types `AUTHCHAIN_POPUP_READY`, `AUTHCHAIN_IDENTITY_RE
 
 ## License
 
-The source code is distributed under the MIT License. See [LICENSE](LICENSE) for the complete terms.
+Source files carry MIT license headers.
