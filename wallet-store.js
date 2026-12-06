@@ -1,6 +1,8 @@
 /**
- * AuthChainJS Portal Wallet Storage, Profile Signing & IndexedDB Messenger Outbox
- * Used across portal/index.html, portal/auth.html, and portal/chat.html
+ * @fileoverview Wallet persistence, normalization, profile authorization, signed profile packages, and messenger IndexedDB storage.
+ *
+ * @module WalletStore
+ * Shared by index.html, auth.html, and chat.html.
  * @license The MIT License (MIT)
  */
 (function (root) {
@@ -193,6 +195,11 @@
     /**
      * Create a wallet object with the default schema and empty identity, profile, contact, plugin, and authorization collections.
      */
+    /**
+     * Create the canonical empty wallet record.
+     *
+     * @returns {WalletRecord} A versioned wallet with empty profile, identity, contacts, plugins, and host grants.
+     */
     function createEmptyWallet() {
         return {
             version: 1,
@@ -349,6 +356,24 @@
 
     /**
      * Convert an untrusted wallet value into the canonical version-1 wallet schema.
+     */
+    /**
+     * @typedef {object} WalletRecord
+     * @property {number} version - Wallet schema version.
+     * @property {string[]} nodes - Configured AuthChainJS node base URLs.
+     * @property {object|null} identity - Public identity ID, block number, and P-256 coordinates.
+     * @property {object|null} encryptedPrivateKey - PBKDF2/AES-GCM encrypted private-key record.
+     * @property {object} profile - Public nickname, avatar, email, links, and bio.
+     * @property {object} settings - Presence announcement preferences.
+     * @property {object[]} contacts - Normalized peer contact records.
+     * @property {object[]} plugins - Locally stored plugin descriptors.
+     * @property {object[]} hostAuthorizations - Per-origin granted scopes and plugin keys.
+     */
+    /**
+     * Convert untrusted input into the canonical WalletRecord shape.
+     *
+     * @param {*} raw - Parsed wallet data, typically from localStorage or a JSON backup.
+     * @returns {WalletRecord} A normalized wallet; invalid fields are discarded or replaced with defaults.
      */
     function normalizeWallet(raw) {
         const base = createEmptyWallet()
@@ -588,10 +613,10 @@
                     }
                     resolve(out)
                 }
-                img.onerror = () => reject(new Error('Arquivo de imagem inválido'))
+                img.onerror = () => reject(new Error('Invalid image file'))
                 img.src = reader.result
             }
-            reader.onerror = () => reject(new Error('Erro ao ler imagem'))
+            reader.onerror = () => reject(new Error('Failed to read image'))
             reader.readAsDataURL(file)
         })
     }
