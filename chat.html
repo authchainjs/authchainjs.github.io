@@ -339,8 +339,8 @@
     const SKIN_TONE_MODS = ['\u{1F3FB}', '\u{1F3FC}', '\u{1F3FD}', '\u{1F3FE}', '\u{1F3FF}'];
     const SKIN_TONES_KEY = 'authchain_skin_tones_v2';
     const stripVS = (str) => str.replace(/\uFE0F/g, '');
-    const SKIN_VARIANT_OF = new Map();        // item com tom -> chave (emoji sem tom)
-    const SKIN_VARIANTS_BY_BASE = new Map();  // chave -> { template, slots }
+    const SKIN_VARIANT_OF = new Map();        // Toned item -> base emoji key (the emoji without a skin-tone modifier).
+    const SKIN_VARIANTS_BY_BASE = new Map();  // Base emoji key -> { template, slots }.
 
     /**
 
@@ -356,7 +356,7 @@
           const modCount = chars.filter(c => SKIN_TONE_MODS.includes(c)).length;
           if (modCount === 0) continue;
           const key = stripVS(chars.filter(c => !SKIN_TONE_MODS.includes(c)).join(''));
-          if (!key) continue; // swatch isolado continua visível
+          if (!key) continue; // Keep standalone swatches visible.
           let k = 0;
           const template = chars.map(c => (SKIN_TONE_MODS.includes(c) ? `{${k++}}` : c)).join('');
           SKIN_VARIANT_OF.set(ch, key);
@@ -367,8 +367,8 @@
       }
     }
 
-    // Casais 👬 👭 👫: o catálogo oficial só tem tons iguais. Para tons diferentes,
-    // usamos a forma com aperto de mão entre as duas pessoas.
+    // Couples 👬 👭 👫: the official catalog only provides matching skin tones. For mixed tones,
+    // use the sequence with a handshake between the two people.
     const PAIR_PEOPLE = {
       '👬': ['👨', '👨', '\u200D🤝\u200D'],
       '👭': ['👩', '👩', '\u200D🤝\u200D'],
@@ -393,7 +393,7 @@
       };
     }
 
-    // Valor final: tons iguais usam a forma 👬 com um tom; tons diferentes usam o template
+    // Final value: matching tones use the single-modifier emoji; mixed tones use the template
     /**
      * Select the emoji variant matching the requested skin-tone combination.
      */
@@ -478,7 +478,7 @@
       return tpl.replace(/\{(\d)\}/g, (_, k) => toneChar(tones[Number(k)] ?? -1));
     }
 
-    // Emoji da pessoa (ou mão) em cada posição do template, sem o tom
+    // Person (or hand) emoji at each template position, without a skin-tone modifier.
     /**
      * Resolve the base emoji character for a skin-tone template slot.
      */
@@ -516,7 +516,7 @@
       if (b) b.remove();
     }
 
-    // Balão aberto ao segurar o emoji: uma fileira de tons por pessoa, barra, padrão e montado. Sem texto.
+    // Popup shown while holding an emoji: one tone row per person, a separator, the default, and the composed result. No labels.
     /**
      * Open the skin-tone selector anchored to the selected emoji control.
      */
@@ -1022,7 +1022,7 @@
 
     async function resolvePeerPublicKey(peerId) {
       if (!WalletStore.isValidHexId(peerId)) {
-        throw new Error('Identificador de contato inválido.');
+        throw new Error('Invalid contact identifier.');
       }
       const normalizedId = peerId.toLowerCase();
       const contact = findContact(normalizedId);
@@ -1037,7 +1037,7 @@
       if (!res.ok) throw new Error('Contact not found on the network.');
       const data = await res.json();
       if (!data || !data.publicKey || typeof data.publicKey.x !== 'string' || typeof data.publicKey.y !== 'string') {
-        throw new Error('Chave pública inválida recebida do servidor.');
+        throw new Error('The server returned an invalid public key.');
       }
       if (String(data.id || '').toLowerCase() !== normalizedId) {
         throw new Error('The identity returned by the server does not match the contact.');
@@ -1070,7 +1070,7 @@
       }
     }
 
-    // Verifica a assinatura do perfil enviado pelo peer e atualiza nome/avatar do contato.
+    // Verify the profile signature received from the peer and update the contact name and avatar.
     /**
      * Validate and apply profile data received from a peer.
      */
@@ -1142,8 +1142,8 @@
       return h >>> 0;
     }
 
-    // Player estilo WhatsApp: foto do remetente dentro do balão (oposta ao botão),
-    // play, forma de onda clicável, microfone na foto e rodapé com duração + hora/ticks.
+    // WhatsApp-style player: sender avatar inside the bubble (opposite the control),
+    // clickable waveform, microphone overlay on the avatar, and a footer with duration and timestamp/delivery ticks.
     /**
      * Create the audio playback UI for a received audio attachment.
      */
@@ -1177,7 +1177,7 @@
       btn.setAttribute('aria-label', 'Reproduzir');
       btn.textContent = '▶';
 
-      // Forma de onda determinística (mesmo áudio sempre gera as mesmas barras)
+      // Deterministic waveform (the same audio always produces the same bars).
       const BARS = 36;
       let seed = audioWaveSeed(seedId || url.slice(-64));
       const wave = document.createElement('div');
@@ -1231,8 +1231,8 @@
         timeEl.textContent = formatAudioTime(hasDuration() ? audio.duration : 0);
       };
 
-      // WebM gravado pelo MediaRecorder costuma não ter duração no cabeçalho (Infinity).
-      // A busca para o fim acontece no máximo UMA vez por balão, sem loop.
+      // WebM recordings created by MediaRecorder often have no duration in the header (Infinity).
+      // Seek to the end at most ONCE per audio bubble; do not loop.
       let durationFixDone = false;
       let durationFixRunning = false;
       const readDurationOnce = () => {
@@ -1255,8 +1255,8 @@
         audio.currentTime = 1e101;
       });
 
-      // Conclui a busca em qualquer evento que traga a duração real. Com o áudio pausado,
-      // o navegador pode não disparar timeupdate, então não dependemos só dele.
+      // Complete the seek on any event that exposes the actual duration. When audio is paused,
+      // the browser may not fire timeupdate, so this logic does not rely on that event alone.
       const tryFinishDurationFix = () => {
         if (durationFixRunning && hasDuration()) readDurationOnce();
       };
@@ -1654,7 +1654,7 @@
       const warn = document.createElement('div');
       warn.style.fontSize = '12px';
       warn.style.color = '#64748b';
-      warn.textContent = `${label} (mídia bloqueada por segurança)`;
+      warn.textContent = `${label} (media blocked for security)`;
       container.appendChild(warn);
     }
 
@@ -1673,7 +1673,7 @@
       return el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_THRESHOLD_PX;
     }
 
-    // Botão "descer" fixo sobre a área de mensagens. Nunca rola sozinho.
+    // Fixed jump-to-latest button over the message area. Never scroll automatically.
     /**
      * Create the control used to jump to the latest messages.
      */
@@ -1875,7 +1875,7 @@
 
         if (!meta.parentNode) bubble.appendChild(meta);
 
-        // Segurar o balão abre o menu de exclusão
+        // Long-pressing a message bubble opens its deletion menu.
         let pressTimer = null;
         const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
         bubble.addEventListener('pointerdown', () => {
@@ -1890,7 +1890,7 @@
       };
 
       // Open conversation: append only new message bubbles and update existing ones.
-      // Assim o áudio que está tocando não é removido da tela.
+      // This keeps the currently playing audio visible.
       const openingThread = renderedPeerId !== activePeerId;
       if (openingThread) {
         listEl.textContent = '';
@@ -1931,7 +1931,7 @@
           listEl.scrollTop = listEl.scrollHeight;
           unreadBelow = 0;
         } else {
-          // Está mais acima: não rola, só conta para o botão
+          // The user is reading earlier messages: do not scroll; only update the jump button.
           unreadBelow += addedCount;
         }
       }
