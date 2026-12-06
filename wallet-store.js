@@ -32,7 +32,10 @@
 
     /**
      * Override the browser storage APIs used by WalletStore, allowing the host to provide compatible backends.
-     */
+          * @param {object} [backends] - Optional browser-compatible storage implementations.
+     * @param {Storage} [backends.localStorage] - Storage object used for wallet records.
+     * @param {IDBFactory} [backends.indexedDB] - IndexedDB factory used by messenger persistence.
+*/
     function setStorageBackend(backends = {}) {
         if (backends && backends.localStorage) {
             customLocalStorage = backends.localStorage
@@ -44,7 +47,8 @@
 
     /**
      * Return the active storage backend references.
-     */
+          * @returns {{localStorage: Storage|null, indexedDB: IDBFactory|null}} Active storage APIs.
+*/
     function getStorageBackend() {
         return {
             localStorage: getLocalStorageApi(),
@@ -72,7 +76,10 @@
 
     /**
      * Normalize untrusted text for storage and display by removing unsupported control characters and limiting its length.
-     */
+          * @param {*} val - Input value to normalize.
+     * @param {number} [maxLen=256] - Maximum output length.
+     * @returns {string} Sanitized plain text.
+*/
     function cleanText(val, maxLen = 256) {
         if (typeof val !== 'string') return ''
         return val.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, maxLen)
@@ -80,7 +87,9 @@
 
     /**
      * Validate an AuthChain identity identifier in hexadecimal form.
-     */
+          * @param {*} id - Candidate identity identifier.
+     * @returns {boolean} True when the value matches the supported hexadecimal identity format.
+*/
     function isValidHexId(id) {
         return typeof id === 'string' && HEX_ID_RE.test(id.trim())
     }
@@ -95,7 +104,9 @@
 
     /**
      * Validate and normalize an HTTP(S) AuthChain node URL.
-     */
+          * @param {*} rawUrl - Candidate node URL.
+     * @returns {string} Normalized HTTP(S) URL, or an empty string when invalid.
+*/
     function sanitizeNodeUrl(rawUrl) {
         if (typeof rawUrl !== 'string') return ''
         const trimmed = rawUrl.trim()
@@ -117,7 +128,10 @@
 
     /**
      * Validate and normalize an HTTP(S) URL within a maximum length.
-     */
+          * @param {*} rawUrl - Candidate URL.
+     * @param {number} [maxLen=512] - Maximum accepted URL length.
+     * @returns {string} Normalized HTTP(S) URL, or an empty string when invalid.
+*/
     function sanitizeHttpUrl(rawUrl, maxLen = 512) {
         if (typeof rawUrl !== 'string') return ''
         const trimmed = rawUrl.trim()
@@ -134,7 +148,9 @@
 
     /**
      * Allow only supported remote or raster data URLs for profile avatars.
-     */
+          * @param {*} rawUrl - Candidate remote or data URL.
+     * @returns {string} Safe avatar URL, or an empty string when rejected.
+*/
     function sanitizeAvatarUrl(rawUrl) {
         if (typeof rawUrl !== 'string') return ''
         const trimmed = rawUrl.trim()
@@ -147,7 +163,10 @@
 
     /**
      * Validate a data URL against the allowed media type for the requested attachment kind.
-     */
+          * @param {*} rawUrl - Candidate media data URL.
+     * @param {'audio'|'video'|'file'} [kind='file'] - Expected media category.
+     * @returns {string} Validated data URL, or an empty string.
+*/
     function sanitizeMediaDataUrl(rawUrl, kind = 'file') {
         if (typeof rawUrl !== 'string') return ''
         const trimmed = rawUrl.trim()
@@ -165,7 +184,10 @@
 
     /**
      * Normalize an uploaded file name and provide a safe fallback when it is empty.
-     */
+          * @param {*} name - Original file name.
+     * @param {string} [fallback='file'] - Name used when the input is empty or invalid.
+     * @returns {string} Sanitized file name.
+*/
     function sanitizeFileName(name, fallback = 'file') {
         const base = String(name || '').split(/[/\\]/).pop() || ''
         const cleaned = cleanText(base, 120)
@@ -461,7 +483,8 @@
 
     /**
      * Load and normalize the wallet from the configured local storage backend.
-     */
+          * @returns {WalletRecord} Normalized wallet loaded from the configured storage backend.
+*/
     function loadWallet() {
         try {
             const store = getLocalStorageApi()
@@ -475,7 +498,9 @@
 
     /**
      * Normalize and persist a wallet, returning the normalized value.
-     */
+          * @param {object} wallet - Wallet data to normalize and persist.
+     * @returns {WalletRecord} The normalized wallet record.
+*/
     function saveWallet(wallet) {
         const normalized = normalizeWallet(wallet)
         const store = getLocalStorageApi()
@@ -487,7 +512,10 @@
 
     /**
      * Probe configured node candidates and return a healthy node URL, falling back to the first candidate if none responds.
-     */
+          * @param {string} [preferredUrl] - Node URL to probe before configured candidates.
+     * @returns {Promise<string>} Selected node URL.
+     * @throws {Error} When no candidate URL is available.
+*/
     async function resolveNodeUrl(preferredUrl = '') {
         const wallet = loadWallet()
         const candidates = []
@@ -524,7 +552,10 @@
 
     /**
      * Build the profile fields and enabled plugin list allowed by the requested authorization scopes.
-     */
+          * @param {WalletRecord} wallet - Source wallet.
+     * @param {string[]} [scopes=[]] - Allowed profile scopes; a non-array value allows all profile fields.
+     * @returns {{filteredProfile: object, plugins: object[]}} Profile projection and enabled plugins permitted by the scopes.
+*/
     function filterProfileByScopes(wallet, scopes = []) {
         const allowAll = !Array.isArray(scopes)
         const has = (name) => allowAll || scopes.includes(name)
@@ -552,7 +583,13 @@
 
     /**
      * Create and ECDSA-sign a profile package scoped to a host origin, optionally including selected plugin manifests.
-     */
+          * @param {CryptoKey} signingKey - ECDSA private key used to sign the package.
+     * @param {WalletRecord} wallet - Wallet whose profile is shared.
+     * @param {string[]} scopes - Granted profile scopes.
+     * @param {string} audienceOrigin - Exact host origin receiving the package.
+     * @param {object[]} [sharedPlugins=[]] - Selected plugin records to include when the plugins scope is granted.
+     * @returns {Promise<object>} Serialized profile, signature, filtered profile, and permitted plugin records.
+*/
     async function buildSignedProfilePackage(signingKey, wallet, scopes, audienceOrigin, sharedPlugins = []) {
         const { filteredProfile } = filterProfileByScopes(wallet, scopes)
         const plugins = Array.isArray(sharedPlugins)
@@ -588,7 +625,11 @@
 
     /**
      * Read an image file, scale it to the maximum dimensions, and encode it as WebP or JPEG data URL.
-     */
+          * @param {File} file - Raster image file selected by the user.
+     * @param {number} [maxSize=128] - Maximum output width or height in pixels.
+     * @returns {Promise<string>} Resized WebP data URL, with JPEG fallback.
+     * @throws {Error} When the file is not a supported image or cannot be decoded.
+*/
     function resizeImageToDataUrl(file, maxSize = 128) {
         return new Promise((resolve, reject) => {
             if (!file || typeof file.type !== 'string' || !file.type.startsWith('image/') || file.type === 'image/svg+xml') {
@@ -706,7 +747,10 @@
 
     /**
      * Encrypt and cache the unlocked identity private JWK in IndexedDB for the current session lifetime.
-     */
+          * @param {string} identityId - Identity ID associated with the unlocked key.
+     * @param {object} keyBundle - Key bundle containing privateKeyJwk.
+     * @returns {Promise<boolean>} True when the short-lived session key record is saved; otherwise false.
+*/
     async function saveSessionKeys(identityId, keyBundle) {
         if (!isValidHexId(identityId) || !keyBundle || !keyBundle.privateKeyJwk) {
             return false
@@ -736,7 +780,9 @@
 
     /**
      * Restore a cached signing-key bundle for the expected identity when its session record is valid and unexpired.
-     */
+          * @param {string} expectedIdentityId - Identity ID that must match the cached record.
+     * @returns {Promise<object|null>} Restored signing-key bundle, or null when absent, expired, invalid, or undecryptable.
+*/
     async function loadSessionKeys(expectedIdentityId) {
         if (!isValidHexId(expectedIdentityId)) return null
         if (!getIndexedDbApi() || typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
@@ -779,12 +825,18 @@
 
     /**
      * Remove the cached unlocked signing-key session record.
-     */
+          * @returns {Promise<void>} Resolves after attempting to remove the active cached session key.
+*/
     async function clearSessionKeys() {
         if (!getIndexedDbApi()) return
         await dbDelete('session', SESSION_KEY_ID).catch(() => {})
     }
 
+    /**
+     * Public WalletStore API shared by the wallet, authorization popup, and messenger pages.
+     *
+     * @namespace WalletStore
+     */
     const exported = {
         DEFAULT_BACKBONE_URL,
         loadWallet,
@@ -809,11 +861,24 @@
         clearSessionKeys,
         setStorageBackend,
         getStorageBackend,
+        /**
+         * @namespace WalletStore.outbox
+         * @property {(item: object) => Promise<object>} add - Persist an outgoing message for later delivery.
+         * @property {(msgId: string) => Promise<void>} remove - Remove a queued message by ID.
+         * @property {() => Promise<object[]>} list - Retrieve all queued outgoing messages.
+         */
         outbox: {
             add: (item) => dbPut('outbox', item),
             remove: (msgId) => dbDelete('outbox', msgId),
             list: () => dbGetAll('outbox')
         },
+        /**
+         * @namespace WalletStore.messages
+         * @property {(message: object) => Promise<object>} save - Persist a message record.
+         * @property {() => Promise<object[]>} listAll - Retrieve all stored message records.
+         * @property {(msgId: string) => Promise<void>} remove - Delete a message by ID.
+         * @property {(peerId: string) => Promise<void>} clearPeer - Delete every stored message belonging to a peer.
+         */
         messages: {
             save: (msg) => dbPut('messages', msg),
             listAll: () => dbGetAll('messages'),
