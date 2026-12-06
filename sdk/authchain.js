@@ -1166,8 +1166,16 @@
                             const manifest = plugin.manifest
                             let iconUrl = ''
                             try {
-                                const parsedIcon = new URL(String(manifest.icon || ''), state.portalUrl)
-                                if (parsedIcon.protocol === 'https:') iconUrl = parsedIcon.href
+                                const source = manifest.source || {}
+                                const base = source.host === 'cdn.jsdelivr.net'
+                                    ? `https://cdn.jsdelivr.net${source.path || '/'}`
+                                    : ''
+                                if (base) {
+                                    const parsedIcon = new URL(String(manifest.icon || ''), base)
+                                    if (parsedIcon.protocol === 'https:' && parsedIcon.hostname === 'cdn.jsdelivr.net') {
+                                        iconUrl = parsedIcon.href
+                                    }
+                                }
                             } catch (_) {}
                             const iconMarkup = iconUrl
                                 ? `<img src="${escapeHtml(iconUrl)}" alt="" loading="lazy" />`
