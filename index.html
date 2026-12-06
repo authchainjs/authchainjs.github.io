@@ -613,7 +613,8 @@
     initSdk,
     authorizePlugins,
     getInstalledPlugins,
-    openPlugin
+    openPlugin,
+    uninstallPlugin
   } from 'https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs';
 
   const pluginsNav = document.getElementById('navPlugins');
@@ -632,6 +633,22 @@
     notice.hidden = false;
   }
 
+  function pluginIconUrl(manifest) {
+    const icon = typeof manifest?.icon === 'string' ? manifest.icon.trim() : '';
+    if (!icon) return '';
+
+    try {
+      const source = manifest.source || {};
+      const base = source.host
+        ? `${source.protocol || 'https'}://${source.host}${source.path || '/'}`
+        : window.location.href;
+      const url = new URL(icon, base);
+      return ['https:', 'http:'].includes(url.protocol) ? url.href : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   function renderPlugins() {
     pluginsLoading.hidden = true;
     pluginsEmpty.hidden = installedPlugins.length > 0;
@@ -639,11 +656,31 @@
     pluginsList.replaceChildren();
 
     installedPlugins.forEach(plugin => {
-      const item = document.createElement('div');
+      const item = document.createElement('article');
       item.className = 'plugin-item';
 
       const info = document.createElement('div');
       info.className = 'plugin-item-info';
+
+      const icon = document.createElement('div');
+      icon.className = 'plugin-item-icon';
+      const iconUrl = pluginIconUrl(plugin.manifest);
+      if (iconUrl) {
+        const image = document.createElement('img');
+        image.src = iconUrl;
+        image.alt = '';
+        image.loading = 'lazy';
+        image.onerror = () => {
+          image.remove();
+          icon.textContent = '▧';
+        };
+        icon.appendChild(image);
+      } else {
+        icon.textContent = '▧';
+      }
+
+      const text = document.createElement('div');
+      text.className = 'plugin-item-text';
 
       const name = document.createElement('strong');
       name.textContent = plugin.manifest.name || plugin.key;
@@ -651,7 +688,11 @@
       const description = document.createElement('p');
       description.textContent = plugin.manifest.description || 'Plugin instalado';
 
-      info.append(name, description);
+      text.append(name, description);
+      info.append(icon, text);
+
+      const actions = document.createElement('div');
+      actions.className = 'plugin-item-actions';
 
       const open = document.createElement('button');
       open.type = 'button';
@@ -665,7 +706,31 @@
         });
       });
 
-      item.append(info, open);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn-danger';
+      remove.textContent = 'Excluir';
+      remove.addEventListener('click', async () => {
+        const pluginName = plugin.manifest.name || plugin.key;
+        if (!window.confirm(`Excluir "${pluginName}" desta carteira? Os dados locais deste plugin também serão removidos.`)) {
+          return;
+        }
+
+        remove.disabled = true;
+        open.disabled = true;
+        try {
+          await uninstallPlugin(plugin.key);
+          await refreshInstalledPlugins();
+          setPluginsNotice(`"${pluginName}" foi removido desta carteira.`, 'ok');
+        } catch (error) {
+          remove.disabled = false;
+          open.disabled = false;
+          setPluginsNotice(error.message || 'Não foi possível excluir o plugin.', 'error');
+        }
+      });
+
+      actions.append(open, remove);
+      item.append(info, actions);
       pluginsList.appendChild(item);
     });
   }
