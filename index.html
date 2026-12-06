@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/webp" href="./assets/authchainjs.webp" />
   <link rel="icon" href="./authchainjs.ico" sizes="any" />
-  <title>AuthChainJS — Carteira</title>
+  <title>AuthChainJS — Wallet</title>
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./wallet.css" />
 </head>
@@ -13,19 +13,19 @@
 <div class="wallet-app" id="walletApp">
 
   <header class="wallet-topbar">
-    <button type="button" id="btnToggleSidebar" class="wallet-icon-btn wallet-menu-btn" aria-controls="walletSidebar" aria-expanded="false" aria-label="Abrir menu">
+    <button type="button" id="btnToggleSidebar" class="wallet-icon-btn wallet-menu-btn" aria-controls="walletSidebar" aria-expanded="false" aria-label="Open menu">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
     </button>
     <div class="wallet-brand">
       <img src="./assets/authchainjs.webp" alt="" width="28" height="28" />
       <span>AuthChainJS</span>
     </div>
-    <span class="wallet-topbar-meta" id="headerIdentityMeta">Sem identidade</span>
+    <span class="wallet-topbar-meta" id="headerIdentityMeta">No identity</span>
   </header>
 
   <div id="sidebarBackdrop" class="wallet-backdrop" hidden></div>
 
-  <aside id="walletSidebar" class="wallet-sidebar" aria-label="Navegação da carteira">
+  <aside id="walletSidebar" class="wallet-sidebar" aria-label="Wallet navigation">
     <nav class="wallet-nav">
       <button type="button" class="nav-item is-active" data-section="wallet" aria-current="page">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
@@ -41,7 +41,7 @@
       </button>
       <button type="button" class="nav-item" data-section="settings">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-        <span>Configurações</span>
+        <span>Settings</span>
       </button>
       <button type="button" class="nav-item" data-section="network">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
@@ -56,7 +56,7 @@
     <!-- WALLET -->
     <section id="sectionWallet" class="wallet-section" data-panel="wallet">
 
-      <!-- Sem identidade: criação -->
+      <!-- No identity: criação -->
       <div id="createWalletView">
         <div class="id-card id-card--preview">
           <div class="id-card-head">
@@ -67,7 +67,7 @@
               <span class="id-avatar" id="createAvatarBox"></span>
             </button>
             <div class="id-card-names">
-              <h1 id="bannerTitle" class="id-name">Nova identidade</h1>
+              <h1 id="bannerTitle" class="id-name">New identity</h1>
               <p id="bannerAliasPreview" class="id-alias">Sem alias</p>
             </div>
           </div>
@@ -79,31 +79,31 @@
 
         <form id="createWalletForm" class="wallet-form" novalidate>
           <div class="field">
-            <label for="walletDisplayName">Nome de usuário <span class="optional">(opcional)</span></label>
+            <label for="walletDisplayName">Username <span class="optional">(optional)</span></label>
             <input id="walletDisplayName" type="text" maxlength="80" autocomplete="username" placeholder="Como você quer aparecer" />
           </div>
           <div class="field">
             <label for="newPassphrase">Passphrase</label>
             <div class="password-input-wrap">
-              <input id="newPassphrase" type="password" autocomplete="new-password" placeholder="Mínimo 4 caracteres" required />
-              <button type="button" id="btnTogglePass" class="password-eye-btn" aria-label="Mostrar passphrase" aria-pressed="false">
+              <input id="newPassphrase" type="password" autocomplete="new-password" placeholder="At least 4 characters" required />
+              <button type="button" id="btnTogglePass" class="password-eye-btn" aria-label="Show passphrase" aria-pressed="false">
                 <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                 <svg class="icon-eye-off" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
               </button>
             </div>
           </div>
-          <button type="submit" id="btnCreateWallet" class="btn btn-primary btn-block">Criar carteira</button>
+          <button type="submit" id="btnCreateWallet" class="btn btn-primary btn-block">Create wallet</button>
         </form>
       </div>
 
       <!-- Com identidade: cartão -->
       <div id="activeWalletView" hidden>
-        <article id="activeCard" class="id-card" aria-label="Cartão de identidade">
+        <article id="activeCard" class="id-card" aria-label="Identity card">
           <div class="id-card-head">
             <img class="id-card-logo" src="./assets/authchainjs.webp" alt="AuthChainJS" />
           </div>
           <div class="id-card-profile">
-            <button type="button" id="btnPickActiveAvatar" class="id-avatar-btn" aria-label="Alterar avatar">
+            <button type="button" id="btnPickActiveAvatar" class="id-avatar-btn" aria-label="Change avatar">
               <span class="id-avatar" id="walletAvatarBox"></span>
             </button>
             <div class="id-card-names">
@@ -112,7 +112,7 @@
           </div>
           <div class="id-card-foot">
             <p id="walletCreatedAt" class="id-date">—</p>
-            <p id="walletIdDisplay" class="id-number" aria-label="Identificador da identidade">—</p>
+            <p id="walletIdDisplay" class="id-number" aria-label="Identity ID">—</p>
           </div>
           <span id="cardFeedback" class="card-feedback" aria-live="polite"></span>
         </article>
@@ -123,16 +123,16 @@
     <!-- PLUGINS -->
     <section id="sectionPlugins" class="wallet-section" data-panel="plugins" hidden>
       <h2 class="section-title">Plugins</h2>
-      <p class="plugins-intro">Gerencie e execute os plugins instalados nesta carteira.</p>
-      <div id="pluginsLoading" class="plugins-state" role="status">Consultando instalações...</div>
+      <p class="plugins-intro">Manage and run the plugins installed in this wallet.</p>
+      <div id="pluginsLoading" class="plugins-state" role="status">Loading installed plugins...</div>
       <div id="pluginsEmpty" class="plugins-state" hidden>
-        <h3>Nenhum plugin instalado</h3>
-        <p>Autorize seus primeiros plugins no portal Pluggeding para começar a utilizá-los nesta carteira.</p>
-        <button type="button" id="btnAddPluginsEmpty" class="btn btn-primary">Autorizar plugins</button>
+        <h3>No plugins installed</h3>
+        <p>Authorize your first plugins in the Pluggeding portal to start using them in this wallet.</p>
+        <button type="button" id="btnAddPluginsEmpty" class="btn btn-primary">Authorize plugins</button>
       </div>
       <div id="pluginsInstalled" hidden>
         <div id="pluginsList" class="plugins-list"></div>
-        <button type="button" id="btnAddPlugins" class="btn btn-primary plugins-add-btn">Adicionar plugins</button>
+        <button type="button" id="btnAddPlugins" class="btn btn-primary plugins-add-btn">Add plugins</button>
       </div>
     </section>
 
@@ -142,9 +142,9 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="m19 6-1 14H6L5 6"></path><path d="M10 11v5M14 11v5"></path></svg>
         </div>
         <h3 id="pluginRemoveTitle">Excluir plugin?</h3>
-        <p>O plugin <strong id="pluginRemoveName"></strong> será removido desta carteira, incluindo os dados locais associados. Essa ação não remove o plugin do catálogo.</p>
+        <p>The plugin <strong id="pluginRemoveName"></strong> will be removed from this wallet, including its associated local data. This will not remove the plugin from the catalog.</p>
         <div class="plugin-remove-dialog-actions">
-          <button type="button" class="btn" id="pluginRemoveCancel">Cancelar</button>
+          <button type="button" class="btn" id="pluginRemoveCancel">Cancel</button>
           <button type="button" class="btn btn-danger" id="pluginRemoveConfirm">Excluir plugin</button>
         </div>
       </div>
@@ -152,29 +152,29 @@
 
     <!-- CONFIGURAÇÕES -->
     <section id="sectionSettings" class="wallet-section" data-panel="settings" hidden>
-      <h2 class="section-title">Configurações</h2>
+      <h2 class="section-title">Settings</h2>
       <div class="settings-list">
         <div class="setting-row">
           <div class="setting-text">
-            <h3>Importar carteira</h3>
+            <h3>Import wallet</h3>
             <p>Selecione um backup JSON existente.</p>
           </div>
-          <button type="button" id="btnImportWallet" class="btn">Importar</button>
+          <button type="button" id="btnImportWallet" class="btn">Import</button>
           <input id="walletImportInput" type="file" accept="application/json,.json" hidden tabindex="-1" aria-hidden="true" />
         </div>
         <div class="setting-row">
           <div class="setting-text">
-            <h3>Exportar carteira</h3>
-            <p>Gera um backup JSON da carteira deste navegador.</p>
+            <h3>Export wallet</h3>
+            <p>Creates a JSON backup of the wallet on this browser.</p>
           </div>
-          <button type="button" id="btnExportBackup" class="btn">Exportar</button>
+          <button type="button" id="btnExportBackup" class="btn">Export</button>
         </div>
         <div class="setting-row setting-row--danger">
           <div class="setting-text">
-            <h3>Limpar carteira</h3>
-            <p>Remove a carteira deste navegador.</p>
+            <h3>Clear wallet</h3>
+            <p>Removes the wallet from this browser.</p>
           </div>
-          <button type="button" id="btnWipeWallet" class="btn btn-danger">Limpar</button>
+          <button type="button" id="btnWipeWallet" class="btn btn-danger">Clear</button>
         </div>
       </div>
     </section>
@@ -188,7 +188,7 @@
           <div class="net-value" id="netStatusText">Consultando rede...</div>
         </div>
         <div class="net-stat">
-          <div class="net-label">Nó conectado</div>
+          <div class="net-label">Connected node</div>
           <div class="net-value mono" id="netNodeText">—</div>
         </div>
         <div class="net-stat">
@@ -196,11 +196,11 @@
           <div class="net-value mono" id="netChainLength">—</div>
         </div>
         <div class="net-stat">
-          <div class="net-label">Último bloco</div>
+          <div class="net-label">Latest block</div>
           <div class="net-value mono" id="netLastBlock">—</div>
         </div>
         <div class="net-stat">
-          <div class="net-label">Peers na federação</div>
+          <div class="net-label">Federation peers</div>
           <div class="net-value mono" id="netPeersCount">0</div>
           <ul id="netPeersList" class="net-peers-list"></ul>
         </div>
@@ -264,7 +264,7 @@
       const show = inputEl.type === 'password';
       inputEl.type = show ? 'text' : 'password';
       btnEl.setAttribute('aria-pressed', show ? 'true' : 'false');
-      btnEl.setAttribute('aria-label', show ? 'Ocultar passphrase' : 'Mostrar passphrase');
+      btnEl.setAttribute('aria-label', show ? 'Hide passphrase' : 'Show passphrase');
       eyeOpen.hidden = show;
       eyeOff.hidden = !show;
     });
@@ -296,7 +296,7 @@
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('Imagem inválida.'));
+      img.onerror = () => reject(new Error('Invalid image.'));
       img.src = src;
     });
   }
@@ -305,7 +305,7 @@
   // e gera um WebP quadrado de 128 px, centralizado.
   async function processAvatarFile(file) {
     if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      throw new Error('Formato não aceito. Use JPEG, PNG ou WebP.');
+      throw new Error('Unsupported format. Use JPEG, PNG, or WebP.');
     }
     const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
     const ascii = (a, b) => String.fromCharCode(...head.slice(a, b));
@@ -313,7 +313,7 @@
     const isPng = head[0] === 0x89 && ascii(1, 4) === 'PNG';
     const isWebp = ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP';
     if (!isJpeg && !isPng && !isWebp) {
-      throw new Error('O arquivo não é uma imagem JPEG, PNG ou WebP válida.');
+      throw new Error('The file is not a valid JPEG, PNG, or WebP image.');
     }
     const url = URL.createObjectURL(file);
     let img;
@@ -323,7 +323,7 @@
       URL.revokeObjectURL(url);
     }
     const side = Math.min(img.naturalWidth, img.naturalHeight);
-    if (!side) throw new Error('Imagem inválida.');
+    if (!side) throw new Error('Invalid image.');
     const canvas = document.createElement('canvas');
     canvas.width = 128;
     canvas.height = 128;
@@ -331,15 +331,15 @@
       img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 128, 128
     );
     const out = canvas.toDataURL('image/webp', 0.75);
-    if (!out.startsWith('data:image/webp')) throw new Error('Este navegador não consegue gerar WebP.');
+    if (!out.startsWith('data:image/webp')) throw new Error('This browser cannot generate WebP.');
     const safe = WalletStore.sanitizeAvatarUrl(out);
-    if (!safe) throw new Error('Imagem de avatar inválida.');
+    if (!safe) throw new Error('Invalid avatar image.');
     return safe;
   }
 
   displayNameInput.addEventListener('input', () => {
     const clean = WalletStore.cleanText(displayNameInput.value, 80);
-    document.getElementById('bannerTitle').textContent = clean || 'Nova identidade';
+    document.getElementById('bannerTitle').textContent = clean || 'New identity';
     document.getElementById('bannerAliasPreview').textContent = aliasFromName(clean) || 'Sem alias';
   });
 
@@ -357,13 +357,13 @@
         w.profile.avatar = safe;
         WalletStore.saveWallet(w);
         renderWalletView();
-        showNotice('Avatar atualizado.', 'ok');
+        showNotice('Avatar updated.', 'ok');
       } else {
         pendingAvatarDataUrl = safe;
         renderAvatar(document.getElementById('createAvatarBox'), safe, displayNameInput.value || 'Avatar');
       }
     } catch (err) {
-      showNotice(err.message || 'Não foi possível carregar a imagem.', 'error');
+      showNotice(err.message || 'Could not load the image.', 'error');
     }
   });
 
@@ -412,7 +412,7 @@
       const d = new Date(ms);
       el.textContent = `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getFullYear()).slice(-2)}`;
     } catch (_) {
-      el.textContent = 'Data indisponível';
+      el.textContent = 'Date unavailable';
     }
   }
 
@@ -430,7 +430,7 @@
       renderAvatar(document.getElementById('walletAvatarBox'), w.profile.avatar, name || 'Avatar');
       loadCreatedAt(w);
     } else {
-      document.getElementById('headerIdentityMeta').textContent = 'Sem identidade';
+      document.getElementById('headerIdentityMeta').textContent = 'No identity';
       renderAvatar(document.getElementById('createAvatarBox'), pendingAvatarDataUrl, displayNameInput.value || 'Avatar');
     }
   }
@@ -444,7 +444,7 @@
       await navigator.clipboard.writeText(w.identity.id);
       flashCard('ID copiado');
     } catch (_) {
-      flashCard('Não foi possível copiar');
+      flashCard('Could not copy');
     }
   });
 
@@ -456,19 +456,19 @@
     const passphrase = passInput.value;
 
     if (!passphrase || passphrase.length < 4) {
-      showNotice('Defina uma passphrase com pelo menos 4 caracteres para proteger sua carteira.', 'error');
+      showNotice('Set a passphrase of at least 4 characters to protect your wallet.', 'error');
       passInput.focus();
       return;
     }
 
     btn.disabled = true;
-    showNotice('Criando sua carteira...', 'info');
+    showNotice('Creating your wallet...', 'info');
     try {
       const activeNode = await WalletStore.resolveNodeUrl();
       const gen = await AuthChainClient.generateKeyPair({ passphrase });
       const client = new AuthChainClient({ serverUrl: activeNode });
 
-      showNotice('Registrando sua identidade na rede...', 'info');
+      showNotice('Registering your identity on the network...', 'info');
       const reg = await client.registerPublicKey({
         x: gen.x,
         y: gen.y,
@@ -494,17 +494,17 @@
 
       passInput.value = '';
       pendingAvatarDataUrl = '';
-      showNotice('Carteira criada e ativada com sucesso.', 'ok');
+      showNotice('Wallet created and activated successfully.', 'ok');
       renderWalletView();
       refreshNetworkInfo();
     } catch (err) {
-      showNotice(err.message || 'Não foi possível criar a carteira neste momento.', 'error');
+      showNotice(err.message || 'Could not create the wallet at this time.', 'error');
     } finally {
       btn.disabled = false;
     }
   });
 
-  // ----- Configurações -----
+  // ----- Settings -----
   document.getElementById('btnExportBackup').addEventListener('click', () => {
     const w = WalletStore.loadWallet();
     const blob = new Blob([JSON.stringify(w, null, 2)], { type: 'application/json' });
@@ -514,7 +514,7 @@
     a.download = `authchain-wallet-${(w.identity && w.identity.id.slice(0, 8)) || 'backup'}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-    showNotice('Backup exportado. Guarde o arquivo e sua passphrase em segurança.', 'ok');
+    showNotice('Backup exported. Keep the file and your passphrase in a safe place.', 'ok');
   });
 
   const importInput = document.getElementById('walletImportInput');
@@ -527,7 +527,7 @@
       const parsed = JSON.parse(await file.text());
       const normalized = WalletStore.normalizeWallet(parsed);
       if (!normalized || !normalized.identity || !normalized.encryptedPrivateKey) {
-        throw new Error('Arquivo de backup inválido.');
+        throw new Error('Invalid backup file.');
       }
       if (typeof WalletStore.clearSessionKeys === 'function') {
         await WalletStore.clearSessionKeys().catch(() => {});
@@ -535,9 +535,9 @@
       WalletStore.saveWallet(normalized);
       pendingAvatarDataUrl = '';
       renderWalletView();
-      showNotice('Carteira importada com sucesso.', 'ok');
+      showNotice('Wallet imported successfully.', 'ok');
     } catch (err) {
-      showNotice(err.message || 'Não foi possível importar o arquivo.', 'error');
+      showNotice(err.message || 'Could not import the file.', 'error');
     }
   });
 
@@ -549,7 +549,7 @@
       btn.textContent = 'Confirmar?';
       setTimeout(() => {
         wipeArmed = false;
-        btn.textContent = 'Limpar';
+        btn.textContent = 'Clear';
       }, 4000);
       return;
     }
@@ -558,8 +558,8 @@
       WalletStore.clearSessionKeys().catch(() => {});
     }
     wipeArmed = false;
-    btn.textContent = 'Limpar';
-    showNotice('Carteira removida deste navegador.', 'info');
+    btn.textContent = 'Clear';
+    showNotice('Wallet removed from this browser.', 'info');
     renderWalletView();
   });
 
@@ -580,7 +580,7 @@
         fetch(`${nodeUrl}/api/peers`),
         fetch(`${nodeUrl}/api/chain`)
       ]);
-      if (!healthRes.ok) throw new Error('Nó indisponível');
+      if (!healthRes.ok) throw new Error('Node unavailable');
       const health = await healthRes.json();
       const peersData = peersRes.ok ? await peersRes.json() : { peers: [] };
       const chainData = chainRes.ok ? await chainRes.json() : { length: 0, lastBlockHash: '' };
@@ -595,7 +595,7 @@
       peersListEl.textContent = '';
       if (!peers.length) {
         const li = document.createElement('li');
-        li.textContent = 'Operando em nó único';
+        li.textContent = 'Operating on a single node';
         peersListEl.appendChild(li);
       } else {
         peers.forEach((p) => {
@@ -606,7 +606,7 @@
         });
       }
     } catch (_) {
-      statusEl.textContent = 'Rede indisponível';
+      statusEl.textContent = 'Network unavailable';
       nodeEl.textContent = '—';
       lenEl.textContent = '—';
       lastEl.textContent = '—';
@@ -735,7 +735,7 @@
       name.textContent = plugin.manifest.name || plugin.key;
 
       const description = document.createElement('p');
-      description.textContent = plugin.manifest.description || 'Plugin instalado';
+      description.textContent = plugin.manifest.description || 'Installed plugin';
 
       text.append(name, description);
       info.append(icon, text);
@@ -746,7 +746,7 @@
       const open = document.createElement('button');
       open.type = 'button';
       open.className = 'btn btn-primary plugin-action-btn';
-      open.textContent = 'Abrir';
+      open.textContent = 'Open';
       open.addEventListener('click', () => {
         openPlugin({
           key: plugin.key,
@@ -758,18 +758,18 @@
       const permissions = document.createElement('button');
       permissions.type = 'button';
       permissions.className = 'plugin-permissions-btn';
-      permissions.title = 'Editar permissões';
-      permissions.setAttribute('aria-label', `Editar permissões de ${plugin.manifest.name || plugin.key}`);
+      permissions.title = 'Edit permissions';
+      permissions.setAttribute('aria-label', `Edit permissions de ${plugin.manifest.name || plugin.key}`);
       permissions.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"></circle><path d="M12 10.5v6"></path><path d="M12 7.5h.01"></path></svg>';
       permissions.addEventListener('click', async () => {
         permissions.disabled = true;
         try {
           const updated = await editPluginPermissions(plugin.key);
           if (updated !== null) {
-            setPluginsNotice('Permissões atualizadas.', 'ok');
+            setPluginsNotice('Permissions updated.', 'ok');
           }
         } catch (error) {
-          setPluginsNotice(error.message || 'Não foi possível editar as permissões.', 'error');
+          setPluginsNotice(error.message || 'Could not update permissions.', 'error');
         } finally {
           permissions.disabled = false;
         }
@@ -788,11 +788,11 @@
         open.disabled = true;
         try {
           await uninstallPlugin(plugin.key);
-          setPluginsNotice(`"${pluginName}" foi removido desta carteira.`, 'ok');
+          setPluginsNotice(`"${pluginName}" was removed from this wallet.`, 'ok');
         } catch (error) {
           remove.disabled = false;
           open.disabled = false;
-          setPluginsNotice(error.message || 'Não foi possível excluir o plugin.', 'error');
+          setPluginsNotice(error.message || 'Could not remove the plugin.', 'error');
         }
       });
 
@@ -812,7 +812,7 @@
   function openAuthorization() {
     if (authorizationPending) return;
     if (!pluginsLoaded) {
-      setPluginsNotice('Aguarde a conclusão da leitura dos plugins instalados.', 'info');
+      setPluginsNotice('Wait until the installed plugins have finished loading.', 'info');
       return;
     }
     authorizationPending = true;
@@ -824,18 +824,18 @@
     pluginsEmpty.hidden = true;
     pluginsInstalled.hidden = true;
     pluginsLoading.hidden = false;
-    pluginsLoading.textContent = 'Aguardando autorização no portal Pluggeding...';
+    pluginsLoading.textContent = 'Waiting for authorization in the Pluggeding portal...';
 
     authorization.then(() => {
       setPluginsNotice(
         installedPlugins.length
-          ? 'Instalações atualizadas com sucesso.'
-          : 'Nenhum plugin foi selecionado.',
+          ? 'Installations updated successfully.'
+          : 'No plugins were selected.',
         'ok'
       );
     }).catch(error => {
       renderPlugins();
-      setPluginsNotice(error.message || 'Não foi possível abrir o portal de autorização.', 'error');
+      setPluginsNotice(error.message || 'Could not open the authorization portal.', 'error');
     }).finally(() => {
       authorizationPending = false;
     });
@@ -847,7 +847,7 @@
   pluginsNav.addEventListener('click', () => {
     if (!pluginsLoaded) {
       pluginsLoading.hidden = false;
-      pluginsLoading.textContent = 'Consultando instalações...';
+      pluginsLoading.textContent = 'Loading installed plugins...';
       pluginsEmpty.hidden = true;
       pluginsInstalled.hidden = true;
       return;
@@ -869,7 +869,7 @@
   refreshInstalledPlugins().catch(error => {
     pluginsLoaded = true;
     pluginsLoading.hidden = false;
-    pluginsLoading.textContent = error.message || 'Não foi possível consultar os plugins instalados.';
+    pluginsLoading.textContent = error.message || 'Could not load the installed plugins.';
     pluginsEmpty.hidden = true;
     pluginsInstalled.hidden = true;
   });
