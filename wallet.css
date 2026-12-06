@@ -12,7 +12,7 @@
   --w-radius: 16px;
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 100vh;
   background: var(--w-bg);
   color: var(--w-text);
@@ -55,6 +55,21 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+
+/* ----- Rodapé da página ----- */
+.wallet-app .wallet-footer {
+  grid-column: 2;
+  align-self: end;
+  padding: 14px 28px 20px;
+  border-top: 1px solid var(--w-line);
+  color: var(--w-muted);
+  text-align: center;
+  font-size: 12px;
+}
+.wallet-app .wallet-footer p {
+  margin: 0;
 }
 
 /* ----- Sidebar ----- */
@@ -390,6 +405,7 @@
 /* ----- Responsivo: mobile ----- */
 @media (max-width: 900px) {
   .wallet-app { grid-template-columns: minmax(0, 1fr); }
+  .wallet-app .wallet-footer { grid-column: 1; padding: 14px 16px 18px; }
   .wallet-app .wallet-menu-btn { display: inline-flex; }
   .wallet-app .wallet-sidebar {
     position: fixed;
