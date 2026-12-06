@@ -4,7 +4,7 @@
  * @license The MIT License (MIT)
  */
 (function (root) {
-    // Endereço hardcoded do primeiro backnode da rede AuthChainJS
+    // Default bootstrap node for the AuthChainJS network.
     const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
     const WALLET_KEY = 'authchain_wallet_v1'
     const DB_NAME = 'authchain_messenger_db'
@@ -14,14 +14,23 @@
     let customLocalStorage = null
     let customIndexedDB = null
 
+    /**
+     * Return the currently configured localStorage implementation, if available.
+     */
     function getLocalStorageApi() {
         return customLocalStorage || (typeof localStorage !== 'undefined' ? localStorage : null)
     }
 
+    /**
+     * Return the currently configured IndexedDB implementation, if available.
+     */
     function getIndexedDbApi() {
         return customIndexedDB || (typeof indexedDB !== 'undefined' ? indexedDB : null)
     }
 
+    /**
+     * Override the browser storage APIs used by WalletStore, allowing the host to provide compatible backends.
+     */
     function setStorageBackend(backends = {}) {
         if (backends && backends.localStorage) {
             customLocalStorage = backends.localStorage
@@ -31,6 +40,9 @@
         }
     }
 
+    /**
+     * Return the active storage backend references.
+     */
     function getStorageBackend() {
         return {
             localStorage: getLocalStorageApi(),
@@ -49,24 +61,39 @@
     const VIDEO_DATA_URL_RE = /^data:video\/(?:webm|mp4|ogg)(?:;\s*codecs=[A-Za-z0-9.,_-]+)?;base64,[A-Za-z0-9+/=]+$/i
     const SAFE_FILE_DATA_URL_RE = /^data:(?:image\/(?:png|jpeg|jpg|webp|gif)|application\/(?:pdf|octet-stream)|text\/plain);base64,[A-Za-z0-9+/=]+$/i
 
+    /**
+     * Check whether a value is a string within the supplied length limit.
+     */
     function isSafeString(val, maxLen = 512) {
         return typeof val === 'string' && val.length <= maxLen
     }
 
+    /**
+     * Normalize untrusted text for storage and display by removing unsupported control characters and limiting its length.
+     */
     function cleanText(val, maxLen = 256) {
         if (typeof val !== 'string') return ''
         return val.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, maxLen)
     }
 
+    /**
+     * Validate an AuthChain identity identifier in hexadecimal form.
+     */
     function isValidHexId(id) {
         return typeof id === 'string' && HEX_ID_RE.test(id.trim())
     }
 
+    /**
+     * Determine whether a hostname refers to a loopback address.
+     */
     function isLoopbackHost(hostname) {
         const h = String(hostname || '').toLowerCase()
         return h === 'localhost' || h === '127.0.0.1' || h === '[::1]'
     }
 
+    /**
+     * Validate and normalize an HTTP(S) AuthChain node URL.
+     */
     function sanitizeNodeUrl(rawUrl) {
         if (typeof rawUrl !== 'string') return ''
         const trimmed = rawUrl.trim()
@@ -86,6 +113,9 @@
         }
     }
 
+    /**
+     * Validate and normalize an HTTP(S) URL within a maximum length.
+     */
     function sanitizeHttpUrl(rawUrl, maxLen = 512) {
         if (typeof rawUrl !== 'string') return ''
         const trimmed = rawUrl.trim()
@@ -100,6 +130,9 @@
         }
     }
 
+    /**
+     * Allow only supported remote or raster data URLs for profile avatars.
+     */
     function sanitizeAvatarUrl(rawUrl) {
         if (typeof rawUrl !== 'string') return ''
         const trimmed = rawUrl.trim()
@@ -110,6 +143,9 @@
         return sanitizeHttpUrl(trimmed, 1024)
     }
 
+    /**
+     * Validate a data URL against the allowed media type for the requested attachment kind.
+     */
     function sanitizeMediaDataUrl(rawUrl, kind = 'file') {
         if (typeof rawUrl !== 'string') return ''
         const trimmed = rawUrl.trim()
@@ -125,7 +161,10 @@
             : ''
     }
 
-    function sanitizeFileName(name, fallback = 'arquivo') {
+    /**
+     * Normalize an uploaded file name and provide a safe fallback when it is empty.
+     */
+    function sanitizeFileName(name, fallback = 'file') {
         const base = String(name || '').split(/[/\\]/).pop() || ''
         const cleaned = cleanText(base, 120)
             .replace(/[:*?"<>|]/g, '_')
@@ -133,6 +172,9 @@
         return cleaned || fallback
     }
 
+    /**
+     * Build the initial list of node URLs from the current origin and configured default node.
+     */
     function defaultNodes() {
         const list = []
         if (typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http')) {
@@ -148,6 +190,9 @@
         return list
     }
 
+    /**
+     * Create a wallet object with the default schema and empty identity, profile, contact, plugin, and authorization collections.
+     */
     function createEmptyWallet() {
         return {
             version: 1,
@@ -175,6 +220,9 @@
         }
     }
 
+    /**
+     * Validate and normalize per-origin scope and plugin authorization records.
+     */
     function normalizeHostAuthorizations(rawAuthorizations) {
         if (!Array.isArray(rawAuthorizations)) return []
         const seen = new Set()
@@ -201,6 +249,9 @@
         return out
     }
 
+    /**
+     * Validate and normalize the public identity fields stored in a wallet.
+     */
     function normalizeIdentity(rawId) {
         if (!rawId || typeof rawId !== 'object' || Array.isArray(rawId)) return null
         const id = typeof rawId.id === 'string' ? rawId.id.trim().toLowerCase() : ''
@@ -213,6 +264,9 @@
         return { id, block, x, y }
     }
 
+    /**
+     * Validate the structure and encoding of an encrypted private-key record.
+     */
     function normalizeEncryptedKey(rawKey) {
         if (!rawKey || typeof rawKey !== 'object' || Array.isArray(rawKey)) return null
         const iterations = Number(rawKey.iterations)
@@ -233,6 +287,9 @@
         }
     }
 
+    /**
+     * Validate, deduplicate, and normalize the wallet's contact records.
+     */
     function normalizeContacts(rawContacts) {
         if (!Array.isArray(rawContacts)) return []
         const seen = new Set()
@@ -259,6 +316,9 @@
         return out
     }
 
+    /**
+     * Validate and normalize locally installed plugin metadata stored in the wallet.
+     */
     function normalizePlugins(rawPlugins) {
         if (!Array.isArray(rawPlugins)) return []
         const seen = new Set()
@@ -287,6 +347,9 @@
         return out
     }
 
+    /**
+     * Convert an untrusted wallet value into the canonical version-1 wallet schema.
+     */
     function normalizeWallet(raw) {
         const base = createEmptyWallet()
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -339,6 +402,9 @@
         }
     }
 
+    /**
+     * Find the saved authorization record for a normalized host origin.
+     */
     function getHostAuthorization(wallet, rawOrigin) {
         const origin = sanitizeNodeUrl(rawOrigin || '')
         if (!origin) return null
@@ -346,9 +412,12 @@
         return normalized.hostAuthorizations.find(item => item.origin === origin) || null
     }
 
+    /**
+     * Persist the selected scopes and plugin keys granted to a host origin.
+     */
     function saveHostAuthorization(wallet, rawOrigin, scopes, pluginKeys) {
         const origin = sanitizeNodeUrl(rawOrigin || '')
-        if (!origin) throw new Error('Origem do anfitrião inválida.')
+        if (!origin) throw new Error('Invalid host origin.')
         const normalized = normalizeWallet(wallet)
         const authorization = {
             origin,
@@ -365,6 +434,9 @@
         return saveWallet({ ...normalized, hostAuthorizations })
     }
 
+    /**
+     * Load and normalize the wallet from the configured local storage backend.
+     */
     function loadWallet() {
         try {
             const store = getLocalStorageApi()
@@ -376,6 +448,9 @@
         }
     }
 
+    /**
+     * Normalize and persist a wallet, returning the normalized value.
+     */
     function saveWallet(wallet) {
         const normalized = normalizeWallet(wallet)
         const store = getLocalStorageApi()
@@ -385,6 +460,9 @@
         return normalized
     }
 
+    /**
+     * Probe configured node candidates and return a healthy node URL, falling back to the first candidate if none responds.
+     */
     async function resolveNodeUrl(preferredUrl = '') {
         const wallet = loadWallet()
         const candidates = []
@@ -416,9 +494,12 @@
         if (candidates.length > 0) {
             return candidates[0]
         }
-        throw new Error('Nenhum servidor AuthChainJS disponível no momento.')
+        throw new Error('No AuthChainJS node is currently available.')
     }
 
+    /**
+     * Build the profile fields and enabled plugin list allowed by the requested authorization scopes.
+     */
     function filterProfileByScopes(wallet, scopes = []) {
         const allowAll = !Array.isArray(scopes)
         const has = (name) => allowAll || scopes.includes(name)
@@ -444,6 +525,9 @@
         return { filteredProfile: out, plugins: enabledPlugins }
     }
 
+    /**
+     * Create and ECDSA-sign a profile package scoped to a host origin, optionally including selected plugin manifests.
+     */
     async function buildSignedProfilePackage(signingKey, wallet, scopes, audienceOrigin, sharedPlugins = []) {
         const { filteredProfile } = filterProfileByScopes(wallet, scopes)
         const plugins = Array.isArray(sharedPlugins)
@@ -477,10 +561,13 @@
         }
     }
 
+    /**
+     * Read an image file, scale it to the maximum dimensions, and encode it as WebP or JPEG data URL.
+     */
     function resizeImageToDataUrl(file, maxSize = 128) {
         return new Promise((resolve, reject) => {
             if (!file || typeof file.type !== 'string' || !file.type.startsWith('image/') || file.type === 'image/svg+xml') {
-                reject(new Error('Formato de imagem não suportado.'))
+                reject(new Error('Unsupported image format.'))
                 return
             }
             const reader = new FileReader()
@@ -510,11 +597,14 @@
     }
 
     // IndexedDB helpers for offline Outbox Queue & Chat Messages
+    /**
+     * Open the wallet's IndexedDB database and create the outbox, messages, and session stores when needed.
+     */
     function openDb() {
         return new Promise((resolve, reject) => {
             const idb = getIndexedDbApi()
             if (!idb) {
-                reject(new Error('IndexedDB indisponível'))
+                reject(new Error('IndexedDB is unavailable.'))
                 return
             }
             const req = idb.open(DB_NAME, DB_VERSION)
@@ -537,6 +627,9 @@
         })
     }
 
+    /**
+     * Insert or replace a record in the selected IndexedDB object store.
+     */
     async function dbPut(storeName, value) {
         const db = await openDb()
         return new Promise((resolve, reject) => {
@@ -547,6 +640,9 @@
         })
     }
 
+    /**
+     * Delete a record from the selected IndexedDB object store.
+     */
     async function dbDelete(storeName, key) {
         const db = await openDb()
         return new Promise((resolve, reject) => {
@@ -557,6 +653,9 @@
         })
     }
 
+    /**
+     * Retrieve all records from the selected IndexedDB object store.
+     */
     async function dbGetAll(storeName) {
         const db = await openDb()
         return new Promise((resolve, reject) => {
@@ -567,6 +666,9 @@
         })
     }
 
+    /**
+     * Retrieve one record by key from the selected IndexedDB object store.
+     */
     async function dbGet(storeName, key) {
         const db = await openDb()
         return new Promise((resolve, reject) => {
@@ -577,6 +679,9 @@
         })
     }
 
+    /**
+     * Encrypt and cache the unlocked identity private JWK in IndexedDB for the current session lifetime.
+     */
     async function saveSessionKeys(identityId, keyBundle) {
         if (!isValidHexId(identityId) || !keyBundle || !keyBundle.privateKeyJwk) {
             return false
@@ -604,6 +709,9 @@
         return true
     }
 
+    /**
+     * Restore a cached signing-key bundle for the expected identity when its session record is valid and unexpired.
+     */
     async function loadSessionKeys(expectedIdentityId) {
         if (!isValidHexId(expectedIdentityId)) return null
         if (!getIndexedDbApi() || typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
@@ -644,6 +752,9 @@
         }
     }
 
+    /**
+     * Remove the cached unlocked signing-key session record.
+     */
     async function clearSessionKeys() {
         if (!getIndexedDbApi()) return
         await dbDelete('session', SESSION_KEY_ID).catch(() => {})
