@@ -414,3 +414,81 @@
   .wallet-app .id-avatar { width: 88px; height: 88px; }
   .wallet-app .id-name-input { font-size: 22px; text-align: center; }
 }
+
+/* ----- Plugins Pluggeding ----- */
+.wallet-app .plugins-intro {
+  margin: -8px 0 20px;
+  color: var(--w-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.wallet-app .plugins-state {
+  padding: 24px;
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-radius);
+  background: var(--w-surface);
+  text-align: center;
+}
+.wallet-app .plugins-state h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.wallet-app .plugins-state p {
+  margin: 0 0 18px;
+  color: var(--w-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.wallet-app .plugins-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wallet-app .plugin-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--w-line);
+  border-radius: 12px;
+  background: var(--w-surface);
+}
+.wallet-app .plugin-item-info {
+  min-width: 0;
+}
+.wallet-app .plugin-item-info strong {
+  display: block;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.wallet-app .plugin-item-info p {
+  margin: 4px 0 0;
+  color: var(--w-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.wallet-app .plugins-add-btn {
+  width: 100%;
+  margin-top: 16px;
+}
+.wallet-app .plugin-slot {
+  display: flex;
+  flex-direction: column;
+  min-height: 60vh;
+  margin-top: 18px;
+  overflow: hidden;
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-radius);
+  background: var(--w-surface);
+}
+@media (max-width: 600px) {
+  .wallet-app .plugin-item {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .wallet-app .plugin-item .btn {
+    width: 100%;
+  }
+}
+
