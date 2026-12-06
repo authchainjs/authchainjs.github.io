@@ -231,15 +231,18 @@
   <script src="./sdk/authchain.js"></script>
   <script src="./wallet-store.js"></script>
   <script>
+    /**
+     * @fileoverview AuthChainJS messenger page: wallet session handling, peer discovery,
+     * WebRTC messaging, offline outbox, presence, calls, and media attachments.
+     * @module MessengerPage
+     */
     window.name = 'authchain_messenger';
     const urlParams = new URLSearchParams(window.location.search);
     const rawTarget = (urlParams.get('to') || '').trim();
     const initialTargetId = WalletStore.isValidHexId(rawTarget) ? rawTarget.toLowerCase() : '';
 
     /**
-
      * Parse and validate the origin allowed to communicate with the embedded messenger.
-
      */
 
     function parseStrictOrigin(raw) {
