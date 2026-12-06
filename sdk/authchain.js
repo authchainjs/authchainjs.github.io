@@ -1126,6 +1126,9 @@
      * The lower-level AuthChainClient class exposes cryptographic and signaling primitives.
      */
     const AuthChain = (() => {
+        /**
+         * Infer the wallet portal base URL from the loaded SDK script URL, falling back to the official portal.
+         */
         function detectDefaultPortalUrl() {
             if (typeof document !== 'undefined') {
                 const scripts = document.querySelectorAll('script[src]')
@@ -1169,6 +1172,9 @@
             listeners: new Set()
         }
 
+        /**
+         * Restore the host authentication session from the configured localStorage key.
+         */
         function loadSession() {
             if (typeof localStorage === 'undefined') {
                 return null
@@ -1185,6 +1191,9 @@
             return null
         }
 
+        /**
+         * Persist or clear the host session, synchronize the trigger element, and notify registered listeners.
+         */
         function saveSession(session) {
             state.session = session
             if (typeof localStorage !== 'undefined') {
@@ -1200,11 +1209,17 @@
             }
         }
 
+        /**
+         * Reflect the current authenticated or guest state on the configured trigger element.
+         */
         function syncTargetState() {
             if (!state.targetEl) return
             state.targetEl.dataset.authchainState = state.session ? 'authenticated' : 'guest'
         }
 
+        /**
+         * Probe the preferred and configured node URLs and select the first node reporting a ready health status.
+         */
         async function resolveHealthyNode(preferredNode) {
             const candidates = []
             const pushCandidate = (u) => {
@@ -1241,6 +1256,9 @@
             throw new Error('No configured AuthChainJS node is reachable.')
         }
 
+        /**
+         * Remove the SDK-owned identity popover and reset its open state.
+         */
         function closePopover() {
             if (state.popoverHost) {
                 state.popoverHost.remove()
@@ -1249,6 +1267,9 @@
             state.popoverOpen = false
         }
 
+        /**
+         * Load and initialize the Pluggeding SDK once, validating the plugin management methods required by the host popover.
+         */
         async function getPluggedingSdk() {
             if (!pluggedingSdkPromise) {
                 pluggedingSdkPromise = import('https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs?v=20261206-host-removal')
@@ -1270,6 +1291,9 @@
             return pluggedingSdkPromise
         }
 
+        /**
+         * Build and display the identity popover, including profile details and authorized plugin actions.
+         */
         async function openPopover() {
             if (!state.targetEl || !state.session) return
             closePopover()
@@ -1499,7 +1523,10 @@
                 })
             })
 
-            function showPluginRemovalConfirm(pluginName) {
+            /**
+         * Display the SDK-owned accessible confirmation dialog for removing a plugin from this host's local list.
+         */
+        function showPluginRemovalConfirm(pluginName) {
                 return new Promise(resolve => {
                     const overlay = document.createElement('div')
                     overlay.className = 'plugin-confirm-backdrop'
@@ -1614,6 +1641,9 @@
             state.popoverOpen = true
         }
 
+        /**
+         * Run the origin-validated popup protocol for login, incremental plugin authorization, signed actions, or plugin installation.
+         */
         function openPopupHandshake({ mode, scopes, payload, reason, plugin, excludedPlugins }) {
             return new Promise(async (resolve, reject) => {
                 const portalOrigin = new URL(state.portalUrl, window.location.href).origin
@@ -1828,6 +1858,9 @@
             })
         }
 
+        /**
+         * Open the messenger portal in a separate named window, optionally targeting a peer identity.
+         */
         function openChatPopupWindow(targetId = '') {
             const cleanTarget = typeof targetId === 'string' && /^[0-9a-f]{64}$/i.test(targetId.trim())
                 ? targetId.trim().toLowerCase()
@@ -1836,6 +1869,9 @@
             return window.open(`${state.portalUrl}/chat.html${query}`, 'authchain_messenger')
         }
 
+        /**
+         * Hide the embedded messenger or fully remove its iframe, host element, and message listener.
+         */
         function closeChatWidget({ destroy = false } = {}) {
             if (destroy) {
                 if (state.chatMsgListener && typeof window !== 'undefined') {
@@ -1854,6 +1890,9 @@
             state.chatWidgetOpen = false
         }
 
+        /**
+         * Create or reveal the embedded messenger widget and synchronize its selected peer.
+         */
         function openChatWidget(targetId = '') {
             if (typeof document === 'undefined' || !document.body) {
                 return openChatPopupWindow(targetId)
