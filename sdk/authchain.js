@@ -529,7 +529,7 @@
                     }
 
                     if (msg.action === 'challengeError') {
-                        fail(new Error(msg.error || 'Identidade nao encontrada'))
+                        fail(new Error(msg.error || 'Identity nao encontrada'))
                         return
                     }
 
@@ -1157,7 +1157,7 @@
             const shadow = host.attachShadow({ mode: 'open' })
             const s = state.session
             const profile = s.profile || {}
-            const nickname = profile.nickname || `Identidade ${s.id.slice(0, 8)}`
+            const nickname = profile.nickname || `Identity ${s.id.slice(0, 8)}`
             const initials = nickname.slice(0, 2).toUpperCase()
             const links = profile.links || {}
             const linkEntries = Object.entries(links).filter(([, v]) => Boolean(v))
@@ -1211,10 +1211,10 @@
                                 </span>
                                 <span class="plugin-open" aria-hidden="true">›</span>
                               </button>
-                              <button type="button" class="plugin-remove" data-plugin-remove-index="${index}" aria-label="Desinstalar ${escapeHtml(name)}">Remover</button>
+                              <button type="button" class="plugin-remove" data-plugin-remove-index="${index}" aria-label="Uninstall ${escapeHtml(name)}">Remove</button>
                             </div>
                         `
-                    }).join('') : '<div class="plugin-empty">Nenhum plugin instalado neste blog.</div>'}
+                    }).join('') : '<div class="plugin-empty">No plugins installed on this website.</div>'}
                   </div>
                   <div class="plugin-feedback" id="pluginFeedback" role="status" aria-live="polite"></div>
                 </div>
@@ -1317,13 +1317,13 @@
                 <div class="section">
                   ${profile.publicEmail ? `<div class="row">${escapeHtml(profile.publicEmail)}</div>` : ''}
                   ${profile.bio ? `<div class="row" style="color:#475569;">${escapeHtml(profile.bio)}</div>` : ''}
-                  ${linkEntries.length ? `<div class="links">${linkEntries.map(([k, v]) => `<a href="${escapeHtml(v)}" target="_blank" rel="noopener noreferrer">${escapeHtml(k)}</a>`).join('')}</div>` : '<div class="row" style="color:#64748b;">Identidade verificada na blockchain</div>'}
+                  ${linkEntries.length ? `<div class="links">${linkEntries.map(([k, v]) => `<a href="${escapeHtml(v)}" target="_blank" rel="noopener noreferrer">${escapeHtml(k)}</a>`).join('')}</div>` : '<div class="row" style="color:#64748b;">Identity verificada na blockchain</div>'}
                 </div>
                 ${pluginMarkup}
                 <div class="actions">
-                  <button type="button" class="primary" id="btnOpenChat">Abrir Mensageiro P2P</button>
-                  <button type="button" id="btnWallet">Carteira</button>
-                  <button type="button" class="danger" id="btnLogout">Sair</button>
+                  <button type="button" class="primary" id="btnOpenChat">Open P2P Messenger</button>
+                  <button type="button" id="btnWallet">Wallet</button>
+                  <button type="button" class="danger" id="btnLogout">Sign out</button>
                 </div>
               </div>
             `
@@ -1351,7 +1351,7 @@
                         })
                         closePopover()
                     } catch (error) {
-                        if (feedback) feedback.textContent = error?.message || 'Não foi possível abrir o plugin.'
+                        if (feedback) feedback.textContent = error?.message || 'Could not open the plugin.'
                         button.disabled = false
                     }
                 })
@@ -1372,23 +1372,23 @@
                     const title = document.createElement('h2')
                     title.className = 'plugin-confirm-title'
                     title.id = 'pluginConfirmTitle'
-                    title.textContent = 'Desinstalar plugin'
+                    title.textContent = 'Uninstall plugin'
 
                     const message = document.createElement('p')
                     message.className = 'plugin-confirm-message'
-                    message.textContent = `Deseja remover "${pluginName}" deste blog?`
+                    message.textContent = `Remove "${pluginName}" from this website?`
 
                     const actions = document.createElement('div')
                     actions.className = 'plugin-confirm-actions'
 
                     const cancel = document.createElement('button')
                     cancel.type = 'button'
-                    cancel.textContent = 'Cancelar'
+                    cancel.textContent = 'Cancel'
 
                     const confirm = document.createElement('button')
                     confirm.type = 'button'
                     confirm.className = 'plugin-confirm-delete'
-                    confirm.textContent = 'Desinstalar'
+                    confirm.textContent = 'Uninstall'
 
                     const finish = value => {
                         overlay.remove()
@@ -1420,7 +1420,7 @@
                     if (!await showPluginRemovalConfirm(name)) return
                     const feedback = shadow.getElementById('pluginFeedback')
                     button.disabled = true
-                    if (feedback) feedback.textContent = 'Desinstalando plugin...'
+                    if (feedback) feedback.textContent = 'Uninstalling plugin...'
                     try {
                         const sdk = await getPluggedingSdk()
                         await sdk.uninstallPlugin(plugin.key)
@@ -1433,7 +1433,7 @@
                         closePopover()
                         openPopover()
                     } catch (error) {
-                        if (feedback) feedback.textContent = error?.message || 'Não foi possível desinstalar o plugin.'
+                        if (feedback) feedback.textContent = error?.message || 'Could not uninstall the plugin.'
                         button.disabled = false
                     }
                 })
@@ -1443,13 +1443,13 @@
                 const button = event.currentTarget
                 const feedback = shadow.getElementById('pluginFeedback')
                 button.disabled = true
-                if (feedback) feedback.textContent = 'Abrindo autorização da carteira...'
+                if (feedback) feedback.textContent = 'Opening wallet authorization...'
                 try {
                     await AuthChain.managePlugins()
                     closePopover()
                     openPopover()
                 } catch (error) {
-                    if (feedback) feedback.textContent = error?.message || 'Não foi possível atualizar os plugins autorizados.'
+                    if (feedback) feedback.textContent = error?.message || 'Could not update authorized plugins.'
                     button.disabled = false
                 }
             })
@@ -1545,7 +1545,7 @@
                             })
                             const chalData = await chalRes.json()
                             if (!chalRes.ok) {
-                                throw new Error(chalData.error || 'Identidade não encontrada na blockchain')
+                                throw new Error(chalData.error || 'Identity não encontrada na blockchain')
                             }
                             pendingChallenge = { ...chalData, nodeUrl }
                             popup.postMessage({
@@ -2013,7 +2013,7 @@
                 return openPopupHandshake({
                     mode: 'sign',
                     payload,
-                    reason: opts.reason || 'Assinar ação criptográfica'
+                    reason: opts.reason || 'Sign cryptographic action'
                 })
             },
 
@@ -2047,7 +2047,7 @@
                 const base = (serverUrl || await resolveHealthyNode()).replace(/\/+$/, '')
                 const res = await fetch(`${base}/api/keys/${encodeURIComponent(id)}`)
                 if (!res.ok) {
-                    return { valid: false, error: 'Chave pública não encontrada na blockchain' }
+                    return { valid: false, error: 'Public key not found on the blockchain' }
                 }
                 const keyData = await res.json()
                 const valid = await AuthChainClient.verifyPayload(keyData.publicKey, payload, signature)
