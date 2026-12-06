@@ -223,17 +223,35 @@
 
   const isMobile = () => window.matchMedia('(max-width: 900px)').matches;
 
+  /**
+
+   * Display a wallet-level notice with the requested visual status.
+
+   */
+
   function showNotice(msg, kind = 'info') {
     noticeEl.textContent = msg;
     noticeEl.className = `notice ${kind === 'ok' ? 'ok' : (kind === 'error' ? 'error' : '')}`;
     noticeEl.hidden = false;
   }
 
+  /**
+
+   * Temporarily show feedback text in the supplied interface element.
+
+   */
+
   function flash(el, text) {
     el.textContent = text;
     clearTimeout(el._timer);
     el._timer = setTimeout(() => { el.textContent = ''; }, 2000);
   }
+
+  /**
+
+   * Open or close the wallet navigation drawer.
+
+   */
 
   function setDrawer(open) {
     sidebar.classList.toggle('is-open', open);
@@ -243,6 +261,12 @@
 
   menuBtn.addEventListener('click', () => setDrawer(!sidebar.classList.contains('is-open')));
   backdrop.addEventListener('click', () => setDrawer(false));
+
+  /**
+
+   * Switch the wallet's main content to the requested section.
+
+   */
 
   function showSection(name) {
     document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== name; });
@@ -256,6 +280,12 @@
   document.querySelectorAll('[data-section]').forEach((b) => {
     b.addEventListener('click', () => showSection(b.dataset.section));
   });
+
+  /**
+
+   * Connect a password visibility toggle to its input and button.
+
+   */
 
   function wirePasswordEye(inputEl, btnEl) {
     const eyeOpen = btnEl.querySelector('.icon-eye-open');
@@ -271,10 +301,22 @@
   }
   wirePasswordEye(document.getElementById('newPassphrase'), document.getElementById('btnTogglePass'));
 
+  /**
+
+   * Derive a short display alias from a profile name.
+
+   */
+
   function aliasFromName(name) {
     const slug = name ? '@' + name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') : '';
     return slug.length > 1 ? slug : '';
   }
+
+  /**
+
+   * Format an identity identifier for compact display in the wallet interface.
+
+   */
 
   function formatCardId(id) {
     const clean = String(id || '').toLowerCase();
@@ -282,6 +324,12 @@
     const head = clean.slice(0, 12).match(/.{1,4}/g).join(' ');
     return `${head}  ••••  ${clean.slice(-4)}`;
   }
+
+  /**
+
+   * Render a profile avatar or a text-based fallback in the target element.
+
+   */
 
   function renderAvatar(boxEl, avatarUrl, label) {
     boxEl.textContent = '';
@@ -291,6 +339,12 @@
     img.src = WalletStore.sanitizeAvatarUrl(avatarUrl || '') || './assets/wallet-avatar.svg';
     boxEl.appendChild(img);
   }
+
+  /**
+
+   * Load an image URL and resolve with the resulting HTMLImageElement.
+
+   */
 
   function loadImage(src) {
     return new Promise((resolve, reject) => {
@@ -303,6 +357,9 @@
 
   // Aceita somente JPEG, PNG e WebP, valida a assinatura real do arquivo
   // e gera um WebP quadrado de 128 px, centralizado.
+  /**
+   * Read and process a selected avatar image for wallet profile storage.
+   */
   async function processAvatarFile(file) {
     if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       throw new Error('Unsupported format. Use JPEG, PNG, or WebP.');
@@ -368,6 +425,9 @@
   });
 
   const cardFeedbackEl = document.getElementById('cardFeedback');
+  /**
+   * Show a temporary notification on the wallet identity card.
+   */
   function flashCard(text) {
     cardFeedbackEl.textContent = text;
     cardFeedbackEl.classList.add('is-visible');
@@ -392,6 +452,12 @@
     if (e.key === 'Enter') aliasInput.blur();
   });
 
+  /**
+
+   * Retrieve and display the identity creation timestamp when the node provides it.
+
+   */
+
   async function loadCreatedAt(w) {
     const el = document.getElementById('walletCreatedAt');
     el.textContent = 'Consultando data...';
@@ -415,6 +481,12 @@
       el.textContent = 'Date unavailable';
     }
   }
+
+  /**
+
+   * Render the current wallet identity, profile, settings, and account state.
+
+   */
 
   function renderWalletView() {
     const w = WalletStore.loadWallet();
@@ -564,6 +636,9 @@
   });
 
   // ----- Network -----
+  /**
+   * Fetch and display the current AuthChainJS node and network status.
+   */
   async function refreshNetworkInfo() {
     const statusEl = document.getElementById('netStatusText');
     const nodeEl = document.getElementById('netNodeText');
@@ -642,12 +717,24 @@
   let pluginsLoaded = false;
   let authorizationPending = false;
 
+  /**
+
+   * Display status feedback in the wallet's plugin management section.
+
+   */
+
   function setPluginsNotice(message, kind = 'info') {
     const notice = document.getElementById('globalNotice');
     notice.textContent = message;
     notice.className = `notice ${kind === 'ok' ? 'ok' : (kind === 'error' ? 'error' : '')}`;
     notice.hidden = false;
   }
+
+  /**
+
+   * Resolve a safe icon URL from a plugin manifest.
+
+   */
 
   function pluginIconUrl(manifest) {
     const icon = typeof manifest?.icon === 'string' ? manifest.icon.trim() : '';
@@ -671,6 +758,12 @@
   const pluginRemoveConfirm = document.getElementById('pluginRemoveConfirm');
   let resolvePluginRemoval = null;
 
+  /**
+
+   * Open the wallet's custom confirmation dialog before removing a plugin locally.
+
+   */
+
   function confirmPluginRemoval(pluginName) {
     pluginRemoveName.textContent = pluginName;
     pluginRemoveDialog.showModal();
@@ -679,6 +772,12 @@
       resolvePluginRemoval = resolve;
     });
   }
+
+  /**
+
+   * Resolve the pending plugin-removal dialog with the user's decision.
+
+   */
 
   function finishPluginRemoval(confirmed) {
     if (!pluginRemoveDialog.open) return;
@@ -697,6 +796,12 @@
   pluginRemoveDialog.addEventListener('click', event => {
     if (event.target === pluginRemoveDialog) finishPluginRemoval(false);
   });
+
+  /**
+
+   * Render plugin entries and their available wallet actions.
+
+   */
 
   function renderPlugins() {
     pluginsLoading.hidden = true;
@@ -802,12 +907,24 @@
     });
   }
 
+  /**
+
+   * Refresh the plugin catalog and synchronize the installed plugin view.
+
+   */
+
   async function refreshInstalledPlugins() {
     installedPlugins = await getInstalledPlugins();
     pluginsLoaded = true;
     renderPlugins();
     return installedPlugins;
   }
+
+  /**
+
+   * Open the AuthChainJS authorization flow for the current wallet.
+
+   */
 
   function openAuthorization() {
     if (authorizationPending) return;
