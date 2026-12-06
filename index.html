@@ -194,13 +194,6 @@
       <button type="button" id="btnRefreshNet" class="btn">Atualizar rede</button>
     </section>
   </main>
-  <aside id="plugin-panel" class="slide-right plugin-panel" role="dialog" aria-modal="true" aria-hidden="true">
-    <header class="plugin-panel-header">
-      <span id="plugin-panel-title" class="plugin-panel-title"></span>
-      <button id="plugin-panel-close" type="button" class="plugin-panel-close" aria-label="Fechar plugin">&times;</button>
-    </header>
-    <div id="plugin-slot" class="plugin-slot"></div>
-  </aside>
 </div>
 
 <script src="./sdk/authchain.js"></script>
@@ -620,8 +613,7 @@
     initSdk,
     authorizePlugins,
     getInstalledPlugins,
-    mountPlugin,
-    destroyAll
+    openPlugin
   } from 'https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs';
 
   const pluginsNav = document.getElementById('navPlugins');
@@ -629,13 +621,6 @@
   const pluginsEmpty = document.getElementById('pluginsEmpty');
   const pluginsInstalled = document.getElementById('pluginsInstalled');
   const pluginsList = document.getElementById('pluginsList');
-  const pluginSlot = document.getElementById('plugin-slot');
-  const pluginPanel = document.getElementById('plugin-panel');
-  const pluginPanelTitle = document.getElementById('plugin-panel-title');
-  const pluginPanelClose = document.getElementById('plugin-panel-close');
-  const panelHistoryMarker = 'authchainjs-plugin-panel';
-  const mobilePanelQuery = '(max-width: 767.98px)';
-  let panelOpen = false;
   let installedPlugins = [];
   let authorizationPending = false;
 
@@ -672,13 +657,11 @@
       open.className = 'btn btn-primary';
       open.textContent = 'Abrir';
       open.addEventListener('click', () => {
-        document.dispatchEvent(new CustomEvent('pluggeding:open', {
-          detail: {
-            key: plugin.key,
-            manifest: plugin.manifest,
-            granted: plugin.granted
-          }
-        }));
+        openPlugin({
+          key: plugin.key,
+          manifest: plugin.manifest,
+          granted: plugin.granted
+        });
       });
 
       item.append(info, open);
@@ -729,56 +712,6 @@
       return;
     }
     renderPlugins();
-  });
-
-  function panelWidthFor(manifest) {
-    if (window.matchMedia(mobilePanelQuery).matches) {
-      return manifest?.display === 'fullscreen' ? 100 : 88;
-    }
-    if (manifest?.display === 'fullscreen') return 100;
-    const size = Number(manifest?.panelSize);
-    if (!Number.isFinite(size) || size <= 0) return 50;
-    return size > 75 ? 100 : size;
-  }
-
-  function setPluginPanelOpen(open) {
-    pluginPanel.classList.toggle('slide-margin-right0', open);
-    pluginPanel.setAttribute('aria-hidden', String(!open));
-    panelOpen = open;
-  }
-
-  function openPluginPanel(detail) {
-    const { key, manifest, granted } = detail || {};
-    if (!manifest) return;
-    pluginPanelTitle.textContent = manifest.name || key || 'Plugin';
-    pluginPanel.style.width = `${panelWidthFor(manifest)}%`;
-    if (!panelOpen) history.pushState({ [panelHistoryMarker]: true }, '');
-    setPluginPanelOpen(true);
-    document.dispatchEvent(new CustomEvent('pluggeding:panel-open', {
-      detail: { key, manifest, granted }
-    }));
-  }
-
-  function closePluginPanel({ fromHistory = false } = {}) {
-    if (!panelOpen) return;
-    setPluginPanelOpen(false);
-    document.dispatchEvent(new CustomEvent('pluggeding:panel-close'));
-    if (!fromHistory && history.state?.[panelHistoryMarker]) history.back();
-  }
-
-  document.addEventListener('pluggeding:open', event => openPluginPanel(event.detail));
-  pluginPanelClose.addEventListener('click', () => closePluginPanel());
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') closePluginPanel();
-  });
-  window.addEventListener('popstate', () => {
-    if (panelOpen && !history.state?.[panelHistoryMarker]) {
-      closePluginPanel({ fromHistory: true });
-    }
-  });
-  document.querySelectorAll('[data-section]').forEach(button => {
-    if (button === pluginsNav) return;
-    button.addEventListener('click', () => closePluginPanel());
   });
 
   initSdk();
