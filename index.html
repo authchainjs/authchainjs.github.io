@@ -355,7 +355,7 @@
     });
   }
 
-  // Aceita somente JPEG, PNG e WebP, valida a assinatura real do arquivo
+  // Accept only JPEG, PNG, and WebP, and validate the file's actual signature
   // e gera um WebP quadrado de 128 px, centralizado.
   /**
    * Read and process a selected avatar image for wallet profile storage.
@@ -507,7 +507,7 @@
     }
   }
 
-  // O cartão é a interface: clicar em qualquer área (exceto avatar e alias) copia o ID.
+  // The card itself is interactive: clicking anywhere except the avatar and alias copies the identity ID.
   document.getElementById('activeCard').addEventListener('click', async (e) => {
     if (e.target.closest('#btnPickActiveAvatar, #walletAliasInput')) return;
     const w = WalletStore.loadWallet();
