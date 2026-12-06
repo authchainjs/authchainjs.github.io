@@ -1261,6 +1261,28 @@
                 .plugin-manage { border-color: #cbd5e1; color: #334155; }
                 .plugin-manage:hover { background: #f1f5f9; }
                 .plugin-empty { padding: 8px; color: #64748b; font-size: 11px; }
+                .plugin-confirm-backdrop {
+                  position: fixed; inset: 0; z-index: 2147483647; display: flex;
+                  align-items: center; justify-content: center; padding: 16px;
+                  background: rgba(15, 23, 42, .48); box-sizing: border-box;
+                }
+                .plugin-confirm {
+                  width: min(100%, 290px); padding: 18px; border: 1px solid #e2e8f0;
+                  border-radius: 12px; background: #ffffff; color: #0f172a;
+                  box-shadow: 0 18px 48px rgba(15, 23, 42, .24);
+                  font-family: inherit; box-sizing: border-box;
+                }
+                .plugin-confirm-title { margin: 0 0 7px; font-size: 14px; font-weight: 700; }
+                .plugin-confirm-message { margin: 0; color: #64748b; font-size: 12px; line-height: 1.5; }
+                .plugin-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+                .plugin-confirm-actions button {
+                  border: 1px solid #cbd5e1; border-radius: 7px; padding: 7px 11px;
+                  background: #ffffff; color: #334155; font: inherit; font-size: 11px;
+                  font-weight: 600; cursor: pointer;
+                }
+                .plugin-confirm-actions .plugin-confirm-delete {
+                  border-color: #dc2626; background: #dc2626; color: #ffffff;
+                }
                 .plugin-icon { width: 34px; height: 34px; flex: 0 0 34px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 7px; background: #f1f5f9; color: #475569; }
                 .plugin-icon img { width: 100%; height: 100%; object-fit: contain; }
                 .plugin-icon-fallback { font-size: 20px; }
@@ -1335,12 +1357,67 @@
                 })
             })
 
+            function showPluginRemovalConfirm(pluginName) {
+                return new Promise(resolve => {
+                    const overlay = document.createElement('div')
+                    overlay.className = 'plugin-confirm-backdrop'
+
+                    const dialog = document.createElement('section')
+                    dialog.className = 'plugin-confirm'
+                    dialog.setAttribute('role', 'dialog')
+                    dialog.setAttribute('aria-modal', 'true')
+                    dialog.setAttribute('aria-labelledby', 'pluginConfirmTitle')
+                    dialog.setAttribute('tabindex', '-1')
+
+                    const title = document.createElement('h2')
+                    title.className = 'plugin-confirm-title'
+                    title.id = 'pluginConfirmTitle'
+                    title.textContent = 'Desinstalar plugin'
+
+                    const message = document.createElement('p')
+                    message.className = 'plugin-confirm-message'
+                    message.textContent = `Deseja remover "${pluginName}" deste blog?`
+
+                    const actions = document.createElement('div')
+                    actions.className = 'plugin-confirm-actions'
+
+                    const cancel = document.createElement('button')
+                    cancel.type = 'button'
+                    cancel.textContent = 'Cancelar'
+
+                    const confirm = document.createElement('button')
+                    confirm.type = 'button'
+                    confirm.className = 'plugin-confirm-delete'
+                    confirm.textContent = 'Desinstalar'
+
+                    const finish = value => {
+                        overlay.remove()
+                        resolve(value)
+                    }
+
+                    cancel.addEventListener('click', () => finish(false))
+                    confirm.addEventListener('click', () => finish(true))
+                    overlay.addEventListener('click', event => {
+                        if (event.target === overlay) finish(false)
+                    })
+                    dialog.addEventListener('keydown', event => {
+                        if (event.key === 'Escape') finish(false)
+                    })
+
+                    actions.append(cancel, confirm)
+                    dialog.append(title, message, actions)
+                    overlay.appendChild(dialog)
+                    shadow.appendChild(overlay)
+                    cancel.focus()
+                })
+            }
+
             shadow.querySelectorAll('[data-plugin-remove-index]').forEach(button => {
                 button.addEventListener('click', async () => {
                     const plugin = plugins[Number(button.getAttribute('data-plugin-remove-index'))]
                     if (!plugin) return
                     const name = plugin.manifest?.name || plugin.key
-                    if (!window.confirm(`Desinstalar "${name}" deste blog?`)) return
+                    if (!await showPluginRemovalConfirm(name)) return
                     const feedback = shadow.getElementById('pluginFeedback')
                     button.disabled = true
                     if (feedback) feedback.textContent = 'Desinstalando plugin...'
