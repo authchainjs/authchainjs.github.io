@@ -629,7 +629,8 @@
     getInstalledPlugins,
     openPlugin,
     uninstallPlugin,
-    editPluginPermissions
+    editPluginPermissions,
+    onPluginsChanged
   } from 'https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs';
 
   const pluginsNav = document.getElementById('navPlugins');
@@ -765,7 +766,6 @@
         try {
           const updated = await editPluginPermissions(plugin.key);
           if (updated !== null) {
-            await refreshInstalledPlugins();
             setPluginsNotice('Permissões atualizadas.', 'ok');
           }
         } catch (error) {
@@ -788,7 +788,6 @@
         open.disabled = true;
         try {
           await uninstallPlugin(plugin.key);
-          await refreshInstalledPlugins();
           setPluginsNotice(`"${pluginName}" foi removido desta carteira.`, 'ok');
         } catch (error) {
           remove.disabled = false;
@@ -827,8 +826,7 @@
     pluginsLoading.hidden = false;
     pluginsLoading.textContent = 'Aguardando autorização no portal Pluggeding...';
 
-    authorization.then(async () => {
-      await refreshInstalledPlugins();
+    authorization.then(() => {
       setPluginsNotice(
         installedPlugins.length
           ? 'Instalações atualizadas com sucesso.'
@@ -865,6 +863,9 @@
   });
 
   initSdk();
+  onPluginsChanged(async () => {
+    await refreshInstalledPlugins();
+  });
   refreshInstalledPlugins().catch(error => {
     pluginsLoaded = true;
     pluginsLoading.hidden = false;
