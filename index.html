@@ -563,7 +563,7 @@
     renderWalletView();
   });
 
-  // ----- Rede -----
+  // ----- Network -----
   async function refreshNetworkInfo() {
     const statusEl = document.getElementById('netStatusText');
     const nodeEl = document.getElementById('netNodeText');
@@ -617,7 +617,7 @@
 
   document.getElementById('btnRefreshNet').addEventListener('click', refreshNetworkInfo);
 
-  // ----- Inicialização -----
+  // ----- Initialization -----
   setDrawer(false);
   renderWalletView();
   refreshNetworkInfo();
