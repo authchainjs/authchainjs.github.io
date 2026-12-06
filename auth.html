@@ -475,12 +475,8 @@
         if (typeof WalletStore.saveSessionKeys === 'function') {
           await WalletStore.saveSessionKeys(reg.id, activeSigningBundle).catch(() => {});
         }
-        showMsg(`Identidade criada no Bloco #${reg.block}! Finalizando autorização...`, 'ok');
-        if (mode === 'login') {
-          await startLoginHandshake(passphrase);
-        } else {
-          await showModeView();
-        }
+        showMsg(`Identidade criada no Bloco #${reg.block}! Revise os dados e plugins que deseja compartilhar.`, 'ok');
+        await showModeView();
       } catch (err) {
         showMsg(err.message || 'Erro ao criar carteira', 'error');
       } finally {
