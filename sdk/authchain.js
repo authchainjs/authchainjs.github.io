@@ -1005,6 +1005,7 @@
 
         const SDK_VERSION = '2026.12.01-d'
         const boundTargets = new WeakSet()
+        let pluggedingSdkPromise = null
 
         const state = {
             portalUrl: detectDefaultPortalUrl(),
@@ -1105,6 +1106,24 @@
             state.popoverOpen = false
         }
 
+        async function getPluggedingSdk() {
+            if (!pluggedingSdkPromise) {
+                pluggedingSdkPromise = import('https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs')
+                    .then(sdk => {
+                        if (typeof sdk.initSdk !== 'function' || typeof sdk.openPlugin !== 'function') {
+                            throw new Error('O SDK do Pluggeding não disponibilizou as funções necessárias.')
+                        }
+                        sdk.initSdk()
+                        return sdk
+                    })
+                    .catch(error => {
+                        pluggedingSdkPromise = null
+                        throw error
+                    })
+            }
+            return pluggedingSdkPromise
+        }
+
         function openPopover() {
             if (!state.targetEl || !state.session) return
             closePopover()
@@ -1126,12 +1145,62 @@
             const initials = nickname.slice(0, 2).toUpperCase()
             const links = profile.links || {}
             const linkEntries = Object.entries(links).filter(([, v]) => Boolean(v))
+            const plugins = Array.isArray(s.plugins)
+                ? s.plugins.filter(plugin =>
+                    plugin &&
+                    typeof plugin.key === 'string' &&
+                    plugin.manifest &&
+                    typeof plugin.manifest === 'object' &&
+                    !Array.isArray(plugin.manifest)
+                )
+                : []
+            const pluginMarkup = plugins.length
+                ? `
+                    <div class="plugins-section">
+                      <div class="plugins-heading">
+                        <span>Plugins</span>
+                        <span class="plugins-count">${plugins.length}</span>
+                      </div>
+                      <div class="plugin-list">
+                        ${plugins.map((plugin, index) => {
+                            const manifest = plugin.manifest
+                            let iconUrl = ''
+                            try {
+                                const parsedIcon = new URL(String(manifest.icon || ''), state.portalUrl)
+                                if (parsedIcon.protocol === 'https:') iconUrl = parsedIcon.href
+                            } catch (_) {}
+                            const iconMarkup = iconUrl
+                                ? `<img src="${escapeHtml(iconUrl)}" alt="" loading="lazy" />`
+                                : '<span class="plugin-icon-fallback">▦</span>'
+                            const name = typeof manifest.name === 'string' && manifest.name.trim()
+                                ? manifest.name.trim()
+                                : plugin.key
+                            const description = typeof manifest.description === 'string'
+                                ? manifest.description.trim()
+                                : ''
+                            return `
+                                <button type="button" class="plugin-item" data-plugin-index="${index}">
+                                  <span class="plugin-icon">${iconMarkup}</span>
+                                  <span class="plugin-copy">
+                                    <span class="plugin-name">${escapeHtml(name)}</span>
+                                    ${description ? `<span class="plugin-description">${escapeHtml(description)}</span>` : ''}
+                                  </span>
+                                  <span class="plugin-open" aria-hidden="true">›</span>
+                                </button>
+                            `
+                        }).join('')}
+                      </div>
+                      <div class="plugin-feedback" id="pluginFeedback" role="status" aria-live="polite"></div>
+                    </div>
+                `
+                : ''
 
             shadow.innerHTML = `
               <style>
                 :host { all: initial; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
                 .card {
-                  width: 316px; background: #ffffff; color: #0f172a;
+                  width: 316px; max-height: calc(100vh - 24px); overflow-y: auto;
+                  background: #ffffff; color: #0f172a;
                   border: 1px solid #e2e8f0; border-radius: 10px;
                   box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
                   padding: 16px; box-sizing: border-box;
@@ -1150,17 +1219,39 @@
                 .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
                 .links a { color: #2563eb; text-decoration: none; font-size: 12px; font-weight: 600; }
                 .links a:hover { text-decoration: underline; }
+                .plugins-section { padding: 10px 0; border-bottom: 1px solid #f1f5f9; }
+                .plugins-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; color: #334155; font-size: 13px; font-weight: 700; }
+                .plugins-count { min-width: 20px; padding: 2px 6px; border-radius: 10px; background: #f1f5f9; color: #475569; text-align: center; font-size: 11px; }
+                .plugin-list { display: grid; gap: 6px; max-height: 180px; overflow-y: auto; }
+                .plugin-item {
+                  width: 100%; display: flex; align-items: center; gap: 9px; padding: 8px;
+                  border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff;
+                  color: #0f172a; text-align: left; cursor: pointer; font: inherit;
+                }
+                .plugin-item:hover { background: #f8fafc; border-color: #cbd5e1; }
+                .plugin-item:disabled { opacity: .55; cursor: wait; }
+                .plugin-icon { width: 34px; height: 34px; flex: 0 0 34px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 7px; background: #f1f5f9; color: #475569; }
+                .plugin-icon img { width: 100%; height: 100%; object-fit: contain; }
+                .plugin-icon-fallback { font-size: 20px; }
+                .plugin-copy { min-width: 0; flex: 1; display: grid; gap: 2px; }
+                .plugin-name { overflow: hidden; color: #0f172a; font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+                .plugin-description { overflow: hidden; color: #64748b; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+                .plugin-open { color: #64748b; font-size: 20px; line-height: 1; }
+                .plugin-feedback { margin-top: 5px; color: #b91c1c; font-size: 11px; }
                 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 12px; }
-                button {
+                .actions button {
                   cursor: pointer; border-radius: 7px; font-size: 12px; font-weight: 600;
                   padding: 8px 10px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a;
                   font-family: inherit;
                 }
-                button:hover { background: #f8fafc; }
-                button.primary { background: #0f172a; color: #ffffff; border-color: #0f172a; grid-column: span 2; }
-                button.primary:hover { background: #1e293b; }
-                button.danger { color: #b91c1c; border-color: #fecaca; }
-                button.danger:hover { background: #fef2f2; }
+                .actions button:hover { background: #f8fafc; }
+                .actions button.primary { background: #0f172a; color: #ffffff; border-color: #0f172a; grid-column: span 2; }
+                .actions button.primary:hover { background: #1e293b; }
+                .actions button.danger { color: #b91c1c; border-color: #fecaca; }
+                .actions button.danger:hover { background: #fef2f2; }
+                @media (max-width: 360px) {
+                  .card { width: min(316px, calc(100vw - 24px)); }
+                }
               </style>
               <div class="card">
                 <div class="top">
@@ -1174,8 +1265,8 @@
                   ${profile.publicEmail ? `<div class="row">${escapeHtml(profile.publicEmail)}</div>` : ''}
                   ${profile.bio ? `<div class="row" style="color:#475569;">${escapeHtml(profile.bio)}</div>` : ''}
                   ${linkEntries.length ? `<div class="links">${linkEntries.map(([k, v]) => `<a href="${escapeHtml(v)}" target="_blank" rel="noopener noreferrer">${escapeHtml(k)}</a>`).join('')}</div>` : '<div class="row" style="color:#64748b;">Identidade verificada na blockchain</div>'}
-                  ${Array.isArray(s.plugins) && s.plugins.length ? `<div class="row" style="margin-top:6px;color:#475569;">Plugins autorizados: ${s.plugins.length}</div>` : ''}
                 </div>
+                ${pluginMarkup}
                 <div class="actions">
                   <button type="button" class="primary" id="btnOpenChat">Abrir Mensageiro P2P</button>
                   <button type="button" id="btnWallet">Carteira</button>
@@ -1191,18 +1282,40 @@
                 }
             }
 
-            shadow.getElementById('btnOpenChat').onclick = () => {
+            shadow.querySelectorAll('[data-plugin-index]').forEach(button => {
+                button.addEventListener('click', async () => {
+                    const plugin = plugins[Number(button.getAttribute('data-plugin-index'))]
+                    if (!plugin) return
+                    const feedback = shadow.getElementById('pluginFeedback')
+                    button.disabled = true
+                    if (feedback) feedback.textContent = 'Abrindo plugin...'
+                    try {
+                        const sdk = await getPluggedingSdk()
+                        await sdk.openPlugin({
+                            key: plugin.key,
+                            manifest: plugin.manifest,
+                            granted: Array.isArray(plugin.granted) ? plugin.granted : []
+                        })
+                        closePopover()
+                    } catch (error) {
+                        if (feedback) feedback.textContent = error?.message || 'Não foi possível abrir o plugin.'
+                        button.disabled = false
+                    }
+                })
+            })
+
+            shadow.getElementById('btnOpenChat').addEventListener('click', () => {
                 closePopover()
                 AuthChain.openChat()
-            }
-            shadow.getElementById('btnWallet').onclick = () => {
+            })
+            shadow.getElementById('btnWallet').addEventListener('click', () => {
                 closePopover()
                 window.open(`${state.portalUrl}/index.html`, 'authchain_wallet')
-            }
-            shadow.getElementById('btnLogout').onclick = () => {
+            })
+            shadow.getElementById('btnLogout').addEventListener('click', () => {
                 closePopover()
                 AuthChain.logout()
-            }
+            })
 
             document.body.appendChild(host)
             state.popoverHost = host
