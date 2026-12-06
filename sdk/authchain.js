@@ -1924,7 +1924,7 @@
                     scopes: ['plugins'],
                     excludedPlugins: hostUninstalledPluginKeys
                 })
-            }
+            },
 
             logout() {
                 closePopover()
