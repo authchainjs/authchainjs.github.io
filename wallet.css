@@ -492,3 +492,76 @@
   }
 }
 
+
+/* ----- Slide de execução dos plugins (comportamento Pluggeding) ----- */
+.wallet-app .slide-left,
+.wallet-app .slide-right,
+.wallet-app .slide-top,
+.wallet-app .slide-bottom {
+  position: fixed;
+  z-index: 1060;
+  background: #ffffff;
+  transition: right 0.28s cubic-bezier(0.16, 1, 0.3, 1), left 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+}
+.wallet-app .slide-right {
+  top: 0;
+  right: -110%;
+  bottom: 0;
+  box-shadow: -6px 0 24px rgba(32, 33, 36, 0.16);
+}
+.wallet-app .slide-margin-right0 {
+  right: 0 !important;
+}
+.wallet-app .plugin-panel {
+  width: 50%;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--w-line);
+}
+.wallet-app .plugin-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--w-line);
+  background: #ffffff;
+}
+.wallet-app .plugin-panel-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--w-text);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wallet-app .plugin-panel-close {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--w-line);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--w-text);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.wallet-app .plugin-slot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: #ffffff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wallet-app .slide-left,
+  .wallet-app .slide-right,
+  .wallet-app .slide-top,
+  .wallet-app .slide-bottom {
+    transition-duration: 0.01ms !important;
+  }
+}
