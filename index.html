@@ -814,8 +814,10 @@
     if (authorizationPending) return;
     authorizationPending = true;
 
-    // authorizePlugins() opens its popup synchronously from this user click.
-    const authorization = authorizePlugins();
+    // Pass the exact installation list currently displayed by the wallet.
+    // This snapshot is sent to Pluggeding before it reconciles saved host authorizations.
+    const installedPluginKeys = installedPlugins.map(plugin => plugin.key);
+    const authorization = authorizePlugins(installedPluginKeys);
     pluginsEmpty.hidden = true;
     pluginsInstalled.hidden = true;
     pluginsLoading.hidden = false;
