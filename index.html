@@ -136,6 +136,20 @@
       </div>
     </section>
 
+    <dialog id="pluginRemoveDialog" class="plugin-remove-dialog" aria-labelledby="pluginRemoveTitle">
+      <div class="plugin-remove-dialog-content">
+        <div class="plugin-remove-dialog-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="m19 6-1 14H6L5 6"></path><path d="M10 11v5M14 11v5"></path></svg>
+        </div>
+        <h3 id="pluginRemoveTitle">Excluir plugin?</h3>
+        <p>O plugin <strong id="pluginRemoveName"></strong> será removido desta carteira, incluindo os dados locais associados. Essa ação não remove o plugin do catálogo.</p>
+        <div class="plugin-remove-dialog-actions">
+          <button type="button" class="btn" id="pluginRemoveCancel">Cancelar</button>
+          <button type="button" class="btn btn-danger" id="pluginRemoveConfirm">Excluir plugin</button>
+        </div>
+      </div>
+    </dialog>
+
     <!-- CONFIGURAÇÕES -->
     <section id="sectionSettings" class="wallet-section" data-panel="settings" hidden>
       <h2 class="section-title">Configurações</h2>
@@ -650,6 +664,39 @@
     }
   }
 
+  const pluginRemoveDialog = document.getElementById('pluginRemoveDialog');
+  const pluginRemoveName = document.getElementById('pluginRemoveName');
+  const pluginRemoveCancel = document.getElementById('pluginRemoveCancel');
+  const pluginRemoveConfirm = document.getElementById('pluginRemoveConfirm');
+  let resolvePluginRemoval = null;
+
+  function confirmPluginRemoval(pluginName) {
+    pluginRemoveName.textContent = pluginName;
+    pluginRemoveDialog.showModal();
+
+    return new Promise(resolve => {
+      resolvePluginRemoval = resolve;
+    });
+  }
+
+  function finishPluginRemoval(confirmed) {
+    if (!pluginRemoveDialog.open) return;
+    pluginRemoveDialog.close();
+    const resolve = resolvePluginRemoval;
+    resolvePluginRemoval = null;
+    resolve?.(confirmed);
+  }
+
+  pluginRemoveCancel.addEventListener('click', () => finishPluginRemoval(false));
+  pluginRemoveConfirm.addEventListener('click', () => finishPluginRemoval(true));
+  pluginRemoveDialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    finishPluginRemoval(false);
+  });
+  pluginRemoveDialog.addEventListener('click', event => {
+    if (event.target === pluginRemoveDialog) finishPluginRemoval(false);
+  });
+
   function renderPlugins() {
     pluginsLoading.hidden = true;
     pluginsEmpty.hidden = installedPlugins.length > 0;
@@ -734,9 +781,8 @@
       remove.textContent = 'Excluir';
       remove.addEventListener('click', async () => {
         const pluginName = plugin.manifest.name || plugin.key;
-        if (!window.confirm(`Excluir "${pluginName}" desta carteira? Os dados locais deste plugin também serão removidos.`)) {
-          return;
-        }
+        const confirmed = await confirmPluginRemoval(pluginName);
+        if (!confirmed) return;
 
         remove.disabled = true;
         open.disabled = true;
