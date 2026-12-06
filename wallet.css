@@ -442,19 +442,46 @@
 .wallet-app .plugins-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .wallet-app .plugin-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 16px;
+  gap: 18px;
+  padding: 18px;
   border: 1px solid var(--w-line);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--w-surface);
 }
 .wallet-app .plugin-item-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.wallet-app .plugin-item-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 13px;
+  background: var(--w-accent-soft);
+  color: var(--w-accent);
+  font-size: 28px;
+  font-weight: 600;
+}
+.wallet-app .plugin-item-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.wallet-app .plugin-item-text {
   min-width: 0;
 }
 .wallet-app .plugin-item-info strong {
@@ -466,11 +493,17 @@
   margin: 4px 0 0;
   color: var(--w-muted);
   font-size: 13px;
-  line-height: 1.4;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
-.wallet-app .plugins-add-btn {
-  width: 100%;
-  margin-top: 16px;
+.wallet-app .plugin-item-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+.wallet-app .plugin-item-actions .btn-danger {
+  color: var(--w-danger);
 }
 .wallet-app .plugins-add-btn {
   width: 100%;
@@ -481,8 +514,11 @@
     align-items: stretch;
     flex-direction: column;
   }
-  .wallet-app .plugin-item .btn {
+  .wallet-app .plugin-item-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .wallet-app .plugin-item-actions .btn {
     width: 100%;
   }
 }
-
