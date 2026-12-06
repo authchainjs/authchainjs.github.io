@@ -1006,6 +1006,7 @@
         const SDK_VERSION = '2026.12.01-d'
         const boundTargets = new WeakSet()
         let pluggedingSdkPromise = null
+        let hostUninstalledPluginKeys = []
 
         const state = {
             portalUrl: detectDefaultPortalUrl(),
@@ -1108,9 +1109,12 @@
 
         async function getPluggedingSdk() {
             if (!pluggedingSdkPromise) {
-                pluggedingSdkPromise = import('https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs')
+                pluggedingSdkPromise = import('https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs?v=20261206-host-removal')
                     .then(sdk => {
-                        if (typeof sdk.initSdk !== 'function' || typeof sdk.openPlugin !== 'function') {
+                        if (typeof sdk.initSdk !== 'function' || typeof sdk.openPlugin !== 'function' ||
+                            typeof sdk.uninstallPlugin !== 'function' ||
+                            typeof sdk.getUninstalledPluginKeys !== 'function' ||
+                            typeof sdk.restorePlugin !== 'function') {
                             throw new Error('O SDK do Pluggeding não disponibilizou as funções necessárias.')
                         }
                         sdk.initSdk()
@@ -1124,9 +1128,21 @@
             return pluggedingSdkPromise
         }
 
-        function openPopover() {
+        async function openPopover() {
             if (!state.targetEl || !state.session) return
             closePopover()
+            try {
+                const pluginSdk = await getPluggedingSdk()
+                hostUninstalledPluginKeys = await pluginSdk.getUninstalledPluginKeys()
+                const visiblePlugins = (state.session.plugins || []).filter(plugin => !hostUninstalledPluginKeys.includes(plugin.key))
+                if (visiblePlugins.length !== (state.session.plugins || []).length) {
+                    state.session = { ...state.session, plugins: visiblePlugins }
+                    saveSession(state.session)
+                }
+            } catch (_) {
+                hostUninstalledPluginKeys = []
+            }
+            if (!state.session) return
 
             const rect = state.targetEl.getBoundingClientRect()
             const host = document.createElement('div')
@@ -1154,54 +1170,55 @@
                     !Array.isArray(plugin.manifest)
                 )
                 : []
-            const pluginMarkup = plugins.length
-                ? `
-                    <div class="plugins-section">
-                      <div class="plugins-heading">
-                        <span>Plugins</span>
-                        <span class="plugins-count">${plugins.length}</span>
-                      </div>
-                      <div class="plugin-list">
-                        ${plugins.map((plugin, index) => {
-                            const manifest = plugin.manifest
-                            let iconUrl = ''
-                            try {
-                                const source = manifest.source || {}
-                                const base = source.host === 'cdn.jsdelivr.net'
-                                    ? `https://cdn.jsdelivr.net${source.path || '/'}`
-                                    : ''
-                                if (base) {
-                                    const parsedIcon = new URL(String(manifest.icon || ''), base)
-                                    if (parsedIcon.protocol === 'https:' && parsedIcon.hostname === 'cdn.jsdelivr.net') {
-                                        iconUrl = parsedIcon.href
-                                    }
-                                }
-                            } catch (_) {}
-                            const iconMarkup = iconUrl
-                                ? `<img src="${escapeHtml(iconUrl)}" alt="" loading="lazy" />`
-                                : '<span class="plugin-icon-fallback">▦</span>'
-                            const name = typeof manifest.name === 'string' && manifest.name.trim()
-                                ? manifest.name.trim()
-                                : plugin.key
-                            const description = typeof manifest.description === 'string'
-                                ? manifest.description.trim()
+            const pluginMarkup = `
+                <div class="plugins-section">
+                  <div class="plugins-heading">
+                    <span>Plugins <span class="plugins-count">${plugins.length}</span></span>
+                    <button type="button" class="plugin-manage" id="btnManagePlugins">Adicionar</button>
+                  </div>
+                  <div class="plugin-list">
+                    ${plugins.length ? plugins.map((plugin, index) => {
+                        const manifest = plugin.manifest
+                        let iconUrl = ''
+                        try {
+                            const source = manifest.source || {}
+                            const base = source.host === 'cdn.jsdelivr.net'
+                                ? `https://cdn.jsdelivr.net${source.path || '/'}`
                                 : ''
-                            return `
-                                <button type="button" class="plugin-item" data-plugin-index="${index}">
-                                  <span class="plugin-icon">${iconMarkup}</span>
-                                  <span class="plugin-copy">
-                                    <span class="plugin-name">${escapeHtml(name)}</span>
-                                    ${description ? `<span class="plugin-description">${escapeHtml(description)}</span>` : ''}
-                                  </span>
-                                  <span class="plugin-open" aria-hidden="true">›</span>
-                                </button>
-                            `
-                        }).join('')}
-                      </div>
-                      <div class="plugin-feedback" id="pluginFeedback" role="status" aria-live="polite"></div>
-                    </div>
-                `
-                : ''
+                            if (base) {
+                                const parsedIcon = new URL(String(manifest.icon || ''), base)
+                                if (parsedIcon.protocol === 'https:' && parsedIcon.hostname === 'cdn.jsdelivr.net') {
+                                    iconUrl = parsedIcon.href
+                                }
+                            }
+                        } catch (_) {}
+                        const iconMarkup = iconUrl
+                            ? `<img src="${escapeHtml(iconUrl)}" alt="" loading="lazy" />`
+                            : '<span class="plugin-icon-fallback">▦</span>'
+                        const name = typeof manifest.name === 'string' && manifest.name.trim()
+                            ? manifest.name.trim()
+                            : plugin.key
+                        const description = typeof manifest.description === 'string'
+                            ? manifest.description.trim()
+                            : ''
+                        return `
+                            <div class="plugin-row">
+                              <button type="button" class="plugin-item" data-plugin-index="${index}">
+                                <span class="plugin-icon">${iconMarkup}</span>
+                                <span class="plugin-copy">
+                                  <span class="plugin-name">${escapeHtml(name)}</span>
+                                  ${description ? `<span class="plugin-description">${escapeHtml(description)}</span>` : ''}
+                                </span>
+                                <span class="plugin-open" aria-hidden="true">›</span>
+                              </button>
+                              <button type="button" class="plugin-remove" data-plugin-remove-index="${index}" aria-label="Desinstalar ${escapeHtml(name)}">Remover</button>
+                            </div>
+                        `
+                    }).join('') : '<div class="plugin-empty">Nenhum plugin instalado neste blog.</div>'}
+                  </div>
+                  <div class="plugin-feedback" id="pluginFeedback" role="status" aria-live="polite"></div>
+                </div>
+            `
 
             shadow.innerHTML = `
               <style>
@@ -1238,6 +1255,12 @@
                 }
                 .plugin-item:hover { background: #f8fafc; border-color: #cbd5e1; }
                 .plugin-item:disabled { opacity: .55; cursor: wait; }
+                .plugin-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; align-items: stretch; }
+                .plugin-remove, .plugin-manage { border: 1px solid #fecaca; border-radius: 7px; background: #fff; color: #b91c1c; padding: 5px 8px; font: inherit; font-size: 10px; font-weight: 600; cursor: pointer; }
+                .plugin-remove:hover { background: #fef2f2; }
+                .plugin-manage { border-color: #cbd5e1; color: #334155; }
+                .plugin-manage:hover { background: #f1f5f9; }
+                .plugin-empty { padding: 8px; color: #64748b; font-size: 11px; }
                 .plugin-icon { width: 34px; height: 34px; flex: 0 0 34px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 7px; background: #f1f5f9; color: #475569; }
                 .plugin-icon img { width: 100%; height: 100%; object-fit: contain; }
                 .plugin-icon-fallback { font-size: 20px; }
@@ -1312,6 +1335,48 @@
                 })
             })
 
+            shadow.querySelectorAll('[data-plugin-remove-index]').forEach(button => {
+                button.addEventListener('click', async () => {
+                    const plugin = plugins[Number(button.getAttribute('data-plugin-remove-index'))]
+                    if (!plugin) return
+                    const name = plugin.manifest?.name || plugin.key
+                    if (!window.confirm(`Desinstalar "${name}" deste blog?`)) return
+                    const feedback = shadow.getElementById('pluginFeedback')
+                    button.disabled = true
+                    if (feedback) feedback.textContent = 'Desinstalando plugin...'
+                    try {
+                        const sdk = await getPluggedingSdk()
+                        await sdk.uninstallPlugin(plugin.key)
+                        hostUninstalledPluginKeys = await sdk.getUninstalledPluginKeys()
+                        state.session = {
+                            ...state.session,
+                            plugins: (state.session.plugins || []).filter(item => item.key !== plugin.key)
+                        }
+                        saveSession(state.session)
+                        closePopover()
+                        openPopover()
+                    } catch (error) {
+                        if (feedback) feedback.textContent = error?.message || 'Não foi possível desinstalar o plugin.'
+                        button.disabled = false
+                    }
+                })
+            })
+
+            shadow.getElementById('btnManagePlugins').addEventListener('click', async (event) => {
+                const button = event.currentTarget
+                const feedback = shadow.getElementById('pluginFeedback')
+                button.disabled = true
+                if (feedback) feedback.textContent = 'Abrindo autorização da carteira...'
+                try {
+                    await AuthChain.managePlugins()
+                    closePopover()
+                    openPopover()
+                } catch (error) {
+                    if (feedback) feedback.textContent = error?.message || 'Não foi possível atualizar os plugins autorizados.'
+                    button.disabled = false
+                }
+            })
+
             shadow.getElementById('btnOpenChat').addEventListener('click', () => {
                 closePopover()
                 AuthChain.openChat()
@@ -1330,7 +1395,7 @@
             state.popoverOpen = true
         }
 
-        function openPopupHandshake({ mode, scopes, payload, reason, plugin }) {
+        function openPopupHandshake({ mode, scopes, payload, reason, plugin, excludedPlugins }) {
             return new Promise(async (resolve, reject) => {
                 const portalOrigin = new URL(state.portalUrl, window.location.href).origin
                 const nodeHint = await resolveHealthyNode().catch(() => '')
@@ -1341,6 +1406,9 @@
                 })
                 if (scopes && scopes.length) {
                     query.set('scopes', scopes.join(','))
+                }
+                if (Array.isArray(excludedPlugins) && excludedPlugins.length) {
+                    query.set('excluded', excludedPlugins.join(','))
                 }
                 if (reason) {
                     query.set('reason', reason)
@@ -1390,7 +1458,7 @@
                         return
                     }
 
-                    if (msg.type === 'AUTHCHAIN_IDENTITY_READY' && mode === 'login') {
+                    if (msg.type === 'AUTHCHAIN_IDENTITY_READY' && (mode === 'login' || mode === 'plugins')) {
                         try {
                             const nodeUrl = await resolveHealthyNode(msg.nodeUrl)
                             const chalRes = await fetch(`${nodeUrl}/api/auth/challenge`, {
@@ -1419,7 +1487,7 @@
                         return
                     }
 
-                    if (msg.type === 'AUTHCHAIN_LOGIN_SIGNED' && mode === 'login') {
+                    if (msg.type === 'AUTHCHAIN_LOGIN_SIGNED' && (mode === 'login' || mode === 'plugins')) {
                         try {
                             if (!pendingChallenge) {
                                 throw new Error('Desafio não inicializado')
@@ -1469,6 +1537,20 @@
                             } else {
                                 var verifiedPlugins = []
                             }
+
+                            if (mode === 'plugins') {
+                                const previousKeys = new Set((state.session?.plugins || []).map(item => item.key));
+                                const newlySelected = verifiedPlugins.filter(item => !previousKeys.has(item.key));
+                                if (newlySelected.length) {
+                                    const pluginSdk = await getPluggedingSdk();
+                                    await Promise.all(newlySelected.map(item => pluginSdk.restorePlugin(item.key)));
+                                }
+                            }
+                            try {
+                                const pluginSdk = await getPluggedingSdk();
+                                hostUninstalledPluginKeys = await pluginSdk.getUninstalledPluginKeys();
+                                verifiedPlugins = verifiedPlugins.filter(item => !hostUninstalledPluginKeys.includes(item.key));
+                            } catch (_) {}
 
                             const session = {
                                 id: verifyData.id,
@@ -1835,6 +1917,14 @@
                 const scopes = Array.isArray(opts.scopes) ? opts.scopes : state.scopes
                 return openPopupHandshake({ mode: 'login', scopes })
             },
+
+            managePlugins() {
+                return openPopupHandshake({
+                    mode: 'plugins',
+                    scopes: ['plugins'],
+                    excludedPlugins: hostUninstalledPluginKeys
+                })
+            }
 
             logout() {
                 closePopover()
