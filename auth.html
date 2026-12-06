@@ -87,6 +87,11 @@
         <label>Dados autorizados para compartilhar neste site:</label>
         <div id="scopesChecklist"></div>
       </div>
+      <div class="field" id="pluginShareField">
+        <label>Plugins que este site poderá utilizar:</label>
+        <p class="meta-line" style="margin:0 0 8px;">Selecione somente os plugins que deseja compartilhar com esta origem. Suas permissões atuais serão preservadas.</p>
+        <div id="pluginsChecklist" class="plugin-share-list"></div>
+      </div>
       <div class="field" id="loginPassField">
         <label for="loginPassphrase">Digite sua passphrase para assinar o desafio</label>
         <input id="loginPassphrase" type="password" autocomplete="current-password" placeholder="Sua senha da carteira" />
@@ -143,8 +148,12 @@
       avatar: 'Imagem de Avatar',
       publicEmail: 'E-mail público',
       links: 'Links sociais e site',
-      plugins: 'Lista de plugins vinculados (plugins[])'
+      plugins: 'Compartilhar plugins selecionados'
     };
+
+    const PLUGGEDING_SDK_URL = 'https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs';
+    let installedPlugins = [];
+    let selectedPluginPayload = [];
 
     function parseStrictTargetOrigin(rawOrigin) {
       if (typeof rawOrigin !== 'string') return null;
@@ -167,7 +176,7 @@
     const validatedTargetOrigin = parseStrictTargetOrigin(params.get('origin') || '');
     const safeNodeParam = WalletStore.sanitizeNodeUrl(params.get('node') || '');
     const requestedScopes = Array.from(new Set(
-      (params.get('scopes') || 'nickname,avatar,publicEmail,links')
+      (params.get('scopes') || 'nickname,avatar,publicEmail,links,plugins')
         .split(',')
         .map(s => s.trim())
         .filter(s => Object.prototype.hasOwnProperty.call(SCOPE_LABELS, s))
@@ -207,6 +216,85 @@
       return true;
     }
 
+    async function loadInstalledPlugins() {
+      if (installedPlugins.length) return installedPlugins;
+      const module = await import(PLUGGEDING_SDK_URL);
+      if (typeof module.getInstalledPlugins !== 'function') {
+        throw new Error('Não foi possível consultar os plugins instalados.');
+      }
+      installedPlugins = await module.getInstalledPlugins();
+      return installedPlugins;
+    }
+
+    function renderInstalledPlugins(savedKeys = []) {
+      const listEl = document.getElementById('pluginsChecklist');
+      listEl.textContent = '';
+      if (!installedPlugins.length) {
+        const empty = document.createElement('p');
+        empty.className = 'meta-line';
+        empty.textContent = 'Nenhum plugin instalado nesta carteira.';
+        listEl.appendChild(empty);
+        return;
+      }
+
+      installedPlugins.forEach(item => {
+        const manifest = item.manifest || {};
+        const label = document.createElement('label');
+        label.className = 'scope-item';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.value = item.key;
+        checkbox.checked = savedKeys.includes(item.key);
+        checkbox.className = 'shared-plugin-checkbox';
+        checkbox.style.width = '16px';
+        checkbox.style.height = '16px';
+
+        const content = document.createElement('span');
+        content.style.display = 'flex';
+        content.style.alignItems = 'center';
+        content.style.gap = '9px';
+        content.style.minWidth = '0';
+
+        const iconUrl = WalletStore.sanitizeHttpUrl(String(manifest.icon || ''), 1024);
+        if (iconUrl) {
+          const icon = document.createElement('img');
+          icon.src = iconUrl;
+          icon.alt = '';
+          icon.width = 30;
+          icon.height = 30;
+          icon.loading = 'lazy';
+          icon.referrerPolicy = 'no-referrer';
+          icon.style.objectFit = 'contain';
+          icon.style.borderRadius = '6px';
+          content.appendChild(icon);
+        }
+
+        const details = document.createElement('span');
+        details.style.display = 'grid';
+        details.style.minWidth = '0';
+        const name = document.createElement('strong');
+        name.textContent = WalletStore.cleanText(String(manifest.name || item.key), 100);
+        const description = document.createElement('small');
+        description.className = 'meta-line';
+        description.textContent = WalletStore.cleanText(String(manifest.description || ''), 180);
+        details.appendChild(name);
+        if (description.textContent) details.appendChild(description);
+        content.appendChild(details);
+        label.appendChild(checkbox);
+        label.appendChild(content);
+        listEl.appendChild(label);
+      });
+    }
+
+    function updatePluginSelectionState() {
+      const scopeCheckbox = document.querySelector('#scopesChecklist input[value="plugins"]');
+      const enabled = Boolean(scopeCheckbox && scopeCheckbox.checked);
+      document.getElementById('pluginsChecklist').style.opacity = enabled ? '1' : '0.5';
+      document.querySelectorAll('.shared-plugin-checkbox').forEach(checkbox => {
+        checkbox.disabled = !enabled;
+      });
+    }
+
     async function showModeView() {
       const w = WalletStore.loadWallet();
       const hasWallet = Boolean(w.identity && w.identity.id && w.encryptedPrivateKey);
@@ -233,6 +321,7 @@
         document.getElementById('loginBlockMeta').textContent = `Bloco #${w.identity.block}`;
         const listEl = document.getElementById('scopesChecklist');
         listEl.textContent = '';
+        const previousAuthorization = WalletStore.getHostAuthorization(w, validatedTargetOrigin);
         const scopesToRender = requestedScopes.length ? requestedScopes : ['nickname'];
         scopesToRender.forEach(sc => {
           const label = document.createElement('label');
@@ -240,7 +329,9 @@
           const cb = document.createElement('input');
           cb.type = 'checkbox';
           cb.value = sc;
-          cb.checked = true;
+          cb.checked = previousAuthorization
+            ? previousAuthorization.scopes.includes(sc)
+            : true;
           cb.style.width = '16px';
           cb.style.height = '16px';
           const span = document.createElement('span');
@@ -248,6 +339,25 @@
           label.appendChild(cb);
           label.appendChild(span);
           listEl.appendChild(label);
+        });
+        const pluginShareField = document.getElementById('pluginShareField');
+        pluginShareField.classList.toggle('hidden', !requestedScopes.includes('plugins'));
+        if (requestedScopes.includes('plugins')) {
+          try {
+            await loadInstalledPlugins();
+            renderInstalledPlugins(previousAuthorization ? previousAuthorization.plugins : []);
+          } catch (error) {
+            document.getElementById('pluginsChecklist').textContent = '';
+            const message = document.createElement('p');
+            message.className = 'meta-line';
+            message.textContent = 'Não foi possível carregar os plugins instalados. Atualize a página e tente novamente.';
+            document.getElementById('pluginsChecklist').appendChild(message);
+            showMsg(error.message || 'Falha ao consultar plugins instalados.', 'error');
+          }
+        }
+        updatePluginSelectionState();
+        document.querySelectorAll('#scopesChecklist input[type="checkbox"]').forEach(checkbox => {
+          checkbox.addEventListener('change', updatePluginSelectionState);
         });
         const cached = typeof WalletStore.loadSessionKeys === 'function'
           ? await WalletStore.loadSessionKeys(w.identity.id).catch(() => null)
@@ -415,7 +525,18 @@
       const checked = Array.from(document.querySelectorAll('#scopesChecklist input[type="checkbox"]:checked'))
         .map(c => c.value)
         .filter(sc => Object.prototype.hasOwnProperty.call(SCOPE_LABELS, sc));
-      selectedScopes = checked.length ? checked : (requestedScopes.length ? requestedScopes : ['nickname']);
+      selectedScopes = checked;
+      const selectedKeys = selectedScopes.includes('plugins')
+        ? Array.from(document.querySelectorAll('.shared-plugin-checkbox:checked')).map(checkbox => checkbox.value)
+        : [];
+      selectedPluginPayload = installedPlugins
+        .filter(item => selectedKeys.includes(item.key))
+        .map(item => ({
+          key: item.key,
+          manifest: item.manifest,
+          granted: Array.isArray(item.granted) ? item.granted : []
+        }));
+      WalletStore.saveHostAuthorization(w, validatedTargetOrigin, selectedScopes, selectedKeys);
       const nodeUrl = await WalletStore.resolveNodeUrl(safeNodeParam);
       replyToOpener({ type: 'AUTHCHAIN_IDENTITY_READY', id: w.identity.id, nodeUrl });
     }
@@ -518,7 +639,13 @@
         try {
           const w = WalletStore.loadWallet();
           const signature = await AuthChainClient.signChallenge(activeSigningBundle.signingKey, msg.challenge);
-          const profPkg = await WalletStore.buildSignedProfilePackage(activeSigningBundle.signingKey, w, selectedScopes, validatedTargetOrigin);
+          const profPkg = await WalletStore.buildSignedProfilePackage(
+            activeSigningBundle.signingKey,
+            w,
+            selectedScopes,
+            validatedTargetOrigin,
+            selectedPluginPayload
+          );
           activeSigningBundle = null;
           replyToOpener({
             type: 'AUTHCHAIN_LOGIN_SIGNED',
