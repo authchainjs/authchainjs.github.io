@@ -1109,8 +1109,10 @@
     }
 
     /**
-     * AuthChain — SDK declarativo para Sites B (MPAs, Blogs, Plugins)
-     * Carregado via <script src="https://authchainjs.github.io/sdk/authchain.js">
+     * Host integration facade for multi-page sites, blogs, and plugins.
+     * Load this file with a script tag, then call AuthChain.init() before
+     * using authentication, signing, plugin authorization, or messenger APIs.
+     * The lower-level AuthChainClient class exposes cryptographic and signaling primitives.
      */
     const AuthChain = (() => {
         function detectDefaultPortalUrl() {
@@ -1129,7 +1131,7 @@
             return 'https://authchainjs.github.io'
         }
 
-        // Endereço hardcoded do primeiro backnode da rede AuthChainJS
+        // Default bootstrap node for the AuthChainJS network.
         const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
 
         const SDK_VERSION = '2026.12.01-d'
@@ -1225,7 +1227,7 @@
             if (candidates[0]) {
                 return candidates[0]
             }
-            throw new Error('Nenhum nó AuthChainJS configurado ou acessível')
+            throw new Error('No configured AuthChainJS node is reachable.')
         }
 
         function closePopover() {
@@ -1244,7 +1246,7 @@
                             typeof sdk.uninstallPlugin !== 'function' ||
                             typeof sdk.getUninstalledPluginKeys !== 'function' ||
                             typeof sdk.restorePlugin !== 'function') {
-                            throw new Error('O SDK do Pluggeding não disponibilizou as funções necessárias.')
+                            throw new Error('The Pluggeding SDK does not expose the required functions.')
                         }
                         sdk.initSdk()
                         return sdk
@@ -1303,7 +1305,7 @@
                 <div class="plugins-section">
                   <div class="plugins-heading">
                     <span>Plugins <span class="plugins-count">${plugins.length}</span></span>
-                    <button type="button" class="plugin-manage" id="btnManagePlugins">Adicionar</button>
+                    <button type="button" class="plugin-manage" id="btnManagePlugins">Add</button>
                   </div>
                   <div class="plugin-list">
                     ${plugins.length ? plugins.map((plugin, index) => {
@@ -1440,13 +1442,13 @@
                   <div class="avatar" id="avatarSlot">${profile.avatar ? `<img src="${escapeHtml(profile.avatar)}" referrerpolicy="no-referrer" alt="${escapeHtml(nickname)}" />` : escapeHtml(initials)}</div>
                   <div style="min-width:0;flex:1;">
                     <p class="name">${escapeHtml(nickname)}</p>
-                    <div class="meta">Bloco #${escapeHtml(s.block)} · ${escapeHtml(s.id.slice(0, 12))}...</div>
+                    <div class="meta">Block #${escapeHtml(s.block)} · ${escapeHtml(s.id.slice(0, 12))}...</div>
                   </div>
                 </div>
                 <div class="section">
                   ${profile.publicEmail ? `<div class="row">${escapeHtml(profile.publicEmail)}</div>` : ''}
                   ${profile.bio ? `<div class="row" style="color:#475569;">${escapeHtml(profile.bio)}</div>` : ''}
-                  ${linkEntries.length ? `<div class="links">${linkEntries.map(([k, v]) => `<a href="${escapeHtml(v)}" target="_blank" rel="noopener noreferrer">${escapeHtml(k)}</a>`).join('')}</div>` : '<div class="row" style="color:#64748b;">Identity verificada na blockchain</div>'}
+                  ${linkEntries.length ? `<div class="links">${linkEntries.map(([k, v]) => `<a href="${escapeHtml(v)}" target="_blank" rel="noopener noreferrer">${escapeHtml(k)}</a>`).join('')}</div>` : '<div class="row" style="color:#64748b;">Identity verified on the blockchain</div>'}
                 </div>
                 ${pluginMarkup}
                 <div class="actions">
@@ -1470,7 +1472,7 @@
                     if (!plugin) return
                     const feedback = shadow.getElementById('pluginFeedback')
                     button.disabled = true
-                    if (feedback) feedback.textContent = 'Abrindo plugin...'
+                    if (feedback) feedback.textContent = 'Opening plugin...'
                     try {
                         const sdk = await getPluggedingSdk()
                         await sdk.openPlugin({
@@ -1626,7 +1628,7 @@
                     'width=460,height=680,resizable=yes,scrollbars=yes'
                 )
                 if (!popup) {
-                    reject(new Error('Popup bloqueado pelo navegador. Permita popups para continuar.'))
+                    reject(new Error('The browser blocked the popup. Allow popups to continue.'))
                     return
                 }
 
@@ -1642,7 +1644,7 @@
                     if (popup.closed && !settled) {
                         settled = true
                         cleanup()
-                        reject(new Error('Autenticação cancelada pelo usuário'))
+                        reject(new Error('Authentication cancelled by the user'))
                     }
                 }, 300)
 
@@ -1674,7 +1676,7 @@
                             })
                             const chalData = await chalRes.json()
                             if (!chalRes.ok) {
-                                throw new Error(chalData.error || 'Identity não encontrada na blockchain')
+                                throw new Error(chalData.error || 'Identity not found on the blockchain')
                             }
                             pendingChallenge = { ...chalData, nodeUrl }
                             popup.postMessage({
@@ -1696,7 +1698,7 @@
                     if (msg.type === 'AUTHCHAIN_LOGIN_SIGNED' && (mode === 'login' || mode === 'plugins')) {
                         try {
                             if (!pendingChallenge) {
-                                throw new Error('Desafio não inicializado')
+                                throw new Error('Challenge has not been initialized')
                             }
                             const verifyRes = await fetch(`${pendingChallenge.nodeUrl}/api/auth/verify`, {
                                 method: 'POST',
@@ -1708,7 +1710,7 @@
                             })
                             const verifyData = await verifyRes.json()
                             if (!verifyRes.ok || !verifyData.authenticated) {
-                                throw new Error(verifyData.error || 'Falha na verificação criptográfica')
+                                throw new Error(verifyData.error || 'Cryptographic verification failed')
                             }
 
                             let verifiedProfile = {}
@@ -1719,7 +1721,7 @@
                                     msg.profileSignature
                                 )
                                 if (!validProfile) {
-                                    throw new Error('Assinatura do perfil inválida')
+                                    throw new Error('Invalid profile signature')
                                 }
                                 const parsedProfile = JSON.parse(msg.profileText)
                                 if (parsedProfile.origin !== window.location.origin || parsedProfile.id !== verifyData.id) {
@@ -1806,7 +1808,7 @@
                             settled = true
                             cleanup()
                             try { popup.close() } catch (_) {}
-                            reject(new Error(msg.error || 'Operação cancelada'))
+                            reject(new Error(msg.error || 'Operation cancelled'))
                         }
                     }
                 }
@@ -1963,7 +1965,7 @@
 
             const title = document.createElement('span')
             title.className = 'title'
-            title.textContent = 'Mensagens'
+            title.textContent = 'Messages'
 
             const actions = document.createElement('div')
             actions.className = 'actions'
@@ -1971,8 +1973,8 @@
             const popoutBtn = document.createElement('button')
             popoutBtn.type = 'button'
             popoutBtn.className = 'icon-btn'
-            popoutBtn.title = 'Abrir em nova aba'
-            popoutBtn.setAttribute('aria-label', 'Abrir em nova aba')
+            popoutBtn.title = 'Open in a new tab'
+            popoutBtn.setAttribute('aria-label', 'Open in a new tab')
             popoutBtn.textContent = '↗'
             popoutBtn.onclick = () => {
                 const currentTarget = state.chatWidgetTargetId
@@ -1983,8 +1985,8 @@
             const closeBtn = document.createElement('button')
             closeBtn.type = 'button'
             closeBtn.className = 'icon-btn'
-            closeBtn.title = 'Fechar chat'
-            closeBtn.setAttribute('aria-label', 'Fechar chat')
+            closeBtn.title = 'Close chat'
+            closeBtn.setAttribute('aria-label', 'Close chat')
             closeBtn.textContent = '✕'
             closeBtn.onclick = () => closeChatWidget()
 
@@ -1995,7 +1997,7 @@
 
             const iframe = document.createElement('iframe')
             iframe.className = 'frame'
-            iframe.title = 'AuthChainJS Mensageiro'
+            iframe.title = 'AuthChainJS Messenger'
             iframe.setAttribute('allow', 'microphone; camera; storage-access')
             iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
             iframe.src = `${state.portalUrl}/chat.html?${query.toString()}`
@@ -2054,6 +2056,19 @@
             version: SDK_VERSION,
             DEFAULT_BACKBONE_URL,
 
+            /**
+             * Initialize the SDK, configure the portal and node list, restore a saved session, and optionally bind an authentication trigger element.
+             * 
+             * @param {object} [options] - SDK initialization options.
+             * @param {string} [options.portalUrl] - Base URL of the AuthChainJS portal.
+             * @param {string[]} [options.nodes] - Preferred AuthChainJS node URLs.
+             * @param {string} [options.serverUrl] - Legacy single-node option used when nodes is not supplied.
+             * @param {string[]} [options.scopes] - Profile scopes requested during login.
+             * @param {string} [options.storageKey] - localStorage key used for the host session.
+             * @param {string|Element} [options.target] - Selector or element that opens the identity popover.
+             * @param {(session: object|null) => void} [options.onAuthChange] - Callback invoked with the current session.
+             * @returns {object|null} The restored session, or null when no session exists.
+             */
             init(options = {}) {
                 state.activeNodeUrl = null
                 if (options.portalUrl) {
@@ -2079,7 +2094,7 @@
                     const el = typeof options.target === 'string'
                         ? document.querySelector(options.target)
                         : options.target
-                    // Silencioso se o elemento não existir na página
+                    // Ignore the target when the selector does not resolve to an event-capable element.
                     if (el && typeof el.addEventListener === 'function') {
                         state.targetEl = el
                         syncTargetState()
@@ -2107,10 +2122,21 @@
                 return state.session
             },
 
+            /**
+             * Return the current in-memory session or load it from localStorage.
+             * 
+             * @returns {object|null} The authenticated session, or null.
+             */
             getSession() {
                 return state.session || loadSession()
             },
 
+            /**
+             * Subscribe to authentication state changes. The callback is invoked immediately with the current session.
+             * 
+             * @param {(session: object|null) => void} cb - Session-change callback.
+             * @returns {() => boolean} A function that removes this callback from the listener set.
+             */
             onAuthChange(cb) {
                 if (typeof cb === 'function') {
                     state.listeners.add(cb)
@@ -2119,11 +2145,23 @@
                 return () => state.listeners.delete(cb)
             },
 
+            /**
+             * Start the popup authentication flow and request the configured or supplied profile scopes.
+             * 
+             * @param {object} [opts] - Login options.
+             * @param {string[]} [opts.scopes] - Profile scopes to request from the wallet.
+             * @returns {Promise<object>} Resolves with the verified session after the wallet signs the challenge.
+             */
             login(opts = {}) {
                 const scopes = Array.isArray(opts.scopes) ? opts.scopes : state.scopes
                 return openPopupHandshake({ mode: 'login', scopes })
             },
 
+            /**
+             * Open the wallet's incremental plugin-authorization flow for this website.
+             * 
+             * @returns {Promise<object>} Resolves with the updated authenticated session and authorized plugin list.
+             */
             managePlugins() {
                 return openPopupHandshake({
                     mode: 'plugins',
@@ -2132,12 +2170,23 @@
                 })
             },
 
+            /**
+             * Clear the host session, close the identity popover, and destroy the embedded messenger widget.
+             */
             logout() {
                 closePopover()
                 closeChatWidget({ destroy: true })
                 saveSession(null)
             },
 
+            /**
+             * Ask the wallet to sign an application-defined payload and return the signed result.
+             * 
+             * @param {*} payload - Data to serialize and sign.
+             * @param {object} [opts] - Signing options.
+             * @param {string} [opts.reason] - Human-readable reason shown in the wallet confirmation view.
+             * @returns {Promise<object>} Resolves with the identity, payload text, signature, and signed profile package.
+             */
             signAction(payload, opts = {}) {
                 return openPopupHandshake({
                     mode: 'sign',
@@ -2146,6 +2195,12 @@
                 })
             },
 
+            /**
+             * Ask the wallet to approve and save a plugin descriptor in its local plugin list.
+             * 
+             * @param {object} pluginDescriptor - Plugin manifest and origin information presented for approval.
+             * @returns {Promise<object>} Resolves with the plugin installation result.
+             */
             requestPluginInstall(pluginDescriptor) {
                 return openPopupHandshake({
                     mode: 'plugin',
@@ -2153,6 +2208,14 @@
                 })
             },
 
+            /**
+             * Open the P2P messenger as an embedded widget or a separate popup window.
+             * 
+             * @param {string} [targetId] - Optional hexadecimal identity ID to open directly.
+             * @param {object} [opts] - Messenger display options.
+             * @param {boolean} [opts.popup=false] - Open a separate window instead of the embedded widget.
+             * @returns {HTMLIFrameElement|Window|null} The messenger iframe, popup window, or null if the browser blocks the popup.
+             */
             openChat(targetId = '', opts = {}) {
                 if ((opts && opts.popup === true) || typeof document === 'undefined') {
                     return openChatPopupWindow(targetId)
@@ -2160,18 +2223,45 @@
                 return openChatWidget(targetId)
             },
 
+            /**
+             * Hide the embedded messenger or destroy it and remove its event listener.
+             * 
+             * @param {object} [opts] - Widget teardown options.
+             * @param {boolean} [opts.destroy=false] - When true, remove the widget and its message listener.
+             */
             closeChat(opts = {}) {
                 closeChatWidget(opts)
             },
 
+            /**
+             * Open the AuthChainJS wallet portal in a named browser window.
+             * 
+             * @returns {Window|null} The opened window, or null when blocked by the browser.
+             */
             openWallet() {
                 return window.open(`${state.portalUrl}/index.html`, 'authchain_wallet')
             },
 
+            /**
+             * Resolve a healthy AuthChainJS node, preferring the supplied URL when available.
+             * 
+             * @param {string} [preferred] - Preferred node URL to probe first.
+             * @returns {Promise<string>} The selected node base URL.
+             */
             async resolveNode(preferred) {
                 return resolveHealthyNode(preferred)
             },
 
+            /**
+             * Fetch an identity's public key from a node and verify a payload signature.
+             * 
+             * @param {string} [serverUrl] - Node base URL; a healthy configured node is selected when omitted.
+             * @param {object} data - Verification request.
+             * @param {string} data.id - AuthChain identity ID whose public key should be retrieved.
+             * @param {*} data.payload - Original payload or exact text that was signed.
+             * @param {string} data.signature - Base64URL-encoded ECDSA signature.
+             * @returns {Promise<{valid: boolean, identity?: object, error?: string}>} Verification status and public identity data when found.
+             */
             async verifySignedData(serverUrl, { id, payload, signature }) {
                 const base = (serverUrl || await resolveHealthyNode()).replace(/\/+$/, '')
                 const res = await fetch(`${base}/api/keys/${encodeURIComponent(id)}`)
