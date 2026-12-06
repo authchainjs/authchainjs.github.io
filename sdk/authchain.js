@@ -15,6 +15,9 @@
         root.AuthChain = exported.AuthChain
     }
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    /**
+     * Return the Web Crypto implementation required by the SDK.
+     */
     function getCrypto() {
         if (typeof globalThis !== 'undefined' && globalThis.crypto && globalThis.crypto.subtle) {
             return globalThis.crypto
@@ -22,6 +25,9 @@
         throw new Error('WebCrypto API (crypto.subtle) is not available in this context')
     }
 
+    /**
+     * Encode binary data as an unpadded Base64URL string.
+     */
     function arrayBufferToBase64Url(buffer) {
         const bytes = new Uint8Array(buffer)
         let binary = ''
@@ -32,6 +38,9 @@
         return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
     }
 
+    /**
+     * Decode a Base64URL string into bytes.
+     */
     function base64UrlToUint8Array(str) {
         const normalized = String(str).replace(/-/g, '+').replace(/_/g, '/')
         const padLen = (4 - (normalized.length % 4)) % 4
@@ -43,6 +52,9 @@
         return out
     }
 
+    /**
+     * Convert binary data into a lowercase hexadecimal string.
+     */
     function bufferToHex(buffer) {
         const bytes = new Uint8Array(buffer)
         let hex = ''
@@ -52,6 +64,9 @@
         return hex
     }
 
+    /**
+     * Derive an AES-256-GCM key from a passphrase using PBKDF2 and SHA-256.
+     */
     async function deriveProtectionKey(passphrase, saltBytes, iterations = 300000) {
         const crypto = getCrypto()
         const baseKey = await crypto.subtle.importKey(
@@ -75,6 +90,9 @@
         )
     }
 
+    /**
+     * Escape text for safe insertion into HTML markup.
+     */
     function escapeHtml(str) {
         return String(str == null ? '' : str)
             .replace(/&/g, '&amp;')
@@ -85,7 +103,10 @@
     }
 
     class AuthChainClient {
-        constructor(options = {}) {
+        /**
+     * Create a client configured for the AuthChainJS signaling and blockchain services.
+     */
+    constructor(options = {}) {
             const httpBase = (options.serverUrl || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000')).replace(/\/+$/, '')
             const defaultWs = httpBase.replace(/^http/i, 'ws') + '/signaling'
 
@@ -126,11 +147,17 @@
             this.onError = options.onError || ((err) => console.error('[AuthChainClient]', err))
         }
 
-        isConnected() {
+        /**
+     * Return whether the signaling WebSocket is currently open.
+     */
+    isConnected() {
             return Boolean(this.ws && this.ws.readyState === WebSocket.OPEN)
         }
 
-        static async sha256Hex(input) {
+        /**
+     * Calculate the SHA-256 digest of text or binary input and return hexadecimal output.
+     */
+    static async sha256Hex(input) {
             const crypto = getCrypto()
             const bytes = input instanceof Uint8Array
                 ? input
@@ -139,7 +166,10 @@
             return bufferToHex(digest)
         }
 
-        static async generateKeyPair({ passphrase = null, iterations = 300000 } = {}) {
+        /**
+     * Generate an ECDSA P-256 identity key pair and optionally encrypt its private JWK with a passphrase.
+     */
+    static async generateKeyPair({ passphrase = null, iterations = 300000 } = {}) {
             const crypto = getCrypto()
             const keyPair = await crypto.subtle.generateKey(
                 { name: 'ECDSA', namedCurve: 'P-256' },
@@ -180,7 +210,10 @@
             }
         }
 
-        static async unlockKeyBundle(encryptedPrivateKey, passphrase) {
+        /**
+     * Decrypt an encrypted private-key record and import its ECDSA signing key.
+     */
+    static async unlockKeyBundle(encryptedPrivateKey, passphrase) {
             const crypto = getCrypto()
             const salt = base64UrlToUint8Array(encryptedPrivateKey.salt)
             const iv = base64UrlToUint8Array(encryptedPrivateKey.iv)
@@ -209,12 +242,18 @@
             }
         }
 
-        static async unlockPrivateKey(encryptedPrivateKey, passphrase) {
+        /**
+     * Unlock an encrypted private key and return only the CryptoKey used for signing.
+     */
+    static async unlockPrivateKey(encryptedPrivateKey, passphrase) {
             const bundle = await AuthChainClient.unlockKeyBundle(encryptedPrivateKey, passphrase)
             return bundle.signingKey
         }
 
-        static async importKeyPair({ publicKeyJwk, privateKeyJwk }) {
+        /**
+     * Import public and private ECDSA P-256 keys from JWK values.
+     */
+    static async importKeyPair({ publicKeyJwk, privateKeyJwk }) {
             const crypto = getCrypto()
             const publicKey = publicKeyJwk
                 ? await crypto.subtle.importKey('jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'])
@@ -225,7 +264,10 @@
             return { publicKey, privateKey }
         }
 
-        static async signChallenge(privateKey, challengeText) {
+        /**
+     * Sign a challenge string with ECDSA P-256 and SHA-256.
+     */
+    static async signChallenge(privateKey, challengeText) {
             const crypto = getCrypto()
             const encoded = new TextEncoder().encode(String(challengeText))
             const signature = await crypto.subtle.sign(
@@ -236,12 +278,18 @@
             return arrayBufferToBase64Url(signature)
         }
 
-        static async signPayload(privateKey, payload) {
+        /**
+     * Serialize a payload when necessary and sign its exact text representation.
+     */
+    static async signPayload(privateKey, payload) {
             const text = typeof payload === 'string' ? payload : JSON.stringify(payload)
             return AuthChainClient.signChallenge(privateKey, text)
         }
 
-        static async verifyPayload(publicKeyXY, payload, signatureB64u) {
+        /**
+     * Verify a signed payload using a public P-256 key represented by its x and y coordinates.
+     */
+    static async verifyPayload(publicKeyXY, payload, signatureB64u) {
             if (!publicKeyXY || !publicKeyXY.x || !publicKeyXY.y || !signatureB64u) {
                 return false
             }
@@ -268,10 +316,16 @@
         }
 
         /**
-         * Deriva chave simétrica AES-256-GCM compartilhada usando ECDH P-256
-         * com a chave privada local e as coordenadas públicas (x, y) do contato.
+         * Derive a shared AES-256-GCM key with ECDH P-256.
+         *
+         * @param {JsonWebKey} myPrivateKeyJwk - The local private EC key in JWK format.
+         * @param {{x: string, y: string}} peerPublicXY - The peer's public P-256 coordinates.
+         * @returns {Promise<CryptoKey>} A non-extractable key for AES-GCM encryption and decryption.
          */
-        static async deriveSharedAesKey(myPrivateKeyJwk, peerPublicXY) {
+        /**
+     * Derive a shared AES-256-GCM key using ECDH P-256 and the peer's public coordinates.
+     */
+    static async deriveSharedAesKey(myPrivateKeyJwk, peerPublicXY) {
             const crypto = getCrypto()
             const cleanPrivateJwk = {
                 kty: 'EC',
@@ -309,7 +363,10 @@
             )
         }
 
-        static async encryptE2EE({ myPrivateKeyJwk, mySigningKey, peerPublicKey, data }) {
+        /**
+     * Encrypt a message for a peer with ECDH-derived AES-GCM and authenticate the envelope with ECDSA.
+     */
+    static async encryptE2EE({ myPrivateKeyJwk, mySigningKey, peerPublicKey, data }) {
             const crypto = getCrypto()
             const aesKey = await AuthChainClient.deriveSharedAesKey(myPrivateKeyJwk, peerPublicKey)
             const iv = crypto.getRandomValues(new Uint8Array(12))
@@ -328,7 +385,10 @@
             }
         }
 
-        static async decryptE2EE({ myPrivateKeyJwk, peerPublicKey, envelope, asBytes = false }) {
+        /**
+     * Verify and decrypt an E2EE envelope, returning UTF-8 text or raw bytes.
+     */
+    static async decryptE2EE({ myPrivateKeyJwk, peerPublicKey, envelope, asBytes = false }) {
             if (!envelope || !envelope.iv || !envelope.ciphertext || !envelope.signature) {
                 throw new Error('Envelope E2EE incompleto')
             }
@@ -349,7 +409,10 @@
             return asBytes ? plainBytes : new TextDecoder().decode(plainBytes)
         }
 
-        static async solveRegistrationProof({ salt, difficulty = 4, x, y, privateKey }) {
+        /**
+     * Solve the registration proof-of-work challenge and sign the resulting proof payload.
+     */
+    static async solveRegistrationProof({ salt, difficulty = 4, x, y, privateKey }) {
             const crypto = getCrypto()
             const encoder = new TextEncoder()
             const requiredPrefix = '0'.repeat(Math.max(0, difficulty))
@@ -377,7 +440,10 @@
             }
         }
 
-        async registerPublicKey(arg1, arg2, arg3) {
+        /**
+     * Register the identity's public-key coordinates with the node after solving its challenge and proof of possession.
+     */
+    async registerPublicKey(arg1, arg2, arg3) {
             const opts = (arg1 && typeof arg1 === 'object')
                 ? arg1
                 : { x: arg1, y: arg2, privateKey: arg3 }
@@ -428,7 +494,10 @@
             }
         }
 
-        async loginWithBlockchain({ id, block, x, y, privateKey }) {
+        /**
+     * Authenticate an identity against the node by signing and submitting its one-time challenge.
+     */
+    async loginWithBlockchain({ id, block, x, y, privateKey }) {
             const challengeRes = await fetch(`${this.serverUrl}/api/auth/challenge`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -464,7 +533,10 @@
             return verifyData
         }
 
-        connect(authOptions = {}) {
+        /**
+     * Open the signaling WebSocket and initialize the authenticated real-time session.
+     */
+    connect(authOptions = {}) {
             this._manualDisconnect = false
             if (this.ws) {
                 const prev = this.ws
@@ -639,21 +711,30 @@
             })
         }
 
-        setPresence(announce) {
+        /**
+     * Publish the client's presence visibility state to the signaling server.
+     */
+    setPresence(announce) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 return
             }
             this.ws.send(JSON.stringify({ action: 'setPresence', announce: Boolean(announce) }))
         }
 
-        checkPresence(ids) {
+        /**
+     * Request presence information for a list of identity IDs.
+     */
+    checkPresence(ids) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 return
             }
             this.ws.send(JSON.stringify({ action: 'checkPresence', ids: Array.isArray(ids) ? ids : [] }))
         }
 
-        sendCallRequest(targetId, payload = {}) {
+        /**
+     * Send a peer-to-peer call invitation through the signaling server.
+     */
+    sendCallRequest(targetId, payload = {}) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 throw new Error('WebSocket nao esta conectado')
             }
@@ -666,7 +747,10 @@
             }))
         }
 
-        acceptCall(targetId, payload = {}) {
+        /**
+     * Accept an incoming call invitation from a peer.
+     */
+    acceptCall(targetId, payload = {}) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 throw new Error('WebSocket nao esta conectado')
             }
@@ -679,7 +763,10 @@
             }))
         }
 
-        rejectCall(targetId, reason = 'rejected') {
+        /**
+     * Reject an incoming call invitation and provide a reason.
+     */
+    rejectCall(targetId, reason = 'rejected') {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 return
             }
@@ -692,7 +779,10 @@
             }))
         }
 
-        announceRoom({ roomToken = 'default-room', broadcaster = null, credential = null } = {}) {
+        /**
+     * Announce or join a signaling room using its token and optional broadcaster credentials.
+     */
+    announceRoom({ roomToken = 'default-room', broadcaster = null, credential = null } = {}) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 throw new Error('WebSocket nao esta conectado')
             }
@@ -709,7 +799,10 @@
             return id
         }
 
-        async connectToPeer(targetId, { channelLabel = 'authchain-data' } = {}) {
+        /**
+     * Establish a WebRTC data-channel connection to a peer identity.
+     */
+    async connectToPeer(targetId, { channelLabel = 'authchain-data' } = {}) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 throw new Error('WebSocket nao esta conectado')
             }
@@ -741,16 +834,25 @@
             return channel
         }
 
-        isPeerOpen(targetId) {
+        /**
+     * Return whether an open data channel exists for the specified peer.
+     */
+    isPeerOpen(targetId) {
             const channel = this.dataChannels.get(targetId)
             return Boolean(channel && channel.readyState === 'open')
         }
 
-        disconnectPeer(targetId) {
+        /**
+     * Close and remove the WebRTC connection associated with a peer.
+     */
+    disconnectPeer(targetId) {
             this._cleanupPeer(targetId)
         }
 
-        sendData(targetId, payload) {
+        /**
+     * Send a payload through an established peer data channel.
+     */
+    sendData(targetId, payload) {
             const channel = this.dataChannels.get(targetId)
             if (!channel || channel.readyState !== 'open') {
                 throw new Error(`DataChannel com ${targetId} nao esta aberto`)
@@ -776,7 +878,10 @@
             }
         }
 
-        async sendChunkedEnvelope(targetId, envelopeObj, onProgress) {
+        /**
+     * Transmit a large encrypted envelope in chunks and optionally report transfer progress.
+     */
+    async sendChunkedEnvelope(targetId, envelopeObj, onProgress) {
             const channel = this.dataChannels.get(targetId)
             if (!channel || channel.readyState !== 'open') {
                 throw new Error(`DataChannel com ${targetId} nao esta aberto`)
@@ -811,11 +916,17 @@
             }
         }
 
-        _getSelfSignalId() {
+        /**
+     * Resolve the signaling identifier associated with the current authenticated session.
+     */
+    _getSelfSignalId() {
             return this.broadcasterId || (this.identity && this.identity.id) || this.socketId
         }
 
-        _createPeerConnection(remoteId, { keepPendingCandidates = false } = {}) {
+        /**
+     * Create and configure the RTCPeerConnection used for a remote peer.
+     */
+    _createPeerConnection(remoteId, { keepPendingCandidates = false } = {}) {
             this._cleanupPeer(remoteId, { clearCandidates: !keepPendingCandidates })
             const pc = new RTCPeerConnection({ iceServers: this.iceServers })
             this.peers.set(remoteId, pc)
@@ -855,7 +966,10 @@
             return pc
         }
 
-        _wireDataChannel(remoteId, channel) {
+        /**
+     * Attach lifecycle and message handlers to a peer data channel.
+     */
+    _wireDataChannel(remoteId, channel) {
             this.dataChannels.set(remoteId, channel)
             channel.onopen = () => {
                 if (this.dataChannels.get(remoteId) !== channel) return
@@ -899,7 +1013,10 @@
             }
         }
 
-        async _queueOrAddCandidate(remoteId, candidateInit) {
+        /**
+     * Add an ICE candidate immediately or queue it until the remote description is ready.
+     */
+    async _queueOrAddCandidate(remoteId, candidateInit) {
             const pc = this.peers.get(remoteId)
             if (!pc || !pc.remoteDescription || !pc.remoteDescription.type) {
                 const list = this.pendingCandidates.get(remoteId) || []
@@ -912,7 +1029,10 @@
             } catch (_) {}
         }
 
-        async _drainPendingCandidates(remoteId, pc) {
+        /**
+     * Apply queued ICE candidates after the remote description has been installed.
+     */
+    async _drainPendingCandidates(remoteId, pc) {
             const queued = this.pendingCandidates.get(remoteId)
             if (!queued || !queued.length) return
             this.pendingCandidates.delete(remoteId)
@@ -924,7 +1044,10 @@
             }
         }
 
-        async _handleIncomingOffer(remoteId, sdpOffer) {
+        /**
+     * Handle an incoming WebRTC offer and return the local negotiation response.
+     */
+    async _handleIncomingOffer(remoteId, sdpOffer) {
             const existingPc = this.peers.get(remoteId)
             if (existingPc && existingPc.signalingState === 'have-local-offer') {
                 const selfId = String(this._getSelfSignalId() || '')
@@ -950,7 +1073,10 @@
             }
         }
 
-        _cleanupPeer(remoteId, { clearCandidates = true } = {}) {
+        /**
+     * Release peer connection resources and optionally discard queued ICE candidates.
+     */
+    _cleanupPeer(remoteId, { clearCandidates = true } = {}) {
             if (clearCandidates) {
                 this.pendingCandidates.delete(remoteId)
             }
@@ -966,7 +1092,10 @@
             }
         }
 
-        disconnect() {
+        /**
+     * Close the signaling socket and all active peer connections.
+     */
+    disconnect() {
             this._manualDisconnect = true
             this.pendingCandidates.clear()
             for (const remoteId of Array.from(this.peers.keys())) {
