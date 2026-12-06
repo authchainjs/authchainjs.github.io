@@ -614,7 +614,8 @@
     authorizePlugins,
     getInstalledPlugins,
     openPlugin,
-    uninstallPlugin
+    uninstallPlugin,
+    editPluginPermissions
   } from 'https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs';
 
   const pluginsNav = document.getElementById('navPlugins');
@@ -696,7 +697,7 @@
 
       const open = document.createElement('button');
       open.type = 'button';
-      open.className = 'btn btn-primary';
+      open.className = 'btn btn-primary plugin-action-btn';
       open.textContent = 'Abrir';
       open.addEventListener('click', () => {
         openPlugin({
@@ -706,9 +707,30 @@
         });
       });
 
+      const permissions = document.createElement('button');
+      permissions.type = 'button';
+      permissions.className = 'plugin-permissions-btn';
+      permissions.title = 'Editar permissões';
+      permissions.setAttribute('aria-label', `Editar permissões de ${plugin.manifest.name || plugin.key}`);
+      permissions.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"></circle><path d="M12 10.5v6"></path><path d="M12 7.5h.01"></path></svg>';
+      permissions.addEventListener('click', async () => {
+        permissions.disabled = true;
+        try {
+          const updated = await editPluginPermissions(plugin.key);
+          if (updated !== null) {
+            await refreshInstalledPlugins();
+            setPluginsNotice('Permissões atualizadas.', 'ok');
+          }
+        } catch (error) {
+          setPluginsNotice(error.message || 'Não foi possível editar as permissões.', 'error');
+        } finally {
+          permissions.disabled = false;
+        }
+      });
+
       const remove = document.createElement('button');
       remove.type = 'button';
-      remove.className = 'btn btn-danger';
+      remove.className = 'btn btn-danger plugin-action-btn';
       remove.textContent = 'Excluir';
       remove.addEventListener('click', async () => {
         const pluginName = plugin.manifest.name || plugin.key;
@@ -729,7 +751,7 @@
         }
       });
 
-      actions.append(open, remove);
+      actions.append(open, permissions, remove);
       item.append(info, actions);
       pluginsList.appendChild(item);
     });
