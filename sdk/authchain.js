@@ -1010,7 +1010,7 @@
             portalUrl: detectDefaultPortalUrl(),
             nodes: [DEFAULT_BACKBONE_URL],
             activeNodeUrl: null,
-            scopes: ['nickname', 'avatar', 'publicEmail', 'links'],
+            scopes: ['nickname', 'avatar', 'publicEmail', 'links', 'plugins'],
             storageKey: 'authchain_site_session_v1',
             session: null,
             targetEl: null,
@@ -1327,7 +1327,26 @@
                                     throw new Error('Assinatura do perfil inválida')
                                 }
                                 const parsedProfile = JSON.parse(msg.profileText)
+                                if (parsedProfile.origin !== window.location.origin || parsedProfile.id !== verifyData.id) {
+                                    throw new Error('O pacote de perfil não corresponde a este anfitrião ou identidade.')
+                                }
                                 verifiedProfile = parsedProfile.profile || {}
+                                var verifiedPlugins = Array.isArray(parsedProfile.plugins)
+                                    ? parsedProfile.plugins.filter(plugin =>
+                                        plugin && typeof plugin === 'object' &&
+                                        typeof plugin.key === 'string' &&
+                                        plugin.manifest && typeof plugin.manifest === 'object' &&
+                                        !Array.isArray(plugin.manifest)
+                                    ).map(plugin => ({
+                                        key: plugin.key,
+                                        manifest: plugin.manifest,
+                                        granted: Array.isArray(plugin.granted)
+                                            ? plugin.granted.filter(permission => typeof permission === 'string')
+                                            : []
+                                    }))
+                                    : []
+                            } else {
+                                var verifiedPlugins = []
                             }
 
                             const session = {
@@ -1339,7 +1358,7 @@
                                 profile: verifiedProfile,
                                 profileText: msg.profileText || null,
                                 profileSignature: msg.profileSignature || null,
-                                plugins: Array.isArray(msg.plugins) ? msg.plugins : [],
+                                plugins: verifiedPlugins,
                                 authenticatedAt: Date.now()
                             }
                             saveSession(session)
