@@ -12,18 +12,18 @@
   <div class="popup-wrap">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
       <strong style="font-size:17px;">AuthChainJS</strong>
-      <span class="meta-line mono" id="originBadge">Origem inválida</span>
+      <span class="meta-line mono" id="originBadge">Invalid origin</span>
     </div>
 
     <div id="popupNotice" class="notice hidden" role="status" aria-live="polite"></div>
 
-    <!-- ONBOARDING: PRIMEIRA VISITA SEM CARTEIRA -->
+    <!-- ONBOARDING: FIRST VISIT WITHOUT A WALLET -->
     <section id="viewOnboard" class="panel hidden">
       <div class="panel-header">
-        <h1 class="panel-title">Criar Identidade Rápida</h1>
+        <h1 class="panel-title">Create a Quick Identity</h1>
         <span class="meta-line">1ª visita</span>
       </div>
-      <p class="meta-line" style="margin-top:0;">Você ainda não tem uma carteira AuthChainJS neste navegador. Crie agora ou importe seu backup para continuar.</p>
+      <p class="meta-line" style="margin-top:0;">You don't have an AuthChainJS wallet in this browser yet. Create one now or import your backup to continue.</p>
       <div class="account-banner" style="padding:14px 16px;margin-bottom:16px;">
         <button
           type="button"
@@ -43,7 +43,7 @@
           </span>
         </button>
         <div class="account-banner-info">
-          <div class="account-name" id="obBannerTitle" style="font-size:16px;">Nova Identidade</div>
+          <div class="account-name" id="obBannerTitle" style="font-size:16px;">New Identity</div>
           <div class="account-alias mono">Toque no avatar para escolher uma foto</div>
         </div>
       </div>
@@ -56,7 +56,7 @@
         tabindex="-1"
       />
       <div class="field">
-        <label for="obNickname">Nome de usuário</label>
+        <label for="obNickname">Username</label>
         <input id="obNickname" type="text" maxlength="80" placeholder="Ex.: Visitante" />
       </div>
       <div class="field">
@@ -64,11 +64,11 @@
         <input id="obPassphrase" type="password" autocomplete="new-password" placeholder="Senha para proteger sua chave local" />
       </div>
       <div class="field">
-        <label for="obNode">Nó AuthChainJS</label>
+        <label for="obNode">AuthChainJS Node</label>
         <input id="obNode" type="url" />
       </div>
       <div class="btn-row" style="margin-bottom:12px;">
-        <button type="button" id="btnOnboardCreate" class="btn btn-primary" style="flex:1;">Criar Carteira e Continuar</button>
+        <button type="button" id="btnOnboardCreate" class="btn btn-primary" style="flex:1;">Create Wallet & Continue</button>
       </div>
       <div class="field" style="margin-bottom:0;">
         <label for="obImportFile">Ou importar Backup JSON existente</label>
@@ -79,63 +79,63 @@
     <!-- LOGIN / SCOPES -->
     <section id="viewLogin" class="panel hidden">
       <div class="panel-header">
-        <h1 class="panel-title">Confirmar Identidade</h1>
+        <h1 class="panel-title">Confirm Identity</h1>
         <span class="meta-line mono" id="loginBlockMeta"></span>
       </div>
-      <p style="margin-top:0;font-size:14px;">O site <strong id="loginTargetSite"></strong> solicita autenticação com sua carteira <strong id="loginNickView"></strong>.</p>
+      <p style="margin-top:0;font-size:14px;">O site <strong id="loginTargetSite"></strong> is requesting authentication with your wallet <strong id="loginNickView"></strong>.</p>
       <div class="field">
         <label>Dados autorizados para compartilhar neste site:</label>
         <div id="scopesChecklist"></div>
       </div>
       <div class="field" id="pluginShareField">
-        <label>Plugins que este site poderá utilizar:</label>
-        <p class="meta-line" style="margin:0 0 8px;">Selecione somente os plugins que deseja compartilhar com esta origem. Suas permissões atuais serão preservadas.</p>
+        <label>Plugins this site will be able to use:</label>
+        <p class="meta-line" style="margin:0 0 8px;">Select only the plugins you want to share with this origin. Your current permissions will be preserved.</p>
         <div id="pluginsChecklist" class="plugin-share-list"></div>
       </div>
       <div class="field" id="loginPassField">
         <label for="loginPassphrase">Digite sua passphrase para assinar o desafio</label>
-        <input id="loginPassphrase" type="password" autocomplete="current-password" placeholder="Sua senha da carteira" />
+        <input id="loginPassphrase" type="password" autocomplete="current-password" placeholder="Your wallet passphrase" />
       </div>
-      <div id="loginUnlockedHint" class="notice ok hidden">Sessão desbloqueada neste navegador. Clique abaixo para autorizar.</div>
+      <div id="loginUnlockedHint" class="notice ok hidden">Session unlocked in this browser. Click below to authorize.</div>
       <div class="btn-row">
-        <button type="button" id="btnCancelLogin" class="btn">Cancelar</button>
-        <button type="button" id="btnApproveLogin" class="btn btn-primary" style="flex:1;">Autorizar e Entrar</button>
+        <button type="button" id="btnCancelLogin" class="btn">Cancel</button>
+        <button type="button" id="btnApproveLogin" class="btn btn-primary" style="flex:1;">Authorize & Sign In</button>
       </div>
     </section>
 
-    <!-- SIGN ACTION (COMENTÁRIOS, ETC.) -->
+    <!-- SIGN ACTION (COMMENTS, ETC.) -->
     <section id="viewSign" class="panel hidden">
       <div class="panel-header">
-        <h1 class="panel-title">Assinar Ação</h1>
+        <h1 class="panel-title">Sign Action</h1>
         <span class="meta-line">ECDSA P-256</span>
       </div>
       <p style="margin-top:0;font-size:14px;" id="signReasonText"></p>
       <div class="field">
-        <label>Conteúdo que será assinado:</label>
+        <label>Content to be signed:</label>
         <pre class="code-box" id="signPayloadPreview"></pre>
       </div>
       <div class="field" id="signPassField">
-        <label for="signPassphrase">Passphrase da carteira</label>
+        <label for="signPassphrase">Wallet passphrase</label>
         <input id="signPassphrase" type="password" autocomplete="current-password" placeholder="Digite sua senha para assinar" />
       </div>
-      <div id="signUnlockedHint" class="notice ok hidden">Sessão desbloqueada neste navegador. Clique abaixo para assinar.</div>
+      <div id="signUnlockedHint" class="notice ok hidden">Session unlocked in this browser. Click below to sign.</div>
       <div class="btn-row">
-        <button type="button" id="btnCancelSign" class="btn">Cancelar</button>
-        <button type="button" id="btnApproveSign" class="btn btn-primary" style="flex:1;">Assinar Ação</button>
+        <button type="button" id="btnCancelSign" class="btn">Cancel</button>
+        <button type="button" id="btnApproveSign" class="btn btn-primary" style="flex:1;">Sign Action</button>
       </div>
     </section>
 
     <!-- PLUGIN LINK (plugaddin.github.io) -->
     <section id="viewPlugin" class="panel hidden">
       <div class="panel-header">
-        <h1 class="panel-title">Vincular Plugin à Carteira</h1>
+        <h1 class="panel-title">Link Plugin to Wallet</h1>
         <span class="meta-line">plugins[]</span>
       </div>
-      <p style="margin-top:0;font-size:14px;">O site solicita adicionar ou atualizar este plugin na sua carteira local:</p>
+      <p style="margin-top:0;font-size:14px;">This site is requesting to add or update this plugin in your local wallet:</p>
       <pre class="code-box" id="pluginPreviewBox" style="margin-bottom:14px;"></pre>
       <div class="btn-row">
         <button type="button" id="btnCancelPlugin" class="btn">Recusar</button>
-        <button type="button" id="btnApprovePlugin" class="btn btn-primary" style="flex:1;">Permitir e Salvar na Carteira</button>
+        <button type="button" id="btnApprovePlugin" class="btn btn-primary" style="flex:1;">Allow & Save to Wallet</button>
       </div>
     </section>
   </div>
@@ -144,11 +144,11 @@
   <script src="./wallet-store.js"></script>
   <script>
     const SCOPE_LABELS = {
-      nickname: 'Apelido (Nickname)',
-      avatar: 'Imagem de Avatar',
-      publicEmail: 'E-mail público',
-      links: 'Links sociais e site',
-      plugins: 'Compartilhar plugins selecionados'
+      nickname: 'Nickname',
+      avatar: 'Avatar Image',
+      publicEmail: 'Public Email',
+      links: 'Social Links & Website',
+      plugins: 'Share Selected Plugins'
     };
 
     const PLUGGEDING_SDK_URL = 'https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs';
@@ -182,9 +182,9 @@
         .filter(s => Object.prototype.hasOwnProperty.call(SCOPE_LABELS, s))
     ));
     const excludedPluginKeys = Array.from(new Set((params.get('excluded') || '').split(',').filter(key => /^[A-Za-z0-9._:@/-]{1,160}$/.test(key))));
-    const reasonParam = WalletStore.cleanText(params.get('reason') || 'Assinar ação criptográfica', 200);
+    const reasonParam = WalletStore.cleanText(params.get('reason') || 'Sign Cryptographic Action', 200);
 
-    document.getElementById('originBadge').textContent = validatedTargetOrigin || 'Origem inválida';
+    document.getElementById('originBadge').textContent = validatedTargetOrigin || 'Invalid origin';
     const noticeEl = document.getElementById('popupNotice');
     function showMsg(msg, kind = 'info') {
       noticeEl.textContent = msg;
@@ -210,7 +210,7 @@
 
     function failClosedIfUntrustedOrigin() {
       if (hasTrustedOpener()) return false;
-      showMsg('Origem da janela solicitante ausente ou inválida. Feche esta janela e tente novamente pelo site de origem.', 'error');
+      showMsg('The requesting window origin is missing or invalid. Close this window and try again from the originating website.', 'error');
       ['btnOnboardCreate', 'btnApproveLogin', 'btnApproveSign', 'btnApprovePlugin'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.disabled = true;
@@ -222,7 +222,7 @@
       if (installedPlugins.length) return installedPlugins;
       const module = await import(PLUGGEDING_SDK_URL);
       if (typeof module.getInstalledPlugins !== 'function') {
-        throw new Error('Não foi possível consultar os plugins instalados.');
+        throw new Error('Could not load installed plugins.');
       }
       installedPlugins = await module.getInstalledPlugins();
       return installedPlugins;
@@ -238,8 +238,8 @@
         const empty = document.createElement('p');
         empty.className = 'meta-line';
         empty.textContent = mode === 'plugins'
-          ? 'Todos os plugins instalados já estão autorizados para este site.'
-          : 'Nenhum plugin instalado nesta carteira.';
+          ? 'All installed plugins are already authorized for this website.'
+          : 'No plugins are installed in this wallet.';
         listEl.appendChild(empty);
         return;
       }
@@ -359,9 +359,9 @@
             document.getElementById('pluginsChecklist').textContent = '';
             const message = document.createElement('p');
             message.className = 'meta-line';
-            message.textContent = 'Não foi possível carregar os plugins instalados. Atualize a página e tente novamente.';
+            message.textContent = 'Could not load installed plugins. Refresh the page and try again.';
             document.getElementById('pluginsChecklist').appendChild(message);
-            showMsg(error.message || 'Falha ao consultar plugins instalados.', 'error');
+            showMsg(error.message || 'Failed to retrieve installed plugins.', 'error');
           }
         }
         updatePluginSelectionState();
@@ -397,12 +397,12 @@
         document.getElementById('signReasonText').textContent = `${validatedTargetOrigin} — ${reasonParam}`;
         document.getElementById('signPayloadPreview').textContent = pendingSignPayload
           ? (typeof pendingSignPayload === 'string' ? pendingSignPayload : JSON.stringify(pendingSignPayload, null, 2))
-          : 'Aguardando dados do site...';
+          : 'Waiting for website data...';
         document.getElementById('viewSign').classList.remove('hidden');
       } else if (mode === 'plugin') {
         document.getElementById('pluginPreviewBox').textContent = pendingPluginObj
           ? JSON.stringify(pendingPluginObj, null, 2)
-          : 'Aguardando manifesto do plugin...';
+          : 'Waiting for plugin manifest...';
         document.getElementById('viewPlugin').classList.remove('hidden');
       }
     }
@@ -412,7 +412,7 @@
     document.getElementById('btnPickObAvatar').onclick = () => obAvatarFileInput.click();
     document.getElementById('obNickname').addEventListener('input', (e) => {
       const clean = WalletStore.cleanText(e.target.value, 80);
-      document.getElementById('obBannerTitle').textContent = clean || 'Nova Identidade';
+      document.getElementById('obBannerTitle').textContent = clean || 'New Identity';
     });
     obAvatarFileInput.onchange = async (e) => {
       const file = e.target.files && e.target.files[0];
@@ -420,7 +420,7 @@
       try {
         const resized = await WalletStore.resizeImageToDataUrl(file, 128);
         const safe = WalletStore.sanitizeAvatarUrl(resized);
-        if (!safe) throw new Error('Imagem de avatar inválida.');
+        if (!safe) throw new Error('Invalid avatar image.');
         pendingObAvatar = safe;
         const box = document.getElementById('obAvatarBox');
         box.textContent = '';
@@ -447,10 +447,10 @@
       const nodeUrl = WalletStore.sanitizeNodeUrl(rawNodeUrl);
 
       if (rawNodeUrl && !nodeUrl) {
-        return showMsg('URL do nó inválida. Informe um endereço http(s) válido.', 'error');
+        return showMsg('Invalid node URL. Enter a valid HTTP(S) address.', 'error');
       }
       if (!passphrase || passphrase.length < 4) {
-        return showMsg('Defina uma senha com pelo menos 4 caracteres.', 'error');
+        return showMsg('Set a passphrase of at least 4 characters.', 'error');
       }
       btn.disabled = true;
       try {
@@ -458,14 +458,14 @@
         if (nodeUrl && !w.nodes.includes(nodeUrl)) w.nodes.unshift(nodeUrl);
         WalletStore.saveWallet(w);
         const resolvedNode = await WalletStore.resolveNodeUrl(nodeUrl);
-        showMsg('Criando identidade local...', 'info');
+        showMsg('Creating local identity...', 'info');
         const gen = await AuthChainClient.generateKeyPair({ passphrase });
         const client = new AuthChainClient({ serverUrl: resolvedNode });
         const reg = await client.registerPublicKey({
           x: gen.x,
           y: gen.y,
           privateKey: gen.keyPair.privateKey,
-          onChallenge: () => showMsg('Registrando chave pública na rede...', 'info')
+          onChallenge: () => showMsg('Registering public key on the network...', 'info')
         });
         w.identity = { id: reg.id, block: reg.block, x: reg.x, y: reg.y };
         w.encryptedPrivateKey = gen.encryptedPrivateKey;
@@ -484,10 +484,10 @@
         if (typeof WalletStore.saveSessionKeys === 'function') {
           await WalletStore.saveSessionKeys(reg.id, activeSigningBundle).catch(() => {});
         }
-        showMsg(`Identidade criada no Bloco #${reg.block}! Revise os dados e plugins que deseja compartilhar.`, 'ok');
+        showMsg(`Identity created in Block #${reg.block}! Revise os dados e plugins que deseja compartilhar.`, 'ok');
         await showModeView();
       } catch (err) {
-        showMsg(err.message || 'Erro ao criar carteira', 'error');
+        showMsg(err.message || 'Wallet creation failed', 'error');
       } finally {
         btn.disabled = false;
       }
@@ -500,10 +500,10 @@
         const parsed = JSON.parse(await file.text());
         const normalized = WalletStore.normalizeWallet(parsed);
         if (!normalized.identity || !normalized.encryptedPrivateKey) {
-          throw new Error('Backup JSON inválido ou incompatível.');
+          throw new Error('Invalid or incompatible JSON backup.');
         }
         WalletStore.saveWallet(normalized);
-        showMsg('Carteira importada! Digite sua senha para continuar.', 'ok');
+        showMsg('Wallet imported! Enter your passphrase to continue.', 'ok');
         showModeView();
       } catch (err) {
         showMsg(err.message, 'error');
@@ -514,7 +514,7 @@
 
     async function startLoginHandshake(passOverride) {
       if (!hasTrustedOpener()) {
-        throw new Error('Janela solicitante inválida.');
+        throw new Error('Invalid requesting window.');
       }
       const w = WalletStore.loadWallet();
       const passEl = document.getElementById('loginPassphrase');
@@ -562,13 +562,13 @@
         await startLoginHandshake();
       } catch (_) {
         btn.disabled = false;
-        showMsg('Senha incorreta ou falha ao desbloquear chave.', 'error');
+        showMsg('Incorrect passphrase or failed to unlock key.', 'error');
       }
     };
 
-    document.getElementById('btnCancelLogin').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Login recusado pelo usuário' });
+    document.getElementById('btnCancelLogin').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Sign-in declined by user' });
     document.getElementById('btnCancelSign').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Assinatura cancelada' });
-    document.getElementById('btnCancelPlugin').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Plugin recusado' });
+    document.getElementById('btnCancelPlugin').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Plugin declined' });
 
     document.getElementById('btnApproveSign').onclick = async () => {
       if (!hasTrustedOpener()) return;
@@ -602,20 +602,20 @@
         });
       } catch (_) {
         btn.disabled = false;
-        showMsg('Senha incorreta ou falha ao assinar.', 'error');
+        showMsg('Incorrect passphrase or signing failed.', 'error');
       }
     };
 
     document.getElementById('btnApprovePlugin').onclick = () => {
       if (!hasTrustedOpener()) return;
       if (!pendingPluginObj || typeof pendingPluginObj !== 'object' || !pendingPluginObj.id) {
-        return showMsg('Manifesto de plugin inválido.', 'error');
+        return showMsg('Invalid plugin manifest.', 'error');
       }
       const cleanId = WalletStore.cleanText(String(pendingPluginObj.id), 80);
       const pluginOrigin = WalletStore.sanitizeNodeUrl(String(pendingPluginObj.origin || validatedTargetOrigin));
       const pluginEntryUrl = WalletStore.sanitizeHttpUrl(String(pendingPluginObj.entryUrl || ''), 512);
       if (!/^[A-Za-z0-9._-]{1,80}$/.test(cleanId) || !pluginOrigin) {
-        return showMsg('Dados de origem ou ID do plugin inválidos.', 'error');
+        return showMsg('Invalid origin data or plugin ID.', 'error');
       }
       const w = WalletStore.loadWallet();
       const idx = w.plugins.findIndex(p => p.id === cleanId);
@@ -647,7 +647,7 @@
       if (msg.type === 'AUTHCHAIN_SIGN_CHALLENGE' && activeSigningBundle) {
         if (typeof msg.challenge !== 'string' || !msg.challenge || msg.challenge.length > 1024 ||
             typeof msg.challengeId !== 'string' || !msg.challengeId || msg.challengeId.length > 256) {
-          showMsg('Desafio de autenticação inválido recebido do site.', 'error');
+          showMsg('Received an invalid authentication challenge from the website.', 'error');
           return;
         }
         try {
