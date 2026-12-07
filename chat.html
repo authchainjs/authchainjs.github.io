@@ -2844,7 +2844,7 @@
         setTimeout(() => setToast(''), 2500);
         return;
       }
-      const isFirefox = /Firefox\\/|FxiOS\\//i.test(navigator.userAgent);
+      const isFirefox = /Firefox|FxiOS/i.test(navigator.userAgent);
       const audioMimeType = isFirefox ? 'audio/ogg;codecs=opus' : 'audio/webm;codecs=opus';
       if (!window.MediaRecorder || !MediaRecorder.isTypeSupported || !MediaRecorder.isTypeSupported(audioMimeType)) {
         setToast(isFirefox
