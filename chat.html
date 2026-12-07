@@ -2842,20 +2842,23 @@
         setTimeout(() => setToast(''), 2500);
         return;
       }
+      const audioMimeType = 'audio/webm;codecs=opus';
+      if (!window.MediaRecorder || !MediaRecorder.isTypeSupported || !MediaRecorder.isTypeSupported(audioMimeType)) {
+        setToast('This browser does not support WebM audio with Opus.');
+        setTimeout(() => setToast(''), 3500);
+        return;
+      }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
         recordedChunks = [];
-        const recOptions = { audioBitsPerSecond: 24000 };
-        if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
-          recOptions.mimeType = 'audio/webm;codecs=opus';
-        }
+        const recOptions = { mimeType: audioMimeType, audioBitsPerSecond: 24000 };
         mediaRecorder = new MediaRecorder(stream, recOptions);
         mediaRecorder.ondataavailable = (ev) => {
           if (ev.data.size > 0) recordedChunks.push(ev.data);
         };
         mediaRecorder.onstop = async () => {
           stream.getTracks().forEach(t => t.stop());
-          const blob = new Blob(recordedChunks, { type: (mediaRecorder && mediaRecorder.mimeType) || 'audio/webm' });
+          const blob = new Blob(recordedChunks, { type: (mediaRecorder && mediaRecorder.mimeType) || audioMimeType });
           const dataUrl = await new Promise((res) => {
             const r = new FileReader();
             r.onload = () => res(r.result);
