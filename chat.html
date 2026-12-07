@@ -267,6 +267,8 @@
     let activePeerId = initialTargetId || '';
     const peerPresence = new Map();
     const tempTrustedKeys = new Map();
+    alert('Messenger atualizado: gravação de áudio configurada para OGG/Opus.');
+
     const processedInboundIds = new Set();
     const lastCallAttemptAt = new Map();
     const flushingPeers = new Set();
@@ -2842,7 +2844,7 @@
         setTimeout(() => setToast(''), 2500);
         return;
       }
-      const audioMimeType = 'audio/webm;codecs=opus';
+      const audioMimeType = 'audio/ogg;codecs=opus';
       if (!window.MediaRecorder || !MediaRecorder.isTypeSupported || !MediaRecorder.isTypeSupported(audioMimeType)) {
         setToast('This browser does not support WebM audio with Opus.');
         setTimeout(() => setToast(''), 3500);
