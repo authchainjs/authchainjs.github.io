@@ -1,12 +1,8 @@
 /**
- * @fileoverview AuthChainJS browser SDK: identity cryptography, node authentication, signaling, WebRTC peer transport, and host-site integration.
- *
- * @module AuthChainJS
- * - ECDSA P-256 KeyGen & PBKDF2+Salt Encrypted Storage
- * - End-to-End Encryption (ECDH P-256 + AES-256-GCM + ECDSA Auth)
- * - WebRTC DataChannel P2P Messaging (with Chunked Media + Backpressure)
- * - Multi-Page Site Integration (AuthChain.init, Popup Auth, Action Signing, Plugin Linking & User Popover Card)
- * @license The MIT License (MIT)
+ * @file sdk/authchain.js
+ * @description Browser SDK for identity cryptography, node authentication, signaling, WebRTC transport, and host-site integration.
+ * @license The MIT License (MIT) - [https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE]
+ * @copyright Copyright (c) 2026 Lauro Moraes - [https://github.com/subversivo58]
  */
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
