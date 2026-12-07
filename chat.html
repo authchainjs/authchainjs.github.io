@@ -1242,7 +1242,7 @@
         if (durationFixDone) return;
         durationFixDone = true;
         durationFixRunning = false;
-        audio.currentTime = 0;
+        // audio.currentTime = 0;
         showTotal();
         setProgress(0);
       };
@@ -1255,7 +1255,7 @@
         }
         if (durationFixDone || durationFixRunning) return;
         durationFixRunning = true;
-        audio.currentTime = 1e101;
+        // audio.currentTime = 1e101;
       });
 
       // Complete the seek on any event that exposes the actual duration. When audio is paused,
@@ -1295,42 +1295,7 @@
 
       btn.addEventListener('click', () => {
         if (audio.paused) {
-          const source = audio.currentSrc || audio.src || url;
-          const dataUrlMatch = /^data:([^;,]+)/i.exec(source);
-          const diagnostics = {
-            source: source.startsWith('data:') ? 'data URL' : source,
-            mimeType: dataUrlMatch ? dataUrlMatch[1] : (audio.type || 'not exposed'),
-            dataUrlLength: source.startsWith('data:') ? source.length : null,
-            readyState: audio.readyState,
-            readyStateLabel: ['HAVE_NOTHING', 'HAVE_METADATA', 'HAVE_CURRENT_DATA', 'HAVE_FUTURE_DATA', 'HAVE_ENOUGH_DATA'][audio.readyState] || 'unknown',
-            networkState: audio.networkState,
-            networkStateLabel: ['NETWORK_EMPTY', 'NETWORK_IDLE', 'NETWORK_LOADING', 'NETWORK_NO_SOURCE'][audio.networkState] || 'unknown',
-            duration: Number.isNaN(audio.duration) ? 'NaN' : audio.duration,
-            currentTime: audio.currentTime,
-            paused: audio.paused,
-            canPlayType: {
-              webm: audio.canPlayType('audio/webm'),
-              opus: audio.canPlayType('audio/webm; codecs="opus"'),
-              ogg: audio.canPlayType('audio/ogg'),
-              mp3: audio.canPlayType('audio/mpeg'),
-              wav: audio.canPlayType('audio/wav')
-            },
-            mediaError: audio.error ? {
-              code: audio.error.code,
-              message: audio.error.message || ''
-            } : null
-          };
-          alert('Informações do áudio antes de reproduzir:\\n' + JSON.stringify(diagnostics, null, 2));
-          audio.play().catch((error) => {
-            const details = {
-              name: error && error.name,
-              message: error && error.message,
-              code: error && error.code,
-              stack: error && error.stack,
-              error: String(error)
-            };
-            alert('Falha ao iniciar a reprodução:\\n' + JSON.stringify(details, null, 2));
-          });
+          audio.play().catch(() => {});
         } else {
           audio.pause();
         }
@@ -1341,7 +1306,7 @@
         const rect = wave.getBoundingClientRect();
         const ratio = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0;
         const clamped = Math.max(0, Math.min(1, ratio));
-        audio.currentTime = clamped * audio.duration;
+        // audio.currentTime = clamped * audio.duration;
         setProgress(clamped);
         timeEl.textContent = formatAudioTime(audio.currentTime);
       });
