@@ -231,6 +231,7 @@
   <script src="./sdk/authchain.js"></script>
   <script src="./wallet-store.js"></script>
   <script>
+    alert('Teste 1: página do Messenger carregada.');
     /**
      * @fileoverview AuthChainJS messenger page: wallet session handling, peer discovery,
      * WebRTC messaging, offline outbox, presence, calls, and media attachments.
@@ -1276,7 +1277,7 @@
         const rect = wave.getBoundingClientRect();
         const ratio = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0;
         const clamped = Math.max(0, Math.min(1, ratio));
-        // audio.currentTime = clamped * audio.duration;
+        audio.currentTime = clamped * audio.duration;
         setProgress(clamped);
         timeEl.textContent = formatAudioTime(audio.currentTime);
       });
