@@ -1235,6 +1235,8 @@
       };
 
       audio.addEventListener('loadedmetadata', showTotal);
+      audio.addEventListener('durationchange', showTotal);
+      audio.addEventListener('loadeddata', showTotal);
 
       audio.addEventListener('timeupdate', () => {
         if (!audio.paused) {
@@ -1253,6 +1255,7 @@
         if (hasDuration()) timeEl.textContent = formatAudioTime(audio.currentTime);
       });
       audio.addEventListener('ended', () => {
+        audio.currentTime = 0;
         btn.textContent = '▶';
         btn.setAttribute('aria-label', 'Reproduzir');
         setProgress(0);
