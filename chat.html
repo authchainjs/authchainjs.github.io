@@ -1295,7 +1295,9 @@
 
       btn.addEventListener('click', () => {
         if (audio.paused) {
-          audio.play().catch(() => {});
+          audio.play().catch((error) => {
+            alert(JSON.stringify(error, Object.getOwnPropertyNames(error), 2));
+          });
         } else {
           audio.pause();
         }
