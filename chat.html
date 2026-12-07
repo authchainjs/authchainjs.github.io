@@ -1196,7 +1196,7 @@
       }
 
       const audio = document.createElement('audio');
-      audio.preload = 'metadata';
+      audio.preload = 'auto';
       audio.src = url;
       audio.style.display = 'none';
 
@@ -1234,43 +1234,9 @@
         timeEl.textContent = formatAudioTime(hasDuration() ? audio.duration : 0);
       };
 
-      // WebM recordings created by MediaRecorder often have no duration in the header (Infinity).
-      // Seek to the end at most ONCE per audio bubble; do not loop.
-      let durationFixDone = false;
-      let durationFixRunning = false;
-      const readDurationOnce = () => {
-        if (durationFixDone) return;
-        durationFixDone = true;
-        durationFixRunning = false;
-        // audio.currentTime = 0;
-        showTotal();
-        setProgress(0);
-      };
-
-      audio.addEventListener('loadedmetadata', () => {
-        if (hasDuration()) {
-          durationFixDone = true;
-          showTotal();
-          return;
-        }
-        if (durationFixDone || durationFixRunning) return;
-        durationFixRunning = true;
-        // audio.currentTime = 1e101;
-      });
-
-      // Complete the seek on any event that exposes the actual duration. When audio is paused,
-      // the browser may not fire timeupdate, so this logic does not rely on that event alone.
-      const tryFinishDurationFix = () => {
-        if (durationFixRunning && hasDuration()) readDurationOnce();
-      };
-      audio.addEventListener('durationchange', tryFinishDurationFix);
-      audio.addEventListener('seeked', tryFinishDurationFix);
+      audio.addEventListener('loadedmetadata', showTotal);
 
       audio.addEventListener('timeupdate', () => {
-        if (durationFixRunning) {
-          tryFinishDurationFix();
-          return;
-        }
         if (!audio.paused) {
           timeEl.textContent = formatAudioTime(audio.currentTime);
           if (hasDuration()) setProgress(audio.currentTime / audio.duration);
@@ -1293,77 +1259,10 @@
         showTotal();
       });
 
-      let playbackDiagnosticActive = false;
-      let playbackDiagnosticEvents = [];
-      let playbackDiagnosticTimer = null;
-      let playbackDiagnosticAlertShown = false;
-      const playbackDiagnosticState = () => ({
-        readyState: audio.readyState,
-        networkState: audio.networkState,
-        duration: Number.isNaN(audio.duration) ? 'NaN' : audio.duration,
-        currentTime: audio.currentTime,
-        paused: audio.paused,
-        ended: audio.ended,
-        mediaError: audio.error ? {
-          code: audio.error.code,
-          message: audio.error.message || ''
-        } : null
-      });
-      const recordPlaybackEvent = (eventName) => {
-        if (!playbackDiagnosticActive) return;
-        playbackDiagnosticEvents.push({
-          event: eventName,
-          state: playbackDiagnosticState()
-        });
-      };
-      const showPlaybackDiagnostic = (reason) => {
-        if (!playbackDiagnosticActive || playbackDiagnosticAlertShown) return;
-        playbackDiagnosticAlertShown = true;
-        if (playbackDiagnosticTimer) clearTimeout(playbackDiagnosticTimer);
-        alert('Diagnóstico da reprodução (' + reason + '):\\n' + JSON.stringify({
-          events: playbackDiagnosticEvents,
-          finalState: playbackDiagnosticState()
-        }, null, 2));
-      };
-
-      ['play', 'loadedmetadata', 'loadeddata', 'canplay', 'playing', 'waiting', 'stalled', 'suspend', 'abort', 'emptied', 'error'].forEach((eventName) => {
-        audio.addEventListener(eventName, () => {
-          recordPlaybackEvent(eventName);
-          if (eventName === 'playing') {
-            if (playbackDiagnosticTimer) clearTimeout(playbackDiagnosticTimer);
-            playbackDiagnosticTimer = null;
-          } else if (eventName === 'error') {
-            showPlaybackDiagnostic('erro de mídia');
-          }
-        });
-      });
-
       btn.addEventListener('click', () => {
         if (audio.paused) {
-          playbackDiagnosticActive = true;
-          playbackDiagnosticEvents = [];
-          playbackDiagnosticAlertShown = false;
-          if (playbackDiagnosticTimer) clearTimeout(playbackDiagnosticTimer);
-          playbackDiagnosticEvents.push({
-            event: 'click-play',
-            state: playbackDiagnosticState()
-          });
-          playbackDiagnosticTimer = setTimeout(() => {
-            showPlaybackDiagnostic('o evento playing não ocorreu em 4 segundos');
-          }, 4000);
-          audio.play().catch((error) => {
-            playbackDiagnosticEvents.push({
-              event: 'play-promise-rejected',
-              error: {
-                name: error && error.name,
-                message: error && error.message,
-                code: error && error.code
-              },
-              state: playbackDiagnosticState()
-            });
-          });
+          audio.play().catch(() => {});
         } else {
-          recordPlaybackEvent('click-pause');
           audio.pause();
         }
       });
