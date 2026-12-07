@@ -1,3 +1,9 @@
+/*
+ * @file wallet.css
+ * @description Wallet-page layout and component styles scoped to the main wallet interface.
+ * @license The MIT License (MIT) - [https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE]
+ * @copyright Copyright (c) 2026 Lauro Moraes - [https://github.com/subversivo58]
+ */
 /* Carteira: estilos exclusivos da tela principal (index.html). Escopados em .wallet-app. */
 
 .wallet-app {
