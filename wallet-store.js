@@ -1,9 +1,8 @@
 /**
- * @fileoverview Wallet persistence, normalization, profile authorization, signed profile packages, and messenger IndexedDB storage.
- *
- * @module WalletStore
- * Shared by index.html, auth.html, and chat.html.
- * @license The MIT License (MIT)
+ * @file wallet-store.js
+ * @description Wallet data normalization, profile authorization, local persistence, and messenger IndexedDB storage.
+ * @license The MIT License (MIT) - [https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE]
+ * @copyright Copyright (c) 2026 Lauro Moraes - [https://github.com/subversivo58]
  */
 (function (root) {
     // Default bootstrap node for the AuthChainJS network.
