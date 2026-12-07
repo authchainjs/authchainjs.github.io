@@ -1293,10 +1293,77 @@
         showTotal();
       });
 
+      let playbackDiagnosticActive = false;
+      let playbackDiagnosticEvents = [];
+      let playbackDiagnosticTimer = null;
+      let playbackDiagnosticAlertShown = false;
+      const playbackDiagnosticState = () => ({
+        readyState: audio.readyState,
+        networkState: audio.networkState,
+        duration: Number.isNaN(audio.duration) ? 'NaN' : audio.duration,
+        currentTime: audio.currentTime,
+        paused: audio.paused,
+        ended: audio.ended,
+        mediaError: audio.error ? {
+          code: audio.error.code,
+          message: audio.error.message || ''
+        } : null
+      });
+      const recordPlaybackEvent = (eventName) => {
+        if (!playbackDiagnosticActive) return;
+        playbackDiagnosticEvents.push({
+          event: eventName,
+          state: playbackDiagnosticState()
+        });
+      };
+      const showPlaybackDiagnostic = (reason) => {
+        if (!playbackDiagnosticActive || playbackDiagnosticAlertShown) return;
+        playbackDiagnosticAlertShown = true;
+        if (playbackDiagnosticTimer) clearTimeout(playbackDiagnosticTimer);
+        alert('Diagnóstico da reprodução (' + reason + '):\\n' + JSON.stringify({
+          events: playbackDiagnosticEvents,
+          finalState: playbackDiagnosticState()
+        }, null, 2));
+      };
+
+      ['play', 'loadedmetadata', 'loadeddata', 'canplay', 'playing', 'waiting', 'stalled', 'suspend', 'abort', 'emptied', 'error'].forEach((eventName) => {
+        audio.addEventListener(eventName, () => {
+          recordPlaybackEvent(eventName);
+          if (eventName === 'playing') {
+            if (playbackDiagnosticTimer) clearTimeout(playbackDiagnosticTimer);
+            playbackDiagnosticTimer = null;
+          } else if (eventName === 'error') {
+            showPlaybackDiagnostic('erro de mídia');
+          }
+        });
+      });
+
       btn.addEventListener('click', () => {
         if (audio.paused) {
-          audio.play().catch(() => {});
+          playbackDiagnosticActive = true;
+          playbackDiagnosticEvents = [];
+          playbackDiagnosticAlertShown = false;
+          if (playbackDiagnosticTimer) clearTimeout(playbackDiagnosticTimer);
+          playbackDiagnosticEvents.push({
+            event: 'click-play',
+            state: playbackDiagnosticState()
+          });
+          playbackDiagnosticTimer = setTimeout(() => {
+            showPlaybackDiagnostic('o evento playing não ocorreu em 4 segundos');
+          }, 4000);
+          audio.play().catch((error) => {
+            playbackDiagnosticEvents.push({
+              event: 'play-promise-rejected',
+              error: {
+                name: error && error.name,
+                message: error && error.message,
+                code: error && error.code
+              },
+              state: playbackDiagnosticState()
+            });
+          });
         } else {
+          recordPlaybackEvent('click-pause');
           audio.pause();
         }
       });
