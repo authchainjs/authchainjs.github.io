@@ -1296,7 +1296,14 @@
       btn.addEventListener('click', () => {
         if (audio.paused) {
           audio.play().catch((error) => {
-            alert(JSON.stringify(error, Object.getOwnPropertyNames(error), 2));
+            const details = {
+              name: error && error.name,
+              message: error && error.message,
+              code: error && error.code,
+              stack: error && error.stack,
+              error: String(error)
+            };
+            alert(JSON.stringify(details, null, 2));
           });
         } else {
           audio.pause();
