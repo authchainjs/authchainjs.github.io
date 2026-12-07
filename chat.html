@@ -267,7 +267,7 @@
     let activePeerId = initialTargetId || '';
     const peerPresence = new Map();
     const tempTrustedKeys = new Map();
-    alert('Messenger atualizado: gravação de áudio configurada para OGG/Opus.');
+    alert('Messenger atualizado: Firefox grava em OGG/Opus; Chrome grava em WebM/Opus.');
 
     const processedInboundIds = new Set();
     const lastCallAttemptAt = new Map();
@@ -2844,9 +2844,12 @@
         setTimeout(() => setToast(''), 2500);
         return;
       }
-      const audioMimeType = 'audio/ogg;codecs=opus';
+      const isFirefox = /Firefox\\/|FxiOS\\//i.test(navigator.userAgent);
+      const audioMimeType = isFirefox ? 'audio/ogg;codecs=opus' : 'audio/webm;codecs=opus';
       if (!window.MediaRecorder || !MediaRecorder.isTypeSupported || !MediaRecorder.isTypeSupported(audioMimeType)) {
-        setToast('This browser does not support WebM audio with Opus.');
+        setToast(isFirefox
+          ? 'Firefox does not support OGG audio with Opus.'
+          : 'This browser does not support WebM audio with Opus.');
         setTimeout(() => setToast(''), 3500);
         return;
       }
@@ -2866,7 +2869,8 @@
             r.onload = () => res(r.result);
             r.readAsDataURL(blob);
           });
-          await queueAndSendMessage('audio', { dataUrl, fileName: `audio-${Date.now()}.webm`, mimeType: blob.type });
+          const audioExtension = blob.type.includes('ogg') ? 'ogg' : 'webm';
+          await queueAndSendMessage('audio', { dataUrl, fileName: `audio-${Date.now()}.${audioExtension}`, mimeType: blob.type });
           syncComposerActionButtons();
         };
         mediaRecorder.start();
