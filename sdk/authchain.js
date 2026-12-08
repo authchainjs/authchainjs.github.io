@@ -100,6 +100,86 @@
             .replace(/'/g, '&#39;')
     }
 
+    const verifyKeyCache = new Map()
+    const ecdhAesKeyCache = new WeakMap()
+    const BINARY_MAGIC_0 = 0x41 // 'A'
+    const BINARY_MAGIC_1 = 0x43 // 'C'
+    const BINARY_MAGIC_2 = 0x42 // 'B'
+    const BINARY_MAGIC_3 = 0x4B // 'K'
+
+    function getVerifyCacheKey(publicKeyXY) {
+        return `${publicKeyXY.x}:${publicKeyXY.y}`
+    }
+
+    async function getCachedVerifyKey(publicKeyXY) {
+        const key = getVerifyCacheKey(publicKeyXY)
+        let promise = verifyKeyCache.get(key)
+        if (!promise) {
+            const crypto = getCrypto()
+            promise = crypto.subtle.importKey(
+                'jwk',
+                { kty: 'EC', crv: 'P-256', key_ops: ['verify'], x: publicKeyXY.x, y: publicKeyXY.y },
+                { name: 'ECDSA', namedCurve: 'P-256' },
+                false,
+                ['verify']
+            ).catch((err) => {
+                verifyKeyCache.delete(key)
+                throw err
+            })
+            if (verifyKeyCache.size >= 200) {
+                const firstKey = verifyKeyCache.keys().next().value
+                verifyKeyCache.delete(firstKey)
+            }
+            verifyKeyCache.set(key, promise)
+        }
+        return promise
+    }
+
+    function concatUint8Arrays(a, b) {
+        const out = new Uint8Array(a.byteLength + b.byteLength)
+        out.set(a, 0)
+        out.set(b, a.byteLength)
+        return out
+    }
+
+    function waitForBufferedAmountLow(channel, maxBuffered = 512 * 1024) {
+        if (channel.bufferedAmount <= maxBuffered) {
+            return Promise.resolve()
+        }
+        return new Promise((resolve, reject) => {
+            if (channel.readyState !== 'open') {
+                reject(new Error('DataChannel closed during transfer.'))
+                return
+            }
+            let settled = false
+            const done = () => {
+                if (settled) return
+                settled = true
+                clearTimeout(timer)
+                channel.removeEventListener('bufferedamountlow', onLow)
+                channel.removeEventListener('close', onClose)
+                resolve()
+            }
+            const onLow = () => {
+                if (channel.bufferedAmount <= maxBuffered) done()
+            }
+            const onClose = () => {
+                if (settled) return
+                settled = true
+                clearTimeout(timer)
+                channel.removeEventListener('bufferedamountlow', onLow)
+                channel.removeEventListener('close', onClose)
+                reject(new Error('DataChannel closed during transfer.'))
+            }
+            const timer = setTimeout(() => {
+                if (channel.readyState !== 'open') onClose()
+                else done()
+            }, 40)
+            channel.addEventListener('bufferedamountlow', onLow)
+            channel.addEventListener('close', onClose)
+        })
+    }
+
     /**
      * Low-level client for AuthChainJS cryptography, node HTTP APIs, and signaling/WebRTC transport.
      *
@@ -116,13 +196,16 @@
     constructor(options = {}) {
             const httpBase = (options.serverUrl || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000')).replace(/\/+$/, '')
             const defaultWs = httpBase.replace(/^http/i, 'ws') + '/signaling'
+            const globalIceServers = (typeof globalThis !== 'undefined' && Array.isArray(globalThis.AUTHCHAIN_ICE_SERVERS))
+                ? globalThis.AUTHCHAIN_ICE_SERVERS
+                : null
 
             this.serverUrl = httpBase
             this.wsUrl = options.wsUrl || defaultWs
-            this.iceServers = options.iceServers || [
+            this.iceServers = options.iceServers || globalIceServers || [
                 { urls: 'stun:stun.l.google.com:19302' },
                 { urls: 'stun:stun1.l.google.com:19302' },
-                { urls: 'stun:stun.services.mozilla.com' }
+                { urls: 'stun:stun.cloudflare.com:3478' }
             ]
 
             this.ws = null
@@ -136,6 +219,7 @@
             this.peers = new Map()
             this.dataChannels = new Map()
             this.pendingCandidates = new Map()
+            this.peerConnectTimers = new Map()
             this.remoteRooms = new Map()
             this.incomingChunks = new Map()
             this._manualDisconnect = false
@@ -329,20 +413,18 @@
             }
             try {
                 const crypto = getCrypto()
-                const pubKey = await crypto.subtle.importKey(
-                    'jwk',
-                    { kty: 'EC', crv: 'P-256', key_ops: ['verify'], x: publicKeyXY.x, y: publicKeyXY.y },
-                    { name: 'ECDSA', namedCurve: 'P-256' },
-                    false,
-                    ['verify']
-                )
-                const text = typeof payload === 'string' ? payload : JSON.stringify(payload)
+                const pubKey = await getCachedVerifyKey(publicKeyXY)
+                const bytes = payload instanceof Uint8Array
+                    ? payload
+                    : (payload instanceof ArrayBuffer
+                        ? new Uint8Array(payload)
+                        : new TextEncoder().encode(typeof payload === 'string' ? payload : JSON.stringify(payload)))
                 const sigBytes = base64UrlToUint8Array(signatureB64u)
                 return crypto.subtle.verify(
                     { name: 'ECDSA', hash: { name: 'SHA-256' } },
                     pubKey,
                     sigBytes,
-                    new TextEncoder().encode(text)
+                    bytes
                 )
             } catch (_) {
                 return false
@@ -350,51 +432,73 @@
         }
 
         /**
-         * Derive a shared AES-256-GCM key with ECDH P-256.
-         *
-         * @param {JsonWebKey} myPrivateKeyJwk - The local private EC key in JWK format.
-         * @param {{x: string, y: string}} peerPublicXY - The peer's public P-256 coordinates.
-         * @returns {Promise<CryptoKey>} A non-extractable key for AES-GCM encryption and decryption.
+         * Derive a shared AES-256-GCM key using ECDH P-256 and the peer's public coordinates, caching per session key.
          */
-        /**
-     * Derive a shared AES-256-GCM key using ECDH P-256 and the peer's public coordinates.
-     */
-    static async deriveSharedAesKey(myPrivateKeyJwk, peerPublicXY) {
-            const crypto = getCrypto()
-            const cleanPrivateJwk = {
-                kty: 'EC',
-                crv: 'P-256',
-                x: myPrivateKeyJwk.x,
-                y: myPrivateKeyJwk.y,
-                d: myPrivateKeyJwk.d
+        static async deriveSharedAesKey(myPrivateKeyJwk, peerPublicXY) {
+            let peerMap = null
+            const peerCacheKey = `${peerPublicXY.x}:${peerPublicXY.y}`
+            if (myPrivateKeyJwk && typeof myPrivateKeyJwk === 'object') {
+                peerMap = ecdhAesKeyCache.get(myPrivateKeyJwk)
+                if (!peerMap) {
+                    peerMap = new Map()
+                    ecdhAesKeyCache.set(myPrivateKeyJwk, peerMap)
+                } else {
+                    const cached = peerMap.get(peerCacheKey)
+                    if (cached) return cached
+                }
             }
-            const cleanPeerJwk = {
-                kty: 'EC',
-                crv: 'P-256',
-                x: peerPublicXY.x,
-                y: peerPublicXY.y
+
+            const promise = (async () => {
+                const crypto = getCrypto()
+                const cleanPrivateJwk = {
+                    kty: 'EC',
+                    crv: 'P-256',
+                    x: myPrivateKeyJwk.x,
+                    y: myPrivateKeyJwk.y,
+                    d: myPrivateKeyJwk.d
+                }
+                const cleanPeerJwk = {
+                    kty: 'EC',
+                    crv: 'P-256',
+                    x: peerPublicXY.x,
+                    y: peerPublicXY.y
+                }
+                const [myEcdhPriv, peerEcdhPub] = await Promise.all([
+                    crypto.subtle.importKey(
+                        'jwk',
+                        cleanPrivateJwk,
+                        { name: 'ECDH', namedCurve: 'P-256' },
+                        false,
+                        ['deriveKey']
+                    ),
+                    crypto.subtle.importKey(
+                        'jwk',
+                        cleanPeerJwk,
+                        { name: 'ECDH', namedCurve: 'P-256' },
+                        false,
+                        []
+                    )
+                ])
+                return crypto.subtle.deriveKey(
+                    { name: 'ECDH', public: peerEcdhPub },
+                    myEcdhPriv,
+                    { name: 'AES-GCM', length: 256 },
+                    false,
+                    ['encrypt', 'decrypt']
+                )
+            })().catch((err) => {
+                if (peerMap) peerMap.delete(peerCacheKey)
+                throw err
+            })
+
+            if (peerMap) {
+                if (peerMap.size >= 200) {
+                    const firstKey = peerMap.keys().next().value
+                    peerMap.delete(firstKey)
+                }
+                peerMap.set(peerCacheKey, promise)
             }
-            const myEcdhPriv = await crypto.subtle.importKey(
-                'jwk',
-                cleanPrivateJwk,
-                { name: 'ECDH', namedCurve: 'P-256' },
-                false,
-                ['deriveKey']
-            )
-            const peerEcdhPub = await crypto.subtle.importKey(
-                'jwk',
-                cleanPeerJwk,
-                { name: 'ECDH', namedCurve: 'P-256' },
-                false,
-                []
-            )
-            return crypto.subtle.deriveKey(
-                { name: 'ECDH', public: peerEcdhPub },
-                myEcdhPriv,
-                { name: 'AES-GCM', length: 256 },
-                false,
-                ['encrypt', 'decrypt']
-            )
+            return promise
         }
 
         /**
@@ -423,6 +527,52 @@
                 ciphertext: cipherB64,
                 signature
             }
+        }
+
+        /**
+         * Encrypt raw binary bytes with ECDH-derived AES-256-GCM and ECDSA-sign the raw IV + ciphertext without Base64 inflation.
+         */
+        static async encryptE2EEBinary({ myPrivateKeyJwk, mySigningKey, peerPublicKey, data }) {
+            const crypto = getCrypto()
+            const aesKey = await AuthChainClient.deriveSharedAesKey(myPrivateKeyJwk, peerPublicKey)
+            const ivBytes = crypto.getRandomValues(new Uint8Array(12))
+            const plainBytes = data instanceof Uint8Array
+                ? data
+                : (data instanceof ArrayBuffer ? new Uint8Array(data) : new TextEncoder().encode(typeof data === 'string' ? data : JSON.stringify(data)))
+            const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: ivBytes }, aesKey, plainBytes)
+            const cipherBytes = new Uint8Array(cipherBuf)
+            const signedPayload = concatUint8Arrays(ivBytes, cipherBytes)
+            const sigBuf = await crypto.subtle.sign(
+                { name: 'ECDSA', hash: { name: 'SHA-256' } },
+                mySigningKey,
+                signedPayload
+            )
+            return {
+                alg: 'ECDH-P256-AES256GCM+ECDSA-BIN',
+                iv: arrayBufferToBase64Url(ivBytes),
+                cipherBytes,
+                signature: arrayBufferToBase64Url(sigBuf)
+            }
+        }
+
+        /**
+         * Verify and decrypt a binary E2EE payload encrypted with encryptE2EEBinary.
+         */
+        static async decryptE2EEBinary({ myPrivateKeyJwk, peerPublicKey, iv, cipherBytes, signature }) {
+            if (!iv || !cipherBytes || !signature) {
+                throw new Error('Incomplete binary E2EE envelope.')
+            }
+            const ivBytes = iv instanceof Uint8Array ? iv : base64UrlToUint8Array(iv)
+            const rawCipher = cipherBytes instanceof Uint8Array ? cipherBytes : new Uint8Array(cipherBytes)
+            const signedPayload = concatUint8Arrays(ivBytes, rawCipher)
+            const authentic = await AuthChainClient.verifyPayload(peerPublicKey, signedPayload, signature)
+            if (!authentic) {
+                throw new Error('Invalid E2EE signature — sender could not be verified.')
+            }
+            const crypto = getCrypto()
+            const aesKey = await AuthChainClient.deriveSharedAesKey(myPrivateKeyJwk, peerPublicKey)
+            const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivBytes }, aesKey, rawCipher)
+            return new Uint8Array(plainBuf)
         }
 
         /**
@@ -962,7 +1112,7 @@
      * Transmit a large encrypted envelope in chunks and optionally report transfer progress.
           * @param {string} targetId - Connected peer identity ID.
      * @param {object} envelopeObj - Encrypted envelope to serialize and transfer.
-     * @param {(progress: object) => void} [onProgress] - Optional transfer progress callback.
+     * @param {(progress: number) => void} [onProgress] - Optional transfer progress callback.
      * @returns {Promise<void>} Resolves when all chunks have been sent.
 */
     async sendChunkedEnvelope(targetId, envelopeObj, onProgress) {
@@ -971,7 +1121,7 @@
                 throw new Error(`DataChannel for ${targetId} is not open.`)
             }
             const serialized = JSON.stringify(envelopeObj)
-            const chunkSize = 20000
+            const chunkSize = 24000
             if (serialized.length <= chunkSize) {
                 channel.send(serialized)
                 if (onProgress) onProgress(1)
@@ -980,12 +1130,7 @@
             const transferId = `tx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
             const totalChunks = Math.ceil(serialized.length / chunkSize)
             for (let i = 0; i < totalChunks; i++) {
-                while (channel.bufferedAmount > 512 * 1024) {
-                    if (channel.readyState !== 'open') {
-                        throw new Error('DataChannel closed during transfer.')
-                    }
-                    await new Promise(r => setTimeout(r, 25))
-                }
+                await waitForBufferedAmountLow(channel)
                 const slice = serialized.slice(i * chunkSize, (i + 1) * chunkSize)
                 channel.send(JSON.stringify({
                     __authchainChunk: true,
@@ -994,6 +1139,51 @@
                     total: totalChunks,
                     data: slice
                 }))
+                if (onProgress) {
+                    onProgress((i + 1) / totalChunks)
+                }
+            }
+        }
+
+        /**
+         * Transmit a binary encrypted payload directly over the DataChannel without Base64 encoding.
+         */
+        async sendBinaryEnvelope(targetId, metaHeader, binaryPayload, onProgress) {
+            const channel = this.dataChannels.get(targetId)
+            if (!channel || channel.readyState !== 'open') {
+                throw new Error(`DataChannel for ${targetId} is not open.`)
+            }
+            const bytes = binaryPayload instanceof Uint8Array ? binaryPayload : new Uint8Array(binaryPayload)
+            const metaBytes = new TextEncoder().encode(JSON.stringify(metaHeader || {}))
+            const transferId = getCrypto().getRandomValues(new Uint8Array(8))
+            const payloadChunkSize = 32768
+            const firstCap = Math.max(4096, payloadChunkSize - metaBytes.byteLength)
+            const remaining = Math.max(0, bytes.byteLength - firstCap)
+            const totalChunks = 1 + Math.ceil(remaining / payloadChunkSize)
+
+            let offset = 0
+            for (let i = 0; i < totalChunks; i++) {
+                await waitForBufferedAmountLow(channel)
+                const sliceLen = i === 0 ? Math.min(firstCap, bytes.byteLength) : Math.min(payloadChunkSize, bytes.byteLength - offset)
+                const mBytes = i === 0 ? metaBytes : new Uint8Array(0)
+                const frame = new Uint8Array(24 + mBytes.byteLength + sliceLen)
+                frame[0] = BINARY_MAGIC_0
+                frame[1] = BINARY_MAGIC_1
+                frame[2] = BINARY_MAGIC_2
+                frame[3] = BINARY_MAGIC_3
+                frame.set(transferId, 4)
+                const view = new DataView(frame.buffer)
+                view.setUint32(12, i, true)
+                view.setUint32(16, totalChunks, true)
+                view.setUint32(20, mBytes.byteLength, true)
+                if (mBytes.byteLength > 0) {
+                    frame.set(mBytes, 24)
+                }
+                if (sliceLen > 0) {
+                    frame.set(bytes.subarray(offset, offset + sliceLen), 24 + mBytes.byteLength)
+                }
+                offset += sliceLen
+                channel.send(frame)
                 if (onProgress) {
                     onProgress((i + 1) / totalChunks)
                 }
@@ -1012,8 +1202,21 @@
      */
     _createPeerConnection(remoteId, { keepPendingCandidates = false } = {}) {
             this._cleanupPeer(remoteId, { clearCandidates: !keepPendingCandidates })
-            const pc = new RTCPeerConnection({ iceServers: this.iceServers })
+            const pc = new RTCPeerConnection({
+                iceServers: this.iceServers,
+                iceCandidatePoolSize: 2
+            })
             this.peers.set(remoteId, pc)
+
+            const stallTimer = setTimeout(() => {
+                if (this.peers.get(remoteId) !== pc) return
+                const ch = this.dataChannels.get(remoteId)
+                if (!ch || ch.readyState !== 'open') {
+                    this._cleanupPeer(remoteId)
+                    this.onDataChannelClose(remoteId)
+                }
+            }, 12000)
+            this.peerConnectTimers.set(remoteId, stallTimer)
 
             pc.onicecandidate = (event) => {
                 if (event.candidate && this.ws && this.ws.readyState === WebSocket.OPEN) {
@@ -1033,7 +1236,10 @@
 
             pc.onconnectionstatechange = () => {
                 if (this.peers.get(remoteId) !== pc) return
-                if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+                if (pc.connectionState === 'connected') {
+                    const t = this.peerConnectTimers.get(remoteId)
+                    if (t) { clearTimeout(t); this.peerConnectTimers.delete(remoteId) }
+                } else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
                     this._cleanupPeer(remoteId)
                     this.onDataChannelClose(remoteId)
                 }
@@ -1054,12 +1260,71 @@
      * Attach lifecycle and message handlers to a peer data channel.
      */
     _wireDataChannel(remoteId, channel) {
+            channel.binaryType = 'arraybuffer'
+            try { channel.bufferedAmountLowThreshold = 256 * 1024 } catch (_) {}
             this.dataChannels.set(remoteId, channel)
             channel.onopen = () => {
                 if (this.dataChannels.get(remoteId) !== channel) return
+                const t = this.peerConnectTimers.get(remoteId)
+                if (t) { clearTimeout(t); this.peerConnectTimers.delete(remoteId) }
                 this.onDataChannelOpen(remoteId, channel)
             }
-            channel.onmessage = (event) => {
+            channel.onmessage = async (event) => {
+                if (typeof event.data !== 'string') {
+                    let rawBytes = null
+                    if (event.data instanceof ArrayBuffer) {
+                        rawBytes = new Uint8Array(event.data)
+                    } else if (ArrayBuffer.isView(event.data)) {
+                        rawBytes = new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength)
+                    } else if (typeof Blob !== 'undefined' && event.data instanceof Blob) {
+                        rawBytes = new Uint8Array(await event.data.arrayBuffer())
+                    }
+                    if (rawBytes && rawBytes.byteLength >= 24 &&
+                        rawBytes[0] === BINARY_MAGIC_0 && rawBytes[1] === BINARY_MAGIC_1 &&
+                        rawBytes[2] === BINARY_MAGIC_2 && rawBytes[3] === BINARY_MAGIC_3) {
+                        const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength)
+                        const txKey = bufferToHex(rawBytes.subarray(4, 12))
+                        const index = view.getUint32(12, true)
+                        const total = view.getUint32(16, true)
+                        const metaLen = view.getUint32(20, true)
+                        if (!total || index >= total || 24 + metaLen > rawBytes.byteLength) return
+
+                        let entry = this.incomingChunks.get(txKey)
+                        if (!entry) {
+                            entry = { total, parts: new Array(total), received: 0, meta: null, totalBytes: 0 }
+                            this.incomingChunks.set(txKey, entry)
+                        }
+                        if (index === 0 && metaLen > 0) {
+                            try {
+                                entry.meta = JSON.parse(new TextDecoder().decode(rawBytes.subarray(24, 24 + metaLen)))
+                            } catch (_) {
+                                this.incomingChunks.delete(txKey)
+                                return
+                            }
+                        }
+                        if (!entry.parts[index]) {
+                            const slice = rawBytes.slice(24 + metaLen)
+                            entry.parts[index] = slice
+                            entry.received += 1
+                            entry.totalBytes += slice.byteLength
+                        }
+                        if (entry.received >= entry.total) {
+                            this.incomingChunks.delete(txKey)
+                            const combined = new Uint8Array(entry.totalBytes)
+                            let pos = 0
+                            for (let k = 0; k < entry.parts.length; k++) {
+                                const part = entry.parts[k]
+                                if (!part) return
+                                combined.set(part, pos)
+                                pos += part.byteLength
+                            }
+                            const meta = entry.meta || {}
+                            this.onDataMessage(remoteId, { ...meta, cipherBytes: combined }, combined)
+                        }
+                    }
+                    return
+                }
+
                 let parsed = event.data
                 try {
                     parsed = JSON.parse(event.data)
@@ -1161,6 +1426,11 @@
      * Release peer connection resources and optionally discard queued ICE candidates.
      */
     _cleanupPeer(remoteId, { clearCandidates = true } = {}) {
+            const stallTimer = this.peerConnectTimers.get(remoteId)
+            if (stallTimer) {
+                clearTimeout(stallTimer)
+                this.peerConnectTimers.delete(remoteId)
+            }
             if (clearCandidates) {
                 this.pendingCandidates.delete(remoteId)
             }
@@ -1183,6 +1453,10 @@
     disconnect() {
             this._manualDisconnect = true
             this.pendingCandidates.clear()
+            for (const timer of this.peerConnectTimers.values()) {
+                clearTimeout(timer)
+            }
+            this.peerConnectTimers.clear()
             for (const remoteId of Array.from(this.peers.keys())) {
                 this._cleanupPeer(remoteId)
             }
@@ -1295,6 +1569,9 @@
          * Probe the preferred and configured node URLs and select the first node reporting a ready health status.
          */
         async function resolveHealthyNode(preferredNode) {
+            if (!preferredNode && state.activeNodeUrl) {
+                return state.activeNodeUrl
+            }
             const candidates = []
             const pushCandidate = (u) => {
                 const clean = String(u || '').trim().replace(/\/+$/, '')
@@ -1308,22 +1585,28 @@
                     pushCandidate(n)
                 }
             }
+            pushCandidate(DEFAULT_BACKBONE_URL)
             if (typeof window !== 'undefined' && window.location && !window.location.hostname.endsWith('github.io') && !hasCustomNodes) {
                 pushCandidate(window.location.origin)
             }
-            pushCandidate(DEFAULT_BACKBONE_URL)
-            for (const base of candidates) {
-                try {
-                    const res = await fetch(`${base}/health`)
-                    if (res.ok) {
+            const selfOrigin = (typeof window !== 'undefined' && window.location) ? window.location.origin : ''
+            try {
+                const healthy = await Promise.any(candidates.map(async (base) => {
+                    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+                    const timer = controller ? setTimeout(() => controller.abort(), base === selfOrigin ? 2000 : 8000) : null
+                    try {
+                        const res = await fetch(`${base}/health`, controller ? { signal: controller.signal } : undefined)
+                        if (!res.ok) throw new Error('unhealthy')
                         const info = await res.json()
-                        if (info && info.ready) {
-                            state.activeNodeUrl = base
-                            return base
-                        }
+                        if (info && info.ready) return base
+                        throw new Error('not_ready')
+                    } finally {
+                        if (timer) clearTimeout(timer)
                     }
-                } catch (_) {}
-            }
+                }))
+                state.activeNodeUrl = healthy
+                return healthy
+            } catch (_) {}
             if (candidates[0]) {
                 return candidates[0]
             }

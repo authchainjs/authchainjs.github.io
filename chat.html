@@ -43,7 +43,7 @@
       </div>
 
       <div id="noWalletMsg" class="notice hidden">
-        You don't have a wallet yet. <a href="./index.html" target="authchain_wallet">Create wallet</a>
+        You don't have a wallet yet. <a id="noWalletLink" href="./index.html" target="authchain_wallet">Create wallet</a>
       </div>
 
       <form id="unlockForm" novalidate>
@@ -109,7 +109,7 @@
               <circle cx="12" cy="12" r="3"></circle>
             </svg>
           </button>
-          <a href="./index.html" target="authchain_wallet" class="wa-icon-btn" title="My wallet" aria-label="Open wallet">
+          <a id="btnOpenWalletLink" href="./index.html" target="authchain_wallet" class="wa-icon-btn" title="My wallet" aria-label="Open wallet">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="5" width="20" height="14" rx="2"></rect>
               <path d="M16 12h4"></path>
@@ -263,9 +263,18 @@
       }
     }
 
-    const isEmbedded = urlParams.get('embed') === '1' || (typeof window !== 'undefined' && window.self !== window.top);
+    const isExplicitEmbed = urlParams.get('embed') === '1';
+    const isEmbedded = isExplicitEmbed || (typeof window !== 'undefined' && window.self !== window.top);
     const validatedHostOrigin = parseStrictOrigin(urlParams.get('hostOrigin') || document.referrer || '');
 
+    if (!isExplicitEmbed) {
+      const noWalletLink = document.getElementById('noWalletLink');
+      const walletLink = document.getElementById('btnOpenWalletLink');
+      if (noWalletLink) noWalletLink.target = '_self';
+      if (walletLink) walletLink.target = '_self';
+    }
+
+    const MAX_MEDIA_BYTES = 12 * 1024 * 1024;
     let wallet = WalletStore.loadWallet();
     let keyBundle = null;
     let client = null;
@@ -276,7 +285,13 @@
 
     const processedInboundIds = new Set();
     const lastCallAttemptAt = new Map();
+    const pendingDialTimers = new Map();
     const flushingPeers = new Set();
+    const lastMsgByPeer = new Map();
+    const threadMessagesCache = new Map();
+    const activeObjectUrls = new Map();
+    let outboxPeerIds = new Set();
+    let cachesHydrated = false;
     let pendingIncomingCall = null;
     let mediaRecorder = null;
     let recordedChunks = [];
@@ -1021,6 +1036,10 @@
           addedAt: new Date().toISOString()
         });
         WalletStore.saveWallet(wallet);
+      } else if (extra.x && extra.y && (!wallet.contacts[idx].x || !wallet.contacts[idx].y)) {
+        wallet.contacts[idx].x = extra.x;
+        wallet.contacts[idx].y = extra.y;
+        WalletStore.saveWallet(wallet);
       }
     }
 
@@ -1043,6 +1062,9 @@
       if (temp && temp.x && temp.y) {
         return { x: temp.x, y: temp.y };
       }
+      if (!activeNodeUrl) {
+        activeNodeUrl = await WalletStore.resolveNodeUrl();
+      }
       const res = await fetch(`${activeNodeUrl}/api/keys/${encodeURIComponent(normalizedId)}`);
       if (!res.ok) throw new Error('Contact not found on the network.');
       const data = await res.json();
@@ -1052,8 +1074,20 @@
       if (String(data.id || '').toLowerCase() !== normalizedId) {
         throw new Error('The identity returned by the server does not match the contact.');
       }
-      tempTrustedKeys.set(normalizedId, { x: data.publicKey.x, y: data.publicKey.y });
-      return data.publicKey;
+      const pub = { x: data.publicKey.x, y: data.publicKey.y };
+      tempTrustedKeys.set(normalizedId, pub);
+      if (contact && (!contact.x || !contact.y)) {
+        contact.x = pub.x;
+        contact.y = pub.y;
+        WalletStore.saveWallet(wallet);
+      }
+      return pub;
+    }
+
+    function prefetchContactPublicKeys() {
+      const missing = (wallet.contacts || []).filter(c => c.status !== 'blocked' && (!c.x || !c.y));
+      if (!missing.length) return;
+      Promise.allSettled(missing.map(c => resolvePeerPublicKey(c.id))).catch(() => {});
     }
 
     /**
@@ -1360,10 +1394,111 @@
 
      */
 
+    function toSummaryMsg(msg) {
+      return {
+        msgId: msg.msgId,
+        peerId: msg.peerId,
+        direction: msg.direction,
+        kind: msg.kind,
+        text: msg.text || '',
+        fileName: msg.fileName || '',
+        createdAt: msg.createdAt || 0,
+        acked: Boolean(msg.acked)
+      };
+    }
+
+    function revokeObjectUrlForMessage(msgId) {
+      const url = activeObjectUrls.get(msgId);
+      if (url) {
+        try { URL.revokeObjectURL(url); } catch (_) {}
+        activeObjectUrls.delete(msgId);
+      }
+    }
+
+    function revokeAllObjectUrls() {
+      for (const url of activeObjectUrls.values()) {
+        try { URL.revokeObjectURL(url); } catch (_) {}
+      }
+      activeObjectUrls.clear();
+    }
+
+    function getMessageMediaUrl(msg, expectedKind) {
+      if (msg.blob instanceof Blob) {
+        const safeMime = WalletStore.sanitizeMediaMime(msg.mimeType || msg.blob.type || '', expectedKind);
+        if (!safeMime) return '';
+        let url = activeObjectUrls.get(msg.msgId);
+        if (!url) {
+          const typedBlob = msg.blob.type === safeMime ? msg.blob : new Blob([msg.blob], { type: safeMime });
+          url = URL.createObjectURL(typedBlob);
+          activeObjectUrls.set(msg.msgId, url);
+        }
+        return url;
+      }
+      if (msg.dataUrl) {
+        return WalletStore.sanitizeMediaDataUrl(msg.dataUrl, expectedKind);
+      }
+      return '';
+    }
+
+    async function hydrateMessageCaches() {
+      const [allMsgs, outboxItems] = await Promise.all([
+        WalletStore.messages.listAll(),
+        WalletStore.outbox.list()
+      ]);
+      lastMsgByPeer.clear();
+      threadMessagesCache.clear();
+      outboxPeerIds = new Set(outboxItems.map(item => item.toId).filter(Boolean));
+      for (const m of allMsgs) {
+        if (!m || !m.peerId) continue;
+        const list = threadMessagesCache.get(m.peerId) || [];
+        list.push(m);
+        threadMessagesCache.set(m.peerId, list);
+        const prev = lastMsgByPeer.get(m.peerId);
+        if (!prev || (m.createdAt || 0) >= (prev.createdAt || 0)) {
+          lastMsgByPeer.set(m.peerId, toSummaryMsg(m));
+        }
+      }
+      for (const list of threadMessagesCache.values()) {
+        list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      }
+      cachesHydrated = true;
+    }
+
+    async function getPeerMessages(peerId) {
+      if (threadMessagesCache.has(peerId)) {
+        return threadMessagesCache.get(peerId);
+      }
+      const list = (await WalletStore.messages.listByPeer(peerId))
+        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      threadMessagesCache.set(peerId, list);
+      if (list.length) {
+        lastMsgByPeer.set(peerId, toSummaryMsg(list[list.length - 1]));
+      }
+      return list;
+    }
+
+    function recordMessageInCache(msg) {
+      const list = threadMessagesCache.get(msg.peerId) || [];
+      const idx = list.findIndex(item => item.msgId === msg.msgId);
+      if (idx >= 0) list[idx] = msg;
+      else list.push(msg);
+      list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      threadMessagesCache.set(msg.peerId, list);
+      const prev = lastMsgByPeer.get(msg.peerId);
+      if (!prev || (msg.createdAt || 0) >= (prev.createdAt || 0) || prev.msgId === msg.msgId) {
+        lastMsgByPeer.set(msg.peerId, toSummaryMsg(msg));
+      }
+    }
+
     async function clearConversation(peerId) {
       if (!window.confirm('Delete all messages in this conversation from this device?')) return;
+      const existing = threadMessagesCache.get(peerId) || [];
+      for (const m of existing) revokeObjectUrlForMessage(m.msgId);
+      threadMessagesCache.delete(peerId);
+      lastMsgByPeer.delete(peerId);
+      outboxPeerIds.delete(peerId);
       await WalletStore.messages.clearPeer(peerId);
-      const items = (await WalletStore.outbox.list()).filter(i => i.toId === peerId);
+      const items = await WalletStore.outbox.listByPeer(peerId);
       for (const item of items) {
         await WalletStore.outbox.remove(item.msgId);
       }
@@ -1504,6 +1639,16 @@
      */
 
     async function deleteMessageLocal(msgId) {
+      revokeObjectUrlForMessage(msgId);
+      for (const [pid, list] of threadMessagesCache.entries()) {
+        const idx = list.findIndex(item => item.msgId === msgId);
+        if (idx >= 0) {
+          list.splice(idx, 1);
+          if (list.length) lastMsgByPeer.set(pid, toSummaryMsg(list[list.length - 1]));
+          else lastMsgByPeer.delete(pid);
+          break;
+        }
+      }
       await WalletStore.messages.remove(msgId);
       await WalletStore.outbox.remove(msgId).catch(() => {});
       await renderContactsSidebar();
@@ -1537,31 +1682,24 @@
 
     /**
 
-     * Render the contact list and its latest-message previews.
+     * Render the contact list and its latest-message previews from the in-memory summary cache.
 
      */
 
     async function renderContactsSidebar() {
-      wallet = WalletStore.loadWallet();
+      if (!cachesHydrated) {
+        await hydrateMessageCaches();
+      }
       const el = document.getElementById('contactsSidebar');
       el.textContent = '';
-
-      const allMsgs = await WalletStore.messages.listAll();
-      const lastByPeer = new Map();
-      for (const m of allMsgs) {
-        const prev = lastByPeer.get(m.peerId);
-        if (!prev || (m.createdAt || 0) > (prev.createdAt || 0)) {
-          lastByPeer.set(m.peerId, m);
-        }
-      }
 
       const query = filterQuery.trim().toLowerCase();
       const contacts = (wallet.contacts || [])
         .filter(c => c.status !== 'blocked')
         .filter(c => !query || (c.nickname || '').toLowerCase().includes(query) || c.id.includes(query))
         .sort((a, b) => {
-          const ta = (lastByPeer.get(a.id) && lastByPeer.get(a.id).createdAt) || 0;
-          const tb = (lastByPeer.get(b.id) && lastByPeer.get(b.id).createdAt) || 0;
+          const ta = (lastMsgByPeer.get(a.id) && lastMsgByPeer.get(a.id).createdAt) || 0;
+          const tb = (lastMsgByPeer.get(b.id) && lastMsgByPeer.get(b.id).createdAt) || 0;
           return tb - ta;
         });
 
@@ -1598,7 +1736,7 @@
         title.className = 'wa-chat-title';
         title.textContent = displayName;
 
-        const lastMsg = lastByPeer.get(c.id);
+        const lastMsg = lastMsgByPeer.get(c.id);
         const time = document.createElement('span');
         time.className = 'wa-chat-time';
         time.textContent = lastMsg ? formatShortTime(lastMsg.createdAt) : '';
@@ -1720,6 +1858,7 @@
       syncComposerActionButtons();
 
       if (!hasTarget) {
+        revokeAllObjectUrls();
         titleEl.textContent = 'Your messages';
         metaEl.textContent = 'Choose or start a conversation';
         setAvatarContent(avatarEl, '', 'AC');
@@ -1760,11 +1899,8 @@
       const isOpen = client && client.isPeerOpen(activePeerId);
       const isOnline = peerPresence.get(activePeerId);
 
-      const allMsgs = await WalletStore.messages.listAll();
-      const threadMsgs = allMsgs
-        .filter(m => m.peerId === activePeerId)
-        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-      const hasPendingOut = threadMsgs.some(m => m.direction === 'out' && !m.acked);
+      const threadMsgs = await getPeerMessages(activePeerId);
+      const hasPendingOut = outboxPeerIds.has(activePeerId) || threadMsgs.some(m => m.direction === 'out' && !m.acked);
 
       titleEl.textContent = displayName;
       if (isOpen) {
@@ -1779,6 +1915,7 @@
       avatarEl.onclick = () => openContactInfo();
 
       if (!threadMsgs.length) {
+        revokeAllObjectUrls();
         listEl.textContent = '';
         renderedPeerId = null;
         renderedBubbles.clear();
@@ -1807,7 +1944,7 @@
         }
 
         if (m.kind === 'audio') {
-          const safeAudioUrl = WalletStore.sanitizeMediaDataUrl(m.dataUrl, 'audio');
+          const safeAudioUrl = getMessageMediaUrl(m, 'audio');
           if (safeAudioUrl) {
             bubble.classList.add('wa-bubble-audio');
             bubble.appendChild(buildAudioPlayer(safeAudioUrl, m.direction === 'in' ? contact : null, meta, m.msgId));
@@ -1815,7 +1952,7 @@
             appendBlockedMediaNotice(bubble, safeName);
           }
         } else if (m.kind === 'video') {
-          const safeVideoUrl = WalletStore.sanitizeMediaDataUrl(m.dataUrl, 'video');
+          const safeVideoUrl = getMessageMediaUrl(m, 'video');
           if (safeVideoUrl) {
             const video = document.createElement('video');
             video.controls = true;
@@ -1829,8 +1966,11 @@
             appendBlockedMediaNotice(bubble, safeName);
           }
         } else if (m.kind === 'file') {
-          const safeFileUrl = WalletStore.sanitizeMediaDataUrl(m.dataUrl, 'file');
-          if (safeFileUrl && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(safeFileUrl)) {
+          const safeFileUrl = getMessageMediaUrl(m, 'file');
+          const mime = String(m.mimeType || (m.blob && m.blob.type) || '').toLowerCase();
+          const isRasterImage = /^image\/(?:png|jpeg|jpg|webp|gif)$/i.test(mime) ||
+            (typeof m.dataUrl === 'string' && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(m.dataUrl));
+          if (safeFileUrl && isRasterImage) {
             const img = document.createElement('img');
             img.src = safeFileUrl;
             img.alt = safeName;
@@ -1872,6 +2012,7 @@
       // This keeps the currently playing audio visible.
       const openingThread = renderedPeerId !== activePeerId;
       if (openingThread) {
+        revokeAllObjectUrls();
         listEl.textContent = '';
         renderedBubbles.clear();
         renderedPeerId = activePeerId;
@@ -1881,6 +2022,7 @@
       const wantedIds = new Set(threadMsgs.map(m => m.msgId));
       for (const [id, entry] of renderedBubbles) {
         if (!wantedIds.has(id)) {
+          revokeObjectUrlForMessage(id);
           entry.el.remove();
           renderedBubbles.delete(id);
         }
@@ -1947,20 +2089,24 @@
       if (!client || !client.isPeerOpen(peerId) || flushingPeers.has(peerId)) return;
       flushingPeers.add(peerId);
       try {
-        const items = (await WalletStore.outbox.list())
-          .filter(item => item.toId === peerId)
+        const items = (await WalletStore.outbox.listByPeer(peerId))
           .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
         for (const item of items) {
           try {
-            await client.sendChunkedEnvelope(peerId, {
-              type: 'e2ee-msg',
-              msgId: item.msgId,
-              from: wallet.identity.id,
-              envelope: item.envelope
-            }, (ratio) => {
+            const onProgress = (ratio) => {
               if (ratio < 1) setToast(`Sending media... ${Math.round(ratio * 100)}%`);
-            });
+            };
+            if (item.isBinary && item.meta && item.cipherBytes) {
+              await client.sendBinaryEnvelope(peerId, item.meta, item.cipherBytes, onProgress);
+            } else {
+              await client.sendChunkedEnvelope(peerId, {
+                type: 'e2ee-msg',
+                msgId: item.msgId,
+                from: wallet.identity.id,
+                envelope: item.envelope
+              }, onProgress);
+            }
           } catch (_) {
             break;
           }
@@ -1990,33 +2136,82 @@
       const msgId = generateMsgId();
       const createdAt = Date.now();
 
-      const clearPayload = { kind, createdAt, ...payloadFields };
-      const envelope = await AuthChainClient.encryptE2EE({
-        myPrivateKeyJwk: keyBundle.privateKeyJwk,
-        mySigningKey: keyBundle.signingKey,
-        peerPublicKey: peerPubKey,
-        data: clearPayload
-      });
+      let msgRecord;
+      let outboxRecord;
 
-      await WalletStore.messages.save({
-        msgId,
-        peerId: activePeerId,
-        direction: 'out',
-        kind,
-        text: payloadFields.text || '',
-        dataUrl: payloadFields.dataUrl || '',
-        fileName: payloadFields.fileName || '',
-        createdAt,
-        acked: false
-      });
+      if (kind !== 'text' && payloadFields.blob instanceof Blob) {
+        const plainBytes = new Uint8Array(await payloadFields.blob.arrayBuffer());
+        const encrypted = await AuthChainClient.encryptE2EEBinary({
+          myPrivateKeyJwk: keyBundle.privateKeyJwk,
+          mySigningKey: keyBundle.signingKey,
+          peerPublicKey: peerPubKey,
+          data: plainBytes
+        });
+        msgRecord = {
+          msgId,
+          peerId: activePeerId,
+          direction: 'out',
+          kind,
+          text: '',
+          blob: payloadFields.blob,
+          mimeType: payloadFields.mimeType || payloadFields.blob.type || '',
+          fileName: payloadFields.fileName || '',
+          createdAt,
+          acked: false
+        };
+        outboxRecord = {
+          msgId,
+          toId: activePeerId,
+          kind,
+          createdAt,
+          isBinary: true,
+          meta: {
+            type: 'e2ee-media',
+            msgId,
+            from: wallet.identity.id,
+            kind,
+            fileName: payloadFields.fileName || '',
+            mimeType: payloadFields.mimeType || payloadFields.blob.type || '',
+            createdAt,
+            iv: encrypted.iv,
+            signature: encrypted.signature
+          },
+          cipherBytes: encrypted.cipherBytes
+        };
+      } else {
+        const clearPayload = { kind, createdAt, ...payloadFields };
+        const envelope = await AuthChainClient.encryptE2EE({
+          myPrivateKeyJwk: keyBundle.privateKeyJwk,
+          mySigningKey: keyBundle.signingKey,
+          peerPublicKey: peerPubKey,
+          data: clearPayload
+        });
+        msgRecord = {
+          msgId,
+          peerId: activePeerId,
+          direction: 'out',
+          kind,
+          text: payloadFields.text || '',
+          dataUrl: payloadFields.dataUrl || '',
+          fileName: payloadFields.fileName || '',
+          createdAt,
+          acked: false
+        };
+        outboxRecord = {
+          msgId,
+          toId: activePeerId,
+          kind,
+          createdAt,
+          envelope
+        };
+      }
 
-      await WalletStore.outbox.add({
-        msgId,
-        toId: activePeerId,
-        kind,
-        createdAt,
-        envelope
-      });
+      await Promise.all([
+        WalletStore.messages.save(msgRecord),
+        WalletStore.outbox.add(outboxRecord)
+      ]);
+      recordMessageInCache(msgRecord);
+      outboxPeerIds.add(activePeerId);
 
       await renderContactsSidebar();
       await renderThread();
@@ -2059,25 +2254,59 @@
       });
     }
 
+    function clearPendingDial(normId) {
+      const t = pendingDialTimers.get(normId);
+      if (t) {
+        clearTimeout(t);
+        pendingDialTimers.delete(normId);
+      }
+    }
+
     /**
 
-     * Establish or reuse a peer data channel when the peer is eligible for connection.
+     * Establish or reuse a peer data channel directly for accepted contacts, or via call invitation for unknown peers.
 
      */
 
     async function maybeConnectToPeer(targetId, { force = false } = {}) {
       if (!targetId || !WalletStore.isValidHexId(targetId)) return;
       const normId = targetId.toLowerCase();
-      const blockedContact = findContact(normId);
-      if (blockedContact && blockedContact.status === 'blocked') return;
+      const contact = findContact(normId);
+      if (contact && contact.status === 'blocked') return;
       if (!wallet.identity || normId === wallet.identity.id) return;
       if (!client || !client.isConnected() || !keyBundle) return;
       if (client.isPeerOpen(normId)) return;
 
-      const lastTry = lastCallAttemptAt.get(normId) || 0;
-      if (!force && (Date.now() - lastTry) < 3500) {
+      const existingPc = client.peers.get(normId);
+      if (!force && existingPc && (existingPc.connectionState === 'connecting' || existingPc.iceConnectionState === 'checking')) {
         return;
       }
+
+      const lastTry = lastCallAttemptAt.get(normId) || 0;
+      if (!force && (Date.now() - lastTry) < 1500) {
+        return;
+      }
+
+      if (contact && contact.status === 'accepted') {
+        const shouldInitiateNow = force || (wallet.identity.id < normId);
+        if (shouldInitiateNow) {
+          clearPendingDial(normId);
+          lastCallAttemptAt.set(normId, Date.now());
+          await client.connectToPeer(normId);
+        } else if (!pendingDialTimers.has(normId)) {
+          const timer = setTimeout(() => {
+            pendingDialTimers.delete(normId);
+            if (!client || !client.isConnected() || client.isPeerOpen(normId)) return;
+            const pc = client.peers.get(normId);
+            if (pc && (pc.connectionState === 'connecting' || pc.iceConnectionState === 'checking')) return;
+            lastCallAttemptAt.set(normId, Date.now());
+            client.connectToPeer(normId).catch(() => {});
+          }, 900);
+          pendingDialTimers.set(normId, timer);
+        }
+        return;
+      }
+
       lastCallAttemptAt.set(normId, Date.now());
       await initiateCallToPeer(normId);
     }
@@ -2093,11 +2322,9 @@
       const acceptedIds = (wallet.contacts || [])
         .filter(c => c.status !== 'blocked')
         .map(c => c.id);
-      const outboxItems = await WalletStore.outbox.list().catch(() => []);
-      const outboxIds = outboxItems.map(item => item.toId);
       const ids = Array.from(new Set([
         ...acceptedIds,
-        ...outboxIds,
+        ...outboxPeerIds,
         ...(activePeerId ? [activePeerId] : [])
       ])).filter(id => WalletStore.isValidHexId(id) && id !== wallet.identity.id);
 
@@ -2168,8 +2395,28 @@
     async function enterMessengerWithBundle(bundle) {
       isManuallyLocked = false;
       keyBundle = bundle;
+
+      const selfName = (wallet.profile && wallet.profile.nickname) || 'Minha conta';
+      document.getElementById('selfHeaderInfo').textContent = selfName;
+      setAvatarContent(document.getElementById('selfAvatarBox'), wallet.profile && wallet.profile.avatar, selfName);
+      document.getElementById('unlockGate').classList.add('hidden');
+      document.getElementById('chatWorkspace').classList.remove('hidden');
+      syncPresenceButton();
+
+      await hydrateMessageCaches();
+      const acceptedContacts = (wallet.contacts || []).filter(c => c.status !== 'blocked');
+      await renderContactsSidebar();
+      if (activePeerId) {
+        selectPeer(activePeerId);
+      } else if (acceptedContacts.length && !(window.matchMedia && window.matchMedia('(max-width: 820px)').matches)) {
+        selectPeer(acceptedContacts[0].id);
+      } else {
+        await renderThread();
+      }
+
       activeNodeUrl = await WalletStore.resolveNodeUrl();
       const wsUrl = activeNodeUrl.replace(/^http/i, 'ws') + '/signaling';
+      prefetchContactPublicKeys();
 
       if (client) {
         try { client.disconnect(); } catch (_) {}
@@ -2186,8 +2433,7 @@
           if (activePeerId === normId) renderThread();
           const contact = findContact(normId);
           if (online && (!contact || contact.status !== 'blocked')) {
-            const items = await WalletStore.outbox.list().catch(() => []);
-            const shouldConnect = activePeerId === normId || items.some(o => o.toId === normId);
+            const shouldConnect = activePeerId === normId || outboxPeerIds.has(normId);
             if (shouldConnect && !client.isPeerOpen(normId)) {
               maybeConnectToPeer(normId).catch(() => {});
             }
@@ -2206,11 +2452,10 @@
           renderContactsSidebar();
           renderThread();
 
-          const items = await WalletStore.outbox.list().catch(() => []);
           for (const normId of onlineIds) {
             const contact = findContact(normId);
             if (contact && contact.status === 'blocked') continue;
-            const shouldConnect = normId === activePeerId || items.some(o => o.toId === normId);
+            const shouldConnect = normId === activePeerId || outboxPeerIds.has(normId);
             if (shouldConnect && !client.isPeerOpen(normId)) {
               maybeConnectToPeer(normId).catch(() => {});
             }
@@ -2262,6 +2507,7 @@
           if (!WalletStore.isValidHexId(from)) return;
           const fromId = from.toLowerCase();
           peerPresence.set(fromId, true);
+          clearPendingDial(fromId);
           try {
             await applyPeerProfile(fromId, payload);
           } catch (_) {}
@@ -2272,16 +2518,19 @@
           } catch (_) {}
         },
         onDataChannelOpen: async (peerId) => {
-          peerPresence.set(peerId.toLowerCase(), true);
+          const normPeer = peerId.toLowerCase();
+          clearPendingDial(normPeer);
+          peerPresence.set(normPeer, true);
           renderContactsSidebar();
           renderThread();
-          try {
-            const ownProfile = await buildOwnProfilePayload();
-            if (ownProfile.profileText) {
-              await client.sendChunkedEnvelope(peerId, { type: 'profile', ...ownProfile });
-            }
-          } catch (_) {}
-          await flushOutboxForPeer(peerId);
+          flushOutboxForPeer(peerId).catch(() => {});
+          buildOwnProfilePayload()
+            .then(ownProfile => {
+              if (ownProfile.profileText && client && client.isPeerOpen(peerId)) {
+                return client.sendChunkedEnvelope(peerId, { type: 'profile', ...ownProfile });
+              }
+            })
+            .catch(() => {});
         },
         onDataChannelClose: () => {
           renderContactsSidebar();
@@ -2300,12 +2549,15 @@
           if (existingContact && existingContact.status === 'blocked') return;
 
           if (msg.type === 'ack' && typeof msg.msgId === 'string' && msg.msgId.length <= 128) {
-            const all = await WalletStore.messages.listAll();
-            const found = all.find(m => m.msgId === msg.msgId && m.peerId === normPeer && m.direction === 'out');
+            const list = await getPeerMessages(normPeer);
+            const found = list.find(m => m.msgId === msg.msgId && m.direction === 'out');
             if (found) {
               await WalletStore.outbox.remove(msg.msgId);
               found.acked = true;
               await WalletStore.messages.save(found);
+              recordMessageInCache(found);
+              const remainingOut = await WalletStore.outbox.listByPeer(normPeer);
+              if (!remainingOut.length) outboxPeerIds.delete(normPeer);
               if (activePeerId === normPeer) renderThread();
             }
             return;
@@ -2319,6 +2571,54 @@
                 if (activePeerId === normPeer) renderThread();
               }
             } catch (_) {}
+            return;
+          }
+
+          if (msg.type === 'e2ee-media' && msg.cipherBytes && msg.iv && msg.signature && typeof msg.msgId === 'string' && msg.msgId.length > 0 && msg.msgId.length <= 128) {
+            const scopedMsgId = `in_${normPeer}_${msg.msgId}`;
+            if (processedInboundIds.has(scopedMsgId)) return;
+            try {
+              const peerPub = await resolvePeerPublicKey(normPeer);
+              const plainBytes = await AuthChainClient.decryptE2EEBinary({
+                myPrivateKeyJwk: keyBundle.privateKeyJwk,
+                peerPublicKey: peerPub,
+                iv: msg.iv,
+                cipherBytes: msg.cipherBytes,
+                signature: msg.signature
+              });
+
+              const allowedKinds = new Set(['audio', 'video', 'file']);
+              const kind = allowedKinds.has(msg.kind) ? msg.kind : 'file';
+              const safeMime = WalletStore.sanitizeMediaMime(msg.mimeType || '', kind);
+              const safeFileName = WalletStore.sanitizeFileName(msg.fileName || '', 'arquivo');
+              const blob = safeMime ? new Blob([plainBytes], { type: safeMime }) : null;
+
+              processedInboundIds.add(scopedMsgId);
+              ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
+              const inboundRecord = {
+                msgId: scopedMsgId,
+                peerId: normPeer,
+                direction: 'in',
+                kind,
+                text: '',
+                blob,
+                mimeType: safeMime,
+                fileName: safeFileName,
+                createdAt: Number.isFinite(msg.createdAt) ? msg.createdAt : Date.now(),
+                acked: true
+              };
+              await WalletStore.messages.save(inboundRecord);
+              recordMessageInCache(inboundRecord);
+              if (client.isPeerOpen(normPeer)) {
+                client.sendData(normPeer, { type: 'ack', msgId: msg.msgId });
+              }
+              await renderContactsSidebar();
+              if (!activePeerId) selectPeer(normPeer);
+              else if (activePeerId === normPeer) renderThread();
+            } catch (_) {
+              setToast('Could not read an incoming media message.');
+              setTimeout(() => setToast(''), 3000);
+            }
             return;
           }
 
@@ -2342,7 +2642,7 @@
 
               processedInboundIds.add(scopedMsgId);
               ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
-              await WalletStore.messages.save({
+              const inboundRecord = {
                 msgId: scopedMsgId,
                 peerId: normPeer,
                 direction: 'in',
@@ -2352,7 +2652,9 @@
                 fileName: safeFileName,
                 createdAt: Number.isFinite(clear.createdAt) ? clear.createdAt : Date.now(),
                 acked: true
-              });
+              };
+              await WalletStore.messages.save(inboundRecord);
+              recordMessageInCache(inboundRecord);
               if (client.isPeerOpen(normPeer)) {
                 client.sendData(normPeer, { type: 'ack', msgId: msg.msgId });
               }
@@ -2367,23 +2669,7 @@
         }
       });
 
-      const selfName = (wallet.profile && wallet.profile.nickname) || 'Minha conta';
-      document.getElementById('selfHeaderInfo').textContent = selfName;
-      setAvatarContent(document.getElementById('selfAvatarBox'), wallet.profile && wallet.profile.avatar, selfName);
-      document.getElementById('unlockGate').classList.add('hidden');
-      document.getElementById('chatWorkspace').classList.remove('hidden');
-      syncPresenceButton();
-
-      const acceptedContacts = (wallet.contacts || []).filter(c => c.status !== 'blocked');
-      await renderContactsSidebar();
-      if (activePeerId) {
-        selectPeer(activePeerId);
-      } else if (acceptedContacts.length && !(window.matchMedia && window.matchMedia('(max-width: 820px)').matches)) {
-        selectPeer(acceptedContacts[0].id);
-      } else {
-        await renderThread();
-      }
-
+      syncSelfStatusUI();
       try {
         await connectSignalingClient();
       } catch (_) {
@@ -2397,9 +2683,12 @@
             scheduleReconnect(true);
           } else {
             syncContactsPresence();
+            if (activePeerId && peerPresence.get(activePeerId) && !client.isPeerOpen(activePeerId)) {
+              maybeConnectToPeer(activePeerId).catch(() => {});
+            }
           }
         }
-      }, 12000);
+      }, 5000);
     }
 
     /**
@@ -2497,7 +2786,10 @@
      */
 
     async function bootMessenger({ skipEmbedCheck = false } = {}) {
-      if (!skipEmbedCheck && isCrossOriginEmbedded()) {
+      const localWallet = WalletStore.loadWallet();
+      const hasLocalWallet = Boolean(localWallet.identity && localWallet.encryptedPrivateKey);
+
+      if (!skipEmbedCheck && isExplicitEmbed && !hasLocalWallet && isCrossOriginEmbedded()) {
         let silentGranted = false;
         if (navigator.permissions && typeof navigator.permissions.query === 'function') {
           try {
@@ -2513,11 +2805,8 @@
         }
         if (!silentGranted) {
           const canReq = typeof document.requestStorageAccess === 'function';
-          const currentWallet = WalletStore.loadWallet();
-          if (canReq || !currentWallet.identity) {
-            showEmbedAccessPrompt(canReq);
-            return;
-          }
+          showEmbedAccessPrompt(canReq);
+          return;
         }
       }
 
@@ -2619,6 +2908,9 @@
 
     document.getElementById('btnLockChat').onclick = async () => {
       isManuallyLocked = true;
+      for (const timer of pendingDialTimers.values()) clearTimeout(timer);
+      pendingDialTimers.clear();
+      revokeAllObjectUrls();
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
@@ -2812,26 +3104,25 @@
 
     document.getElementById('mediaFileInput').onchange = async (e) => {
       const file = e.target.files[0];
+      e.target.value = '';
       if (!file) return;
+      if (file.size > MAX_MEDIA_BYTES) {
+        setToast('File is too large (max 12 MB).');
+        setTimeout(() => setToast(''), 2500);
+        return;
+      }
       const kind = file.type.startsWith('audio/') ? 'audio' : (file.type.startsWith('video/') ? 'video' : 'file');
-      const dataUrl = await new Promise((res, rej) => {
-        const r = new FileReader();
-        r.onload = () => res(r.result);
-        r.onerror = rej;
-        r.readAsDataURL(file);
-      });
-      if (!WalletStore.sanitizeMediaDataUrl(dataUrl, kind)) {
+      const safeMime = WalletStore.sanitizeMediaMime(file.type, kind);
+      if (!safeMime) {
         setToast('Unsupported file format.');
         setTimeout(() => setToast(''), 2500);
-        e.target.value = '';
         return;
       }
       await queueAndSendMessage(kind, {
-        dataUrl,
+        blob: file,
         fileName: WalletStore.sanitizeFileName(file.name, 'arquivo'),
-        mimeType: file.type
+        mimeType: safeMime
       });
-      e.target.value = '';
     };
 
     document.getElementById('btnRecordAudio').onclick = async () => {
@@ -2868,14 +3159,21 @@
         };
         mediaRecorder.onstop = async () => {
           stream.getTracks().forEach(t => t.stop());
-          const blob = new Blob(recordedChunks, { type: (mediaRecorder && mediaRecorder.mimeType) || audioMimeType });
-          const dataUrl = await new Promise((res) => {
-            const r = new FileReader();
-            r.onload = () => res(r.result);
-            r.readAsDataURL(blob);
+          const rawMime = (mediaRecorder && mediaRecorder.mimeType) || audioMimeType;
+          const safeMime = WalletStore.sanitizeMediaMime(rawMime, 'audio') || 'audio/webm';
+          const blob = new Blob(recordedChunks, { type: safeMime });
+          if (blob.size > MAX_MEDIA_BYTES) {
+            setToast('Audio recording is too large (max 12 MB).');
+            setTimeout(() => setToast(''), 2500);
+            syncComposerActionButtons();
+            return;
+          }
+          const audioExtension = safeMime.includes('ogg') ? 'ogg' : 'webm';
+          await queueAndSendMessage('audio', {
+            blob,
+            fileName: `audio-${Date.now()}.${audioExtension}`,
+            mimeType: safeMime
           });
-          const audioExtension = blob.type.includes('ogg') ? 'ogg' : 'webm';
-          await queueAndSendMessage('audio', { dataUrl, fileName: `audio-${Date.now()}.${audioExtension}`, mimeType: blob.type });
           syncComposerActionButtons();
         };
         mediaRecorder.start();

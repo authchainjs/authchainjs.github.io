@@ -14,6 +14,8 @@
     const SESSION_TTL_MS = 12 * 60 * 60 * 1000
     let customLocalStorage = null
     let customIndexedDB = null
+    let cachedDbPromise = null
+    let cachedHealthyNode = null
 
     /**
      * Return the currently configured localStorage implementation, if available.
@@ -39,8 +41,12 @@
         if (backends && backends.localStorage) {
             customLocalStorage = backends.localStorage
         }
-        if (backends && backends.indexedDB) {
+        if (backends && backends.indexedDB && backends.indexedDB !== customIndexedDB) {
             customIndexedDB = backends.indexedDB
+            if (cachedDbPromise) {
+                cachedDbPromise.then(db => { try { db.close() } catch (_) {} }).catch(() => {})
+                cachedDbPromise = null
+            }
         }
     }
 
@@ -179,6 +185,33 @@
         return (RASTER_DATA_URL_RE.test(trimmed) || AUDIO_DATA_URL_RE.test(trimmed) || VIDEO_DATA_URL_RE.test(trimmed) || SAFE_FILE_DATA_URL_RE.test(trimmed))
             ? trimmed
             : ''
+    }
+
+    const SAFE_IMAGE_MIME_RE = /^image\/(?:png|jpeg|jpg|webp|gif)$/i
+    const SAFE_AUDIO_MIME_RE = /^audio\/(?:webm|ogg|mpeg|mp3|wav|mp4|aac|flac)(?:\s*;\s*codecs=[A-Za-z0-9.,_"-]+)?$/i
+    const SAFE_VIDEO_MIME_RE = /^video\/(?:webm|mp4|ogg)(?:\s*;\s*codecs=[A-Za-z0-9.,_"-]+)?$/i
+    const SAFE_DOC_MIME_RE = /^(?:application\/(?:pdf|octet-stream)|text\/plain)$/i
+
+    /**
+     * Validate a media MIME type against safe non-executable types for Blob storage and rendering.
+     * @param {*} rawMime - Candidate MIME type string.
+     * @param {'audio'|'video'|'file'} [kind='file'] - Expected attachment kind.
+     * @returns {string} Normalized safe MIME type, or an empty string when rejected.
+     */
+    function sanitizeMediaMime(rawMime, kind = 'file') {
+        if (typeof rawMime !== 'string') return ''
+        const trimmed = rawMime.trim().toLowerCase()
+        if (!trimmed || trimmed.length > 128) return ''
+        if (kind === 'audio') {
+            return SAFE_AUDIO_MIME_RE.test(trimmed) ? trimmed : ''
+        }
+        if (kind === 'video') {
+            return SAFE_VIDEO_MIME_RE.test(trimmed) ? trimmed : ''
+        }
+        if (SAFE_IMAGE_MIME_RE.test(trimmed) || SAFE_AUDIO_MIME_RE.test(trimmed) || SAFE_VIDEO_MIME_RE.test(trimmed) || SAFE_DOC_MIME_RE.test(trimmed)) {
+            return trimmed
+        }
+        return ''
     }
 
     /**
@@ -509,13 +542,73 @@
         return normalized
     }
 
+    const NODE_CACHE_KEY = 'authchain_healthy_node_v1'
+    const NODE_CACHE_TTL_MS = 5 * 60 * 1000
+
+    function readCachedHealthyNode() {
+        const now = Date.now()
+        if (cachedHealthyNode && cachedHealthyNode.expiresAt > now) {
+            return cachedHealthyNode.url
+        }
+        try {
+            if (typeof sessionStorage !== 'undefined') {
+                const raw = sessionStorage.getItem(NODE_CACHE_KEY)
+                if (raw) {
+                    const parsed = JSON.parse(raw)
+                    const clean = sanitizeNodeUrl(parsed && parsed.url)
+                    if (clean && parsed.expiresAt > now) {
+                        cachedHealthyNode = { url: clean, expiresAt: parsed.expiresAt }
+                        return clean
+                    }
+                }
+            }
+        } catch (_) {}
+        return ''
+    }
+
+    function writeCachedHealthyNode(url) {
+        const clean = sanitizeNodeUrl(url)
+        if (!clean) return
+        const entry = { url: clean, expiresAt: Date.now() + NODE_CACHE_TTL_MS }
+        cachedHealthyNode = entry
+        try {
+            if (typeof sessionStorage !== 'undefined') {
+                sessionStorage.setItem(NODE_CACHE_KEY, JSON.stringify(entry))
+            }
+        } catch (_) {}
+    }
+
+    async function probeNodeHealth(base, timeoutMs) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+        const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
+        try {
+            const res = await fetch(`${base}/health`, controller ? { signal: controller.signal } : undefined)
+            if (!res.ok) throw new Error('unhealthy')
+            const data = await res.json()
+            if (data && data.ready) return base
+            throw new Error('not_ready')
+        } finally {
+            if (timer) clearTimeout(timer)
+        }
+    }
+
     /**
-     * Probe configured node candidates and return a healthy node URL, falling back to the first candidate if none responds.
+     * Probe configured node candidates in parallel with short timeouts and cache the healthy selection.
           * @param {string} [preferredUrl] - Node URL to probe before configured candidates.
+     * @param {object} [opts] - Resolution options.
+     * @param {boolean} [opts.forceRefresh=false] - Skip cached healthy node lookup.
      * @returns {Promise<string>} Selected node URL.
      * @throws {Error} When no candidate URL is available.
 */
-    async function resolveNodeUrl(preferredUrl = '') {
+    async function resolveNodeUrl(preferredUrl = '', { forceRefresh = false } = {}) {
+        const cleanPreferred = preferredUrl ? sanitizeNodeUrl(preferredUrl) : ''
+        if (!forceRefresh) {
+            const cached = readCachedHealthyNode()
+            if (cached && (!cleanPreferred || cached === cleanPreferred)) {
+                return cached
+            }
+        }
+
         const wallet = loadWallet()
         const candidates = []
         const addCandidate = (raw) => {
@@ -525,28 +618,32 @@
             }
         }
 
-        if (preferredUrl) addCandidate(preferredUrl)
-        for (const n of wallet.nodes) addCandidate(n)
+        if (cleanPreferred) addCandidate(cleanPreferred)
+        const backbone = sanitizeNodeUrl(DEFAULT_BACKBONE_URL)
+        for (const n of wallet.nodes) {
+            if (n !== (typeof window !== 'undefined' && window.location ? window.location.origin : '')) {
+                addCandidate(n)
+            }
+        }
+        addCandidate(backbone)
         if (typeof window !== 'undefined' && window.location && !window.location.hostname.endsWith('github.io')) {
             addCandidate(window.location.origin)
         }
-        addCandidate(DEFAULT_BACKBONE_URL)
 
-        for (const base of candidates) {
-            try {
-                const res = await fetch(`${base}/health`)
-                if (res.ok) {
-                    const data = await res.json()
-                    if (data && data.ready) {
-                        return base
-                    }
-                }
-            } catch (_) {}
+        if (!candidates.length) {
+            throw new Error('No AuthChainJS node is currently available.')
         }
-        if (candidates.length > 0) {
+
+        const selfOrigin = (typeof window !== 'undefined' && window.location) ? window.location.origin : ''
+        try {
+            const healthy = await Promise.any(
+                candidates.map(base => probeNodeHealth(base, base === selfOrigin ? 2000 : 8000))
+            )
+            writeCachedHealthyNode(healthy)
+            return healthy
+        } catch (_) {
             return candidates[0]
         }
-        throw new Error('No AuthChainJS node is currently available.')
     }
 
     /**
@@ -663,12 +760,16 @@
 
     // IndexedDB helpers for offline Outbox Queue & Chat Messages
     /**
-     * Open the wallet's IndexedDB database and create the outbox, messages, and session stores when needed.
+     * Open (and reuse) the wallet's IndexedDB database and create the outbox, messages, and session stores when needed.
      */
     function openDb() {
-        return new Promise((resolve, reject) => {
+        if (cachedDbPromise) {
+            return cachedDbPromise
+        }
+        cachedDbPromise = new Promise((resolve, reject) => {
             const idb = getIndexedDbApi()
             if (!idb) {
+                cachedDbPromise = null
                 reject(new Error('IndexedDB is unavailable.'))
                 return
             }
@@ -687,9 +788,21 @@
                     db.createObjectStore('session', { keyPath: 'id' })
                 }
             }
-            req.onsuccess = () => resolve(req.result)
-            req.onerror = () => reject(req.error)
+            req.onsuccess = () => {
+                const db = req.result
+                db.onclose = () => { cachedDbPromise = null }
+                db.onversionchange = () => {
+                    try { db.close() } catch (_) {}
+                    cachedDbPromise = null
+                }
+                resolve(db)
+            }
+            req.onerror = () => {
+                cachedDbPromise = null
+                reject(req.error)
+            }
         })
+        return cachedDbPromise
     }
 
     /**
@@ -728,6 +841,37 @@
             const req = tx.objectStore(storeName).getAll()
             req.onsuccess = () => resolve(req.result || [])
             req.onerror = () => reject(req.error)
+        })
+    }
+
+    /**
+     * Retrieve records matching an indexed value from an IndexedDB object store.
+     */
+    async function dbGetByIndex(storeName, indexName, key) {
+        const db = await openDb()
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, 'readonly')
+            const req = tx.objectStore(storeName).index(indexName).getAll(key)
+            req.onsuccess = () => resolve(req.result || [])
+            req.onerror = () => reject(req.error)
+        })
+    }
+
+    /**
+     * Delete all records matching an indexed value from an IndexedDB object store.
+     */
+    async function dbDeleteByIndex(storeName, indexName, key) {
+        const db = await openDb()
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, 'readwrite')
+            const store = tx.objectStore(storeName)
+            const req = store.index(indexName).getAllKeys(key)
+            req.onsuccess = () => {
+                const keys = req.result || []
+                for (const k of keys) store.delete(k)
+            }
+            tx.oncomplete = () => resolve()
+            tx.onerror = () => reject(tx.error)
         })
     }
 
@@ -853,6 +997,7 @@
         sanitizeHttpUrl,
         sanitizeAvatarUrl,
         sanitizeMediaDataUrl,
+        sanitizeMediaMime,
         sanitizeFileName,
         cleanText,
         saveSessionKeys,
@@ -865,29 +1010,28 @@
          * @property {(item: object) => Promise<object>} add - Persist an outgoing message for later delivery.
          * @property {(msgId: string) => Promise<void>} remove - Remove a queued message by ID.
          * @property {() => Promise<object[]>} list - Retrieve all queued outgoing messages.
+         * @property {(toId: string) => Promise<object[]>} listByPeer - Retrieve queued outgoing messages for one peer.
          */
         outbox: {
             add: (item) => dbPut('outbox', item),
             remove: (msgId) => dbDelete('outbox', msgId),
-            list: () => dbGetAll('outbox')
+            list: () => dbGetAll('outbox'),
+            listByPeer: (toId) => dbGetByIndex('outbox', 'toId', toId)
         },
         /**
          * @namespace WalletStore.messages
          * @property {(message: object) => Promise<object>} save - Persist a message record.
          * @property {() => Promise<object[]>} listAll - Retrieve all stored message records.
+         * @property {(peerId: string) => Promise<object[]>} listByPeer - Retrieve stored message records for one peer.
          * @property {(msgId: string) => Promise<void>} remove - Delete a message by ID.
          * @property {(peerId: string) => Promise<void>} clearPeer - Delete every stored message belonging to a peer.
          */
         messages: {
             save: (msg) => dbPut('messages', msg),
             listAll: () => dbGetAll('messages'),
+            listByPeer: (peerId) => dbGetByIndex('messages', 'peerId', peerId),
             remove: (msgId) => dbDelete('messages', msgId),
-            clearPeer: async (peerId) => {
-                const all = await dbGetAll('messages')
-                for (const m of all) {
-                    if (m.peerId === peerId) await dbDelete('messages', m.msgId)
-                }
-            }
+            clearPeer: (peerId) => dbDeleteByIndex('messages', 'peerId', peerId)
         }
     }
 
