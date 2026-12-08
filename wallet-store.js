@@ -9,7 +9,7 @@
     const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
     const WALLET_KEY = 'authchain_wallet_v1'
     const DB_NAME = 'authchain_messenger_db'
-    const DB_VERSION = 3
+    const DB_VERSION = 4
     const SESSION_KEY_ID = 'active_session'
     const SESSION_TTL_MS = 12 * 60 * 60 * 1000
     let customLocalStorage = null
@@ -909,6 +909,9 @@
                 if (!db.objectStoreNames.contains('session')) {
                     db.createObjectStore('session', { keyPath: 'id' })
                 }
+                if (!db.objectStoreNames.contains('wallet_qr')) {
+                    db.createObjectStore('wallet_qr', { keyPath: 'identityId' })
+                }
             }
             req.onsuccess = () => {
                 const db = req.result
@@ -1256,6 +1259,538 @@
         await dbDelete('session', SESSION_KEY_ID).catch(() => {})
     }
 
+    // ---- Self-contained ISO/IEC 18004 QR Code Generator (Byte mode, ECC Level M, Versions 1..15) ----
+    const QR_GF_EXP = new Uint8Array(512)
+    const QR_GF_LOG = new Uint8Array(256)
+    ;(function initQrGalois() {
+        let v = 1
+        for (let i = 0; i < 255; i++) {
+            QR_GF_EXP[i] = v
+            QR_GF_EXP[i + 255] = v
+            QR_GF_LOG[v] = i
+            v <<= 1
+            if (v & 0x100) v ^= 0x11d
+        }
+    }())
+
+    const QR_M_SPECS = [
+        null,
+        { ecPerBlock: 10, blocks: [[1, 16]] },
+        { ecPerBlock: 16, blocks: [[1, 28]] },
+        { ecPerBlock: 26, blocks: [[1, 44]] },
+        { ecPerBlock: 18, blocks: [[2, 32]] },
+        { ecPerBlock: 24, blocks: [[2, 43]] },
+        { ecPerBlock: 16, blocks: [[4, 27]] },
+        { ecPerBlock: 18, blocks: [[4, 31]] },
+        { ecPerBlock: 22, blocks: [[2, 38], [2, 39]] },
+        { ecPerBlock: 22, blocks: [[3, 36], [2, 37]] },
+        { ecPerBlock: 26, blocks: [[4, 43], [1, 44]] },
+        { ecPerBlock: 30, blocks: [[1, 50], [4, 51]] },
+        { ecPerBlock: 22, blocks: [[6, 36], [2, 37]] },
+        { ecPerBlock: 22, blocks: [[8, 37], [1, 38]] },
+        { ecPerBlock: 24, blocks: [[4, 40], [5, 41]] },
+        { ecPerBlock: 24, blocks: [[5, 41], [5, 42]] }
+    ]
+
+    const QR_ALIGN_COORDS = [
+        null,
+        [],
+        [6, 18],
+        [6, 22],
+        [6, 26],
+        [6, 30],
+        [6, 34],
+        [6, 22, 38],
+        [6, 24, 42],
+        [6, 26, 46],
+        [6, 28, 50],
+        [6, 30, 54],
+        [6, 32, 58],
+        [6, 34, 62],
+        [6, 26, 46, 66],
+        [6, 26, 48, 70]
+    ]
+
+    const QR_REMAINDER_BITS = [0, 0, 7, 7, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 3, 3]
+
+    function qrRsGeneratorPoly(ecLen) {
+        let poly = [1]
+        for (let i = 0; i < ecLen; i++) {
+            const next = new Array(poly.length + 1).fill(0)
+            const factor = QR_GF_EXP[i]
+            for (let j = 0; j < poly.length; j++) {
+                next[j] ^= poly[j]
+                if (poly[j] !== 0) {
+                    next[j + 1] ^= QR_GF_EXP[QR_GF_LOG[poly[j]] + QR_GF_LOG[factor]]
+                }
+            }
+            poly = next
+        }
+        return poly
+    }
+
+    function qrRsRemainder(dataBytes, ecLen) {
+        const gen = qrRsGeneratorPoly(ecLen)
+        const buf = new Uint8Array(dataBytes.length + ecLen)
+        buf.set(dataBytes, 0)
+        for (let i = 0; i < dataBytes.length; i++) {
+            const coef = buf[i]
+            if (coef !== 0) {
+                const logCoef = QR_GF_LOG[coef]
+                for (let j = 0; j < gen.length; j++) {
+                    if (gen[j] !== 0) {
+                        buf[i + j] ^= QR_GF_EXP[logCoef + QR_GF_LOG[gen[j]]]
+                    }
+                }
+            }
+        }
+        return buf.slice(dataBytes.length)
+    }
+
+    function qrBchDigit(val) {
+        let digit = 0
+        while (val !== 0) {
+            digit++
+            val >>>= 1
+        }
+        return digit
+    }
+
+    function qrFormatInfoBits(mask) {
+        // ECC Level M = 0b00
+        const data = mask & 7
+        let d = data << 10
+        const poly = 0x537
+        while (qrBchDigit(d) - qrBchDigit(poly) >= 0) {
+            d ^= poly << (qrBchDigit(d) - qrBchDigit(poly))
+        }
+        return ((data << 10) | d) ^ 0x5412
+    }
+
+    function qrVersionInfoBits(version) {
+        let d = version << 12
+        const poly = 0x1f25
+        while (qrBchDigit(d) - qrBchDigit(poly) >= 0) {
+            d ^= poly << (qrBchDigit(d) - qrBchDigit(poly))
+        }
+        return (version << 12) | d
+    }
+
+    function qrMaskCondition(mask, r, c) {
+        switch (mask) {
+            case 0: return ((r + c) & 1) === 0
+            case 1: return (r & 1) === 0
+            case 2: return (c % 3) === 0
+            case 3: return ((r + c) % 3) === 0
+            case 4: return (((r >> 1) + Math.floor(c / 3)) & 1) === 0
+            case 5: return (((r * c) & 1) + ((r * c) % 3)) === 0
+            case 6: return ((((r * c) & 1) + ((r * c) % 3)) & 1) === 0
+            default: return ((((r + c) & 1) + ((r * c) % 3)) & 1) === 0
+        }
+    }
+
+    function qrPenaltyScore(grid, size) {
+        let penalty = 0
+        let darkCount = 0
+
+        for (let r = 0; r < size; r++) {
+            let runColor = grid[r][0]
+            let runLen = 1
+            if (runColor) darkCount++
+            for (let c = 1; c < size; c++) {
+                const v = grid[r][c]
+                if (v) darkCount++
+                if (v === runColor) {
+                    runLen++
+                } else {
+                    if (runLen >= 5) penalty += 3 + (runLen - 5)
+                    runColor = v
+                    runLen = 1
+                }
+            }
+            if (runLen >= 5) penalty += 3 + (runLen - 5)
+        }
+
+        for (let c = 0; c < size; c++) {
+            let runColor = grid[0][c]
+            let runLen = 1
+            for (let r = 1; r < size; r++) {
+                const v = grid[r][c]
+                if (v === runColor) {
+                    runLen++
+                } else {
+                    if (runLen >= 5) penalty += 3 + (runLen - 5)
+                    runColor = v
+                    runLen = 1
+                }
+            }
+            if (runLen >= 5) penalty += 3 + (runLen - 5)
+        }
+
+        for (let r = 0; r < size - 1; r++) {
+            for (let c = 0; c < size - 1; c++) {
+                const v = grid[r][c]
+                if (v === grid[r][c + 1] && v === grid[r + 1][c] && v === grid[r + 1][c + 1]) {
+                    penalty += 3
+                }
+            }
+        }
+
+        const matchesFinder = (getAt, len) => {
+            let hits = 0
+            for (let i = 0; i <= len - 11; i++) {
+                if (
+                    getAt(i) && !getAt(i + 1) && getAt(i + 2) && getAt(i + 3) && getAt(i + 4) &&
+                    !getAt(i + 5) && getAt(i + 6) && !getAt(i + 7) && !getAt(i + 8) && !getAt(i + 9) && !getAt(i + 10)
+                ) hits++
+                if (
+                    !getAt(i) && !getAt(i + 1) && !getAt(i + 2) && !getAt(i + 3) && getAt(i + 4) &&
+                    !getAt(i + 5) && getAt(i + 6) && getAt(i + 7) && getAt(i + 8) && !getAt(i + 9) && getAt(i + 10)
+                ) hits++
+            }
+            return hits * 40
+        }
+        for (let r = 0; r < size; r++) {
+            penalty += matchesFinder((c) => grid[r][c], size)
+        }
+        for (let c = 0; c < size; c++) {
+            penalty += matchesFinder((r) => grid[r][c], size)
+        }
+
+        const total = size * size
+        const pct = Math.abs((darkCount * 100) / total - 50)
+        penalty += Math.floor(pct / 5) * 10
+        return penalty
+    }
+
+    /**
+     * Encode a UTF-8 string into an ISO/IEC 18004 QR module matrix (Byte mode, ECC Level M).
+     * @param {string} text - Payload text or URL to encode.
+     * @returns {{version: number, size: number, modules: Uint8Array[]}} Encoded QR matrix.
+     */
+    function generateQrMatrix(text) {
+        const bytes = new TextEncoder().encode(String(text || ''))
+        let version = 0
+        for (let v = 1; v < QR_M_SPECS.length; v++) {
+            const spec = QR_M_SPECS[v]
+            const dataCapBytes = spec.blocks.reduce((sum, [cnt, cap]) => sum + cnt * cap, 0)
+            const countBits = v < 10 ? 8 : 16
+            const neededBits = 4 + countBits + bytes.length * 8
+            if (neededBits <= dataCapBytes * 8) {
+                version = v
+                break
+            }
+        }
+        if (!version) {
+            throw new Error('QR payload exceeds supported length.')
+        }
+
+        const spec = QR_M_SPECS[version]
+        const dataCapBytes = spec.blocks.reduce((sum, [cnt, cap]) => sum + cnt * cap, 0)
+        const bitBuf = []
+        const pushBits = (val, len) => {
+            for (let i = len - 1; i >= 0; i--) {
+                bitBuf.push((val >>> i) & 1)
+            }
+        }
+        pushBits(0b0100, 4) // Byte mode
+        pushBits(bytes.length, version < 10 ? 8 : 16)
+        for (let i = 0; i < bytes.length; i++) {
+            pushBits(bytes[i], 8)
+        }
+        const totalDataBits = dataCapBytes * 8
+        const termLen = Math.min(4, totalDataBits - bitBuf.length)
+        pushBits(0, termLen)
+        while (bitBuf.length % 8 !== 0) bitBuf.push(0)
+        let padToggle = 0
+        while (bitBuf.length < totalDataBits) {
+            pushBits(padToggle ? 0x11 : 0xec, 8)
+            padToggle ^= 1
+        }
+
+        const dataCodewords = new Uint8Array(dataCapBytes)
+        for (let i = 0; i < dataCapBytes; i++) {
+            let b = 0
+            for (let bit = 0; bit < 8; bit++) {
+                b = (b << 1) | bitBuf[i * 8 + bit]
+            }
+            dataCodewords[i] = b
+        }
+
+        const dataBlocks = []
+        const ecBlocks = []
+        let offset = 0
+        for (const [count, len] of spec.blocks) {
+            for (let b = 0; b < count; b++) {
+                const slice = dataCodewords.slice(offset, offset + len)
+                offset += len
+                dataBlocks.push(slice)
+                ecBlocks.push(qrRsRemainder(slice, spec.ecPerBlock))
+            }
+        }
+
+        const finalBits = []
+        const maxDataLen = Math.max(...dataBlocks.map(b => b.length))
+        for (let i = 0; i < maxDataLen; i++) {
+            for (const blk of dataBlocks) {
+                if (i < blk.length) {
+                    for (let bit = 7; bit >= 0; bit--) finalBits.push((blk[i] >>> bit) & 1)
+                }
+            }
+        }
+        for (let i = 0; i < spec.ecPerBlock; i++) {
+            for (const blk of ecBlocks) {
+                for (let bit = 7; bit >= 0; bit--) finalBits.push((blk[i] >>> bit) & 1)
+            }
+        }
+        for (let i = 0; i < QR_REMAINDER_BITS[version]; i++) finalBits.push(0)
+
+        const size = version * 4 + 17
+        const base = Array.from({ length: size }, () => new Int8Array(size).fill(-1))
+        const isFunc = Array.from({ length: size }, () => new Uint8Array(size))
+
+        const setFunc = (r, c, dark) => {
+            if (r < 0 || c < 0 || r >= size || c >= size) return
+            base[r][c] = dark ? 1 : 0
+            isFunc[r][c] = 1
+        }
+
+        const drawFinder = (r0, c0) => {
+            for (let dr = -1; dr <= 7; dr++) {
+                for (let dc = -1; dc <= 7; dc++) {
+                    const r = r0 + dr
+                    const c = c0 + dc
+                    if (r < 0 || c < 0 || r >= size || c >= size) continue
+                    const inOuter = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6
+                    const inCore = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4
+                    const onBorder = dr === 0 || dr === 6 || dc === 0 || dc === 6
+                    setFunc(r, c, inOuter && (onBorder || inCore))
+                }
+            }
+        }
+        drawFinder(0, 0)
+        drawFinder(0, size - 7)
+        drawFinder(size - 7, 0)
+
+        const align = QR_ALIGN_COORDS[version]
+        for (const r0 of align) {
+            for (const c0 of align) {
+                if (
+                    (r0 <= 8 && c0 <= 8) ||
+                    (r0 <= 8 && c0 >= size - 9) ||
+                    (r0 >= size - 9 && c0 <= 8)
+                ) continue
+                for (let dr = -2; dr <= 2; dr++) {
+                    for (let dc = -2; dc <= 2; dc++) {
+                        const dark = Math.max(Math.abs(dr), Math.abs(dc)) !== 1
+                        setFunc(r0 + dr, c0 + dc, dark)
+                    }
+                }
+            }
+        }
+
+        for (let i = 8; i < size - 8; i++) {
+            if (!isFunc[6][i]) setFunc(6, i, (i & 1) === 0)
+            if (!isFunc[i][6]) setFunc(i, 6, (i & 1) === 0)
+        }
+
+        // Reserve format info cells (values filled per mask evaluation)
+        for (let i = 0; i <= 8; i++) {
+            if (i !== 6) {
+                setFunc(8, i, false)
+                setFunc(i, 8, false)
+            }
+        }
+        for (let i = size - 8; i < size; i++) {
+            setFunc(8, i, false)
+            setFunc(i, 8, false)
+        }
+        setFunc(size - 8, 8, true)
+
+        if (version >= 7) {
+            const vBits = qrVersionInfoBits(version)
+            for (let i = 0; i < 18; i++) {
+                const bit = (vBits >>> i) & 1
+                const r = Math.floor(i / 3)
+                const c = size - 11 + (i % 3)
+                setFunc(r, c, bit === 1)
+                setFunc(c, r, bit === 1)
+            }
+        }
+
+        // Place data bits in zigzag order
+        let bitIdx = 0
+        let dir = -1
+        for (let col = size - 1; col >= 1; col -= 2) {
+            if (col === 6) col--
+            for (let step = 0; step < size; step++) {
+                const r = dir === -1 ? (size - 1 - step) : step
+                for (let dx = 0; dx < 2; dx++) {
+                    const c = col - dx
+                    if (!isFunc[r][c]) {
+                        base[r][c] = bitIdx < finalBits.length ? finalBits[bitIdx++] : 0
+                    }
+                }
+            }
+            dir = -dir
+        }
+
+        let bestMask = 0
+        let bestPenalty = Infinity
+        let bestGrid = null
+
+        for (let mask = 0; mask < 8; mask++) {
+            const grid = base.map(row => new Uint8Array(row))
+            for (let r = 0; r < size; r++) {
+                for (let c = 0; c < size; c++) {
+                    if (!isFunc[r][c] && qrMaskCondition(mask, r, c)) {
+                        grid[r][c] ^= 1
+                    }
+                }
+            }
+            const fmt = qrFormatInfoBits(mask)
+            for (let i = 0; i < 15; i++) {
+                const bit = (fmt >>> i) & 1
+                if (i < 6) grid[i][8] = bit
+                else if (i < 8) grid[i + 1][8] = bit
+                else grid[size - 15 + i][8] = bit
+
+                if (i < 8) grid[8][size - i - 1] = bit
+                else if (i < 9) grid[8][15 - i] = bit
+                else grid[8][14 - i] = bit
+            }
+            grid[size - 8][8] = 1
+
+            const score = qrPenaltyScore(grid, size)
+            if (score < bestPenalty) {
+                bestPenalty = score
+                bestMask = mask
+                bestGrid = grid
+            }
+        }
+
+        return { version, size, mask: bestMask, modules: bestGrid }
+    }
+
+    /**
+     * Render a crisp SVG QR code and UTF-8 SVG data URL for any text or invite link.
+     * @param {string} text - Text or URL to encode.
+     * @param {number} [quietZone=4] - Quiet-zone border width in modules.
+     * @returns {{svg: string, dataUrl: string, moduleCount: number, version: number}} Generated QR graphics.
+     */
+    function generateQrSvg(text, quietZone = 4) {
+        const margin = Math.max(2, Math.min(8, Number(quietZone) || 4))
+        const { version, size, modules } = generateQrMatrix(text)
+        const total = size + margin * 2
+        const parts = []
+        for (let r = 0; r < size; r++) {
+            const row = modules[r]
+            let c = 0
+            while (c < size) {
+                if (row[c]) {
+                    const start = c
+                    while (c < size && row[c]) c++
+                    parts.push(`M${start + margin},${r + margin}h${c - start}v1h-${c - start}z`)
+                } else {
+                    c++
+                }
+            }
+        }
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="${total}" height="${total}" fill="#ffffff"/><path fill="#0f172a" d="${parts.join('')}"/></svg>`
+        const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+        return {
+            svg,
+            dataUrl,
+            moduleCount: size,
+            version
+        }
+    }
+
+    /**
+     * Retrieve a cached QR code record from IndexedDB for an identity.
+     * @param {string} identityId - Identity ID associated with the QR code.
+     * @returns {Promise<object|null>} Cached QR code record or null when absent.
+     */
+    async function getWalletQrCode(identityId) {
+        if (!isValidHexId(identityId) || !getIndexedDbApi()) return null
+        try {
+            return await dbGet('wallet_qr', identityId.trim().toLowerCase())
+        } catch (_) {
+            return null
+        }
+    }
+
+    /**
+     * Return a cached QR code from IndexedDB when available and matching the invite URL,
+     * otherwise generate it silently, store it in IndexedDB, and return it.
+     * Never writes QR data into the wallet JSON or localStorage backup.
+     * @param {string} identityId - Active wallet identity ID.
+     * @param {string} inviteUrl - Full chat invitation URL for this identity.
+     * @returns {Promise<{identityId: string, url: string, svg: string, dataUrl: string, moduleCount: number, version: number, createdAt: number}>}
+     */
+    async function getOrCreateWalletQrCode(identityId, inviteUrl) {
+        if (!isValidHexId(identityId)) {
+            throw new Error('Valid identity ID required for QR code.')
+        }
+        const normId = identityId.trim().toLowerCase()
+        const cleanUrl = String(inviteUrl || '').trim()
+        if (!cleanUrl) {
+            throw new Error('Invite URL is required for QR code.')
+        }
+
+        if (getIndexedDbApi()) {
+            try {
+                const cached = await dbGet('wallet_qr', normId)
+                if (cached
+                    && cached.url === cleanUrl
+                    && typeof cached.dataUrl === 'string'
+                    && cached.dataUrl.startsWith('data:image/svg+xml')) {
+                    return cached
+                }
+            } catch (_) {}
+        }
+
+        const rendered = generateQrSvg(cleanUrl, 4)
+        const record = {
+            identityId: normId,
+            url: cleanUrl,
+            svg: rendered.svg,
+            dataUrl: rendered.dataUrl,
+            moduleCount: rendered.moduleCount,
+            version: rendered.version,
+            createdAt: Date.now()
+        }
+
+        if (getIndexedDbApi()) {
+            try {
+                await dbPut('wallet_qr', record)
+            } catch (_) {}
+        }
+        return record
+    }
+
+    /**
+     * Remove cached QR code record(s) from IndexedDB.
+     * @param {string} [identityId] - Specific identity ID to delete, or omit to clear all cached QR records.
+     * @returns {Promise<void>}
+     */
+    async function clearWalletQrCode(identityId = '') {
+        if (!getIndexedDbApi()) return
+        try {
+            if (isValidHexId(identityId)) {
+                await dbDelete('wallet_qr', identityId.trim().toLowerCase())
+                return
+            }
+            const db = await openDb()
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction('wallet_qr', 'readwrite')
+                tx.objectStore('wallet_qr').clear()
+                tx.oncomplete = () => resolve()
+                tx.onerror = () => reject(tx.error)
+            })
+        } catch (_) {}
+    }
+
     /**
      * Public WalletStore API shared by the wallet, authorization popup, and messenger pages.
      *
@@ -1285,6 +1820,10 @@
         saveSessionKeys,
         loadSessionKeys,
         clearSessionKeys,
+        generateQrSvg,
+        getWalletQrCode,
+        getOrCreateWalletQrCode,
+        clearWalletQrCode,
         setStorageBackend,
         getStorageBackend,
         /**

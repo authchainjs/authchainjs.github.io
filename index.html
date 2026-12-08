@@ -108,12 +108,19 @@
           <div class="id-card-head">
             <img class="id-card-logo" src="./assets/authchainjs.webp" alt="AuthChainJS" />
           </div>
-          <div class="id-card-profile">
-            <button type="button" id="btnPickActiveAvatar" class="id-avatar-btn" aria-label="Change avatar">
-              <span class="id-avatar" id="walletAvatarBox"></span>
-            </button>
-            <div class="id-card-names">
-              <input id="walletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="Your alias" aria-label="Alias" autocomplete="off" spellcheck="false" />
+          <div class="id-card-middle">
+            <div class="id-card-profile">
+              <button type="button" id="btnPickActiveAvatar" class="id-avatar-btn" aria-label="Change avatar">
+                <span class="id-avatar" id="walletAvatarBox"></span>
+              </button>
+              <div class="id-card-names">
+                <input id="walletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="Your alias" aria-label="Alias" autocomplete="off" spellcheck="false" />
+              </div>
+            </div>
+            <div class="id-card-qr-wrap">
+              <button type="button" id="btnCardQr" class="id-card-qr-btn" aria-label="Show chat invite QR code fullscreen" title="Click to enlarge QR code" hidden>
+                <img id="cardQrImage" class="id-card-qr-img" alt="Chat invite QR code" />
+              </button>
             </div>
           </div>
           <div class="id-card-foot">
@@ -122,6 +129,31 @@
           </div>
           <span id="cardFeedback" class="card-feedback" aria-live="polite"></span>
         </article>
+      </div>
+
+      <dialog id="qrFullscreenDialog" class="qr-fullscreen-dialog" aria-labelledby="qrFullscreenTitle">
+        <div class="qr-fullscreen-panel">
+          <div class="qr-fullscreen-head">
+            <div class="qr-fullscreen-user">
+              <span class="qr-fullscreen-avatar" id="qrFullscreenAvatar"></span>
+              <div style="min-width:0;">
+                <h3 id="qrFullscreenTitle" class="qr-fullscreen-title">AuthChainJS Chat</h3>
+                <p class="qr-fullscreen-sub">Scan to open a P2P chat with this identity</p>
+              </div>
+            </div>
+            <button type="button" id="qrFullscreenCloseBtn" class="qr-fullscreen-close" aria-label="Close QR code">&times;</button>
+          </div>
+          <div class="qr-fullscreen-frame">
+            <img id="qrFullscreenImg" alt="Fullscreen chat invite QR code" />
+          </div>
+          <p id="qrFullscreenId" class="qr-fullscreen-id">—</p>
+          <p id="qrFullscreenFeedback" class="qr-fullscreen-feedback" role="status" aria-live="polite"></p>
+          <div class="qr-fullscreen-actions">
+            <button type="button" id="qrFullscreenCopyBtn" class="btn btn-primary">Copy invite link</button>
+            <button type="button" id="qrFullscreenDoneBtn" class="btn">Close</button>
+          </div>
+        </div>
+      </dialog>
 
       <input id="walletAvatarFileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden tabindex="-1" aria-hidden="true" />
     </section>
@@ -495,6 +527,117 @@
     }
   }
 
+  const btnCardQr = document.getElementById('btnCardQr');
+  const cardQrImage = document.getElementById('cardQrImage');
+  const qrFullscreenDialog = document.getElementById('qrFullscreenDialog');
+  const qrFullscreenImg = document.getElementById('qrFullscreenImg');
+  const qrFullscreenTitle = document.getElementById('qrFullscreenTitle');
+  const qrFullscreenAvatar = document.getElementById('qrFullscreenAvatar');
+  const qrFullscreenId = document.getElementById('qrFullscreenId');
+  const qrFullscreenFeedback = document.getElementById('qrFullscreenFeedback');
+  let activeQrRecord = null;
+  let qrRenderNonce = 0;
+
+  /**
+   * Build the direct P2P chat invitation URL for an identity ID.
+   */
+  function buildChatInviteUrl(identityId) {
+    const cleanId = String(identityId || '').trim().toLowerCase();
+    const target = new URL('./chat.html', window.location.href);
+    target.search = cleanId ? `?to=${encodeURIComponent(cleanId)}` : '';
+    return target.href;
+  }
+
+  /**
+   * Clear any displayed QR code state from the card UI.
+   */
+  function resetCardQrDisplay() {
+    qrRenderNonce++;
+    activeQrRecord = null;
+    if (cardQrImage) cardQrImage.removeAttribute('src');
+    if (btnCardQr) btnCardQr.hidden = true;
+    if (qrFullscreenDialog && qrFullscreenDialog.open) {
+      qrFullscreenDialog.close();
+    }
+  }
+
+  /**
+   * Load the cached QR code from IndexedDB or silently generate and cache it on first use.
+   */
+  async function ensureCardQrCode(w) {
+    if (!w || !w.identity || !WalletStore.isValidHexId(w.identity.id)) {
+      resetCardQrDisplay();
+      return;
+    }
+    const normId = w.identity.id.toLowerCase();
+    const inviteUrl = buildChatInviteUrl(normId);
+    if (activeQrRecord && activeQrRecord.identityId === normId && activeQrRecord.url === inviteUrl && cardQrImage.getAttribute('src')) {
+      btnCardQr.hidden = false;
+      return;
+    }
+    const nonce = ++qrRenderNonce;
+    try {
+      const rec = await WalletStore.getOrCreateWalletQrCode(normId, inviteUrl);
+      if (nonce !== qrRenderNonce) return;
+      activeQrRecord = rec;
+      cardQrImage.src = rec.dataUrl;
+      btnCardQr.hidden = false;
+    } catch (_) {
+      if (nonce === qrRenderNonce) {
+        btnCardQr.hidden = true;
+      }
+    }
+  }
+
+  /**
+   * Open the fullscreen QR code scanner dialog for the current identity.
+   */
+  function openQrFullscreen() {
+    const w = WalletStore.loadWallet();
+    if (!w.identity || !w.identity.id || !activeQrRecord || !activeQrRecord.dataUrl) return;
+    const alias = (w.profile && w.profile.nickname) || 'AuthChainJS Chat';
+    qrFullscreenTitle.textContent = alias;
+    renderAvatar(qrFullscreenAvatar, w.profile && w.profile.avatar, alias);
+    qrFullscreenImg.src = activeQrRecord.dataUrl;
+    qrFullscreenId.textContent = formatCardId(w.identity.id);
+    qrFullscreenFeedback.textContent = '';
+    if (typeof qrFullscreenDialog.showModal === 'function') {
+      if (!qrFullscreenDialog.open) qrFullscreenDialog.showModal();
+    } else {
+      qrFullscreenDialog.setAttribute('open', '');
+    }
+  }
+
+  /**
+   * Close the fullscreen QR code dialog.
+   */
+  function closeQrFullscreen() {
+    if (typeof qrFullscreenDialog.close === 'function') {
+      if (qrFullscreenDialog.open) qrFullscreenDialog.close();
+    } else {
+      qrFullscreenDialog.removeAttribute('open');
+    }
+  }
+
+  btnCardQr.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openQrFullscreen();
+  });
+  document.getElementById('qrFullscreenCloseBtn').addEventListener('click', closeQrFullscreen);
+  document.getElementById('qrFullscreenDoneBtn').addEventListener('click', closeQrFullscreen);
+  qrFullscreenDialog.addEventListener('click', (e) => {
+    if (e.target === qrFullscreenDialog) closeQrFullscreen();
+  });
+  document.getElementById('qrFullscreenCopyBtn').addEventListener('click', async () => {
+    if (!activeQrRecord || !activeQrRecord.url) return;
+    try {
+      await navigator.clipboard.writeText(activeQrRecord.url);
+      flash(qrFullscreenFeedback, 'Invite link copied');
+    } catch (_) {
+      flash(qrFullscreenFeedback, 'Could not copy link');
+    }
+  });
+
   /**
 
    * Render the current wallet identity, profile, settings, and account state.
@@ -514,15 +657,17 @@
       if (document.activeElement !== aliasInput) aliasInput.value = name;
       renderAvatar(document.getElementById('walletAvatarBox'), w.profile.avatar, name || 'Avatar');
       loadCreatedAt(w);
+      ensureCardQrCode(w);
     } else {
       document.getElementById('headerIdentityMeta').textContent = 'No identity';
       renderAvatar(document.getElementById('createAvatarBox'), pendingAvatarDataUrl, displayNameInput.value || 'Avatar');
+      resetCardQrDisplay();
     }
   }
 
-  // The card itself is interactive: clicking anywhere except the avatar and alias copies the identity ID.
+  // The card itself is interactive: clicking anywhere except the avatar, alias, or QR code copies the identity ID.
   document.getElementById('activeCard').addEventListener('click', async (e) => {
-    if (e.target.closest('#btnPickActiveAvatar, #walletAliasInput')) return;
+    if (e.target.closest('#btnPickActiveAvatar, #walletAliasInput, #btnCardQr')) return;
     const w = WalletStore.loadWallet();
     if (!w.identity || !w.identity.id) return;
     try {
@@ -576,6 +721,9 @@
           y: gen.y
         }).catch(() => {});
       }
+      if (typeof WalletStore.getOrCreateWalletQrCode === 'function') {
+        await WalletStore.getOrCreateWalletQrCode(reg.id, buildChatInviteUrl(reg.id)).catch(() => {});
+      }
 
       passInput.value = '';
       pendingAvatarDataUrl = '';
@@ -617,8 +765,12 @@
       if (typeof WalletStore.clearSessionKeys === 'function') {
         await WalletStore.clearSessionKeys().catch(() => {});
       }
+      if (typeof WalletStore.clearWalletQrCode === 'function') {
+        await WalletStore.clearWalletQrCode().catch(() => {});
+      }
       WalletStore.saveWallet(normalized);
       pendingAvatarDataUrl = '';
+      resetCardQrDisplay();
       renderWalletView();
       showNotice('Wallet imported successfully.', 'ok');
     } catch (err) {
@@ -641,6 +793,9 @@
     localStorage.removeItem('authchain_wallet_v1');
     if (typeof WalletStore.clearSessionKeys === 'function') {
       WalletStore.clearSessionKeys().catch(() => {});
+    }
+    if (typeof WalletStore.clearWalletQrCode === 'function') {
+      WalletStore.clearWalletQrCode().catch(() => {});
     }
     wipeArmed = false;
     btn.textContent = 'Clear';

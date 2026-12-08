@@ -132,11 +132,6 @@
           </svg>
           <input id="contactFilterInput" type="search" placeholder="Search conversations" aria-label="Search conversations" />
         </div>
-
-        <form id="newChatForm" class="wa-new-chat-bar hidden">
-          <input id="quickPeerId" type="text" placeholder="Paste the contact ID to chat" aria-label="Contact ID" />
-          <button type="submit" id="btnCallNewPeer" class="btn btn-sm btn-primary" style="background:var(--wa-accent-dark);border-color:var(--wa-accent-dark);">Open</button>
-        </form>
       </div>
 
       <div class="wa-chat-list" id="contactsSidebar"></div>
@@ -146,7 +141,7 @@
     <section class="wa-thread">
       <div class="wa-bar">
         <div class="wa-peer-info">
-          <button type="button" id="btnBackToList" class="wa-icon-btn wa-back-btn" aria-label="Back to conversations">
+          <button type="button" id="btnBackToList" class="wa-icon-btn wa-back-btn" title="Back to conversations" aria-label="Back to conversations" hidden>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="19" y1="12" x2="5" y2="12"></line>
               <polyline points="12 19 5 12 12 5"></polyline>
@@ -1360,7 +1355,14 @@
 
      */
 
+    let activeOverlayCleanup = null;
+
     function closeOverlay() {
+      if (typeof activeOverlayCleanup === 'function') {
+        const cleanup = activeOverlayCleanup;
+        activeOverlayCleanup = null;
+        try { cleanup(); } catch (_) {}
+      }
       const old = document.getElementById('waOverlay');
       if (old) old.remove();
     }
@@ -1371,8 +1373,9 @@
 
      */
 
-    function openOverlay(card) {
+    function openOverlay(card, { onClose = null } = {}) {
       closeOverlay();
+      activeOverlayCleanup = typeof onClose === 'function' ? onClose : null;
       const overlay = document.createElement('div');
       overlay.id = 'waOverlay';
       overlay.className = 'wa-modal-overlay';
@@ -1382,6 +1385,497 @@
       card.classList.add('wa-modal');
       overlay.appendChild(card);
       document.body.appendChild(overlay);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.getElementById('waOverlay')) {
+        closeOverlay();
+      }
+    });
+
+    /**
+     * Extract a 64-character hex identity ID from either a raw ID or an invite link (?to=...).
+     */
+    function parsePeerInput(raw) {
+      const clean = String(raw || '').trim();
+      if (!clean) return '';
+      if (WalletStore.isValidHexId(clean)) return clean.toLowerCase();
+      try {
+        const parsed = new URL(clean, window.location.href);
+        const toParam = (parsed.searchParams.get('to') || '').trim();
+        if (WalletStore.isValidHexId(toParam)) return toParam.toLowerCase();
+      } catch (_) {}
+      const match = clean.match(/(?:[?&#]to=|^)([0-9a-f]{64})(?:[&#\s]|$)/i);
+      if (match && WalletStore.isValidHexId(match[1])) {
+        return match[1].toLowerCase();
+      }
+      return '';
+    }
+
+    /**
+     * Build this user's own chat invitation URL.
+     */
+    function buildOwnInviteLink() {
+      if (!wallet || !wallet.identity || !WalletStore.isValidHexId(wallet.identity.id)) return '';
+      const target = new URL('./chat.html', window.location.href);
+      target.search = `?to=${encodeURIComponent(wallet.identity.id.toLowerCase())}`;
+      return target.href;
+    }
+
+    let jsQrLoadPromise = null;
+    function loadJsQrFallback() {
+      if (typeof window.jsQR === 'function') return Promise.resolve(window.jsQR);
+      if (jsQrLoadPromise) return jsQrLoadPromise;
+      jsQrLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = './jsqr.js';
+        script.async = true;
+        script.onload = () => {
+          if (typeof window.jsQR === 'function') resolve(window.jsQR);
+          else reject(new Error('QR decoder unavailable.'));
+        };
+        script.onerror = () => {
+          jsQrLoadPromise = null;
+          reject(new Error('Could not load QR decoder.'));
+        };
+        document.head.appendChild(script);
+      });
+      return jsQrLoadPromise;
+    }
+
+    let nativeBarcodeDetectorPromise = null;
+    async function getNativeQrDetector() {
+      if (nativeBarcodeDetectorPromise) return nativeBarcodeDetectorPromise;
+      nativeBarcodeDetectorPromise = (async () => {
+        if (typeof window.BarcodeDetector !== 'function') return null;
+        try {
+          if (typeof window.BarcodeDetector.getSupportedFormats === 'function') {
+            const formats = await window.BarcodeDetector.getSupportedFormats();
+            if (!Array.isArray(formats) || !formats.includes('qr_code')) return null;
+          }
+          return new window.BarcodeDetector({ formats: ['qr_code'] });
+        } catch (_) {
+          return null;
+        }
+      })();
+      return nativeBarcodeDetectorPromise;
+    }
+
+    /**
+     * Open the New Conversation modal allowing share-own-link/ID, manual entry, or QR code scan.
+     */
+    function openNewConversationModal(initialMode = 'choice') {
+      const card = document.createElement('div');
+      card.className = 'wa-newchat-modal';
+      card.setAttribute('role', 'dialog');
+      card.setAttribute('aria-modal', 'true');
+      card.setAttribute('aria-labelledby', 'waNewChatTitle');
+
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'wa-modal-close';
+      close.textContent = '✕';
+      close.setAttribute('aria-label', 'Close');
+      close.onclick = closeOverlay;
+      card.appendChild(close);
+
+      const head = document.createElement('div');
+      head.className = 'wa-newchat-head';
+      const headText = document.createElement('div');
+      const titleEl = document.createElement('h3');
+      titleEl.id = 'waNewChatTitle';
+      titleEl.className = 'wa-newchat-title';
+      titleEl.textContent = 'New conversation';
+      const subEl = document.createElement('p');
+      subEl.className = 'wa-newchat-sub';
+      subEl.textContent = 'Add a contact manually or scan their QR code.';
+      headText.appendChild(titleEl);
+      headText.appendChild(subEl);
+      head.appendChild(headText);
+      card.appendChild(head);
+
+      // Quick share own ID / invite link
+      if (wallet && wallet.identity && WalletStore.isValidHexId(wallet.identity.id)) {
+        const shareBox = document.createElement('div');
+        shareBox.className = 'wa-share-box';
+        const shareLabel = document.createElement('div');
+        shareLabel.className = 'wa-share-label';
+        shareLabel.textContent = 'Your contact';
+        const shareBtns = document.createElement('div');
+        shareBtns.className = 'wa-share-btns';
+
+        const shareFeedback = document.createElement('div');
+        shareFeedback.className = 'wa-newchat-status ok';
+        shareFeedback.style.minHeight = '0';
+        let shareTimer = null;
+        const flashShare = (ok, msg) => {
+          shareFeedback.className = ok ? 'wa-newchat-status ok' : 'wa-newchat-status error';
+          shareFeedback.textContent = msg;
+          clearTimeout(shareTimer);
+          shareTimer = setTimeout(() => { shareFeedback.textContent = ''; }, 2000);
+        };
+
+        const copyLinkBtn = document.createElement('button');
+        copyLinkBtn.type = 'button';
+        copyLinkBtn.className = 'wa-share-btn';
+        copyLinkBtn.textContent = 'Copy my link';
+        copyLinkBtn.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(buildOwnInviteLink());
+            flashShare(true, 'Invite link copied');
+          } catch (_) {
+            flashShare(false, 'Could not copy link.');
+          }
+        };
+
+        const copyIdBtn = document.createElement('button');
+        copyIdBtn.type = 'button';
+        copyIdBtn.className = 'wa-share-btn';
+        copyIdBtn.textContent = 'Copy my ID';
+        copyIdBtn.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(wallet.identity.id);
+            flashShare(true, 'ID copied');
+          } catch (_) {
+            flashShare(false, 'Could not copy ID.');
+          }
+        };
+
+        shareBtns.appendChild(copyLinkBtn);
+        shareBtns.appendChild(copyIdBtn);
+        shareBox.appendChild(shareLabel);
+        shareBox.appendChild(shareBtns);
+        shareBox.appendChild(shareFeedback);
+        card.appendChild(shareBox);
+      }
+
+      const bodySlot = document.createElement('div');
+      bodySlot.className = 'wa-newchat-panel';
+      card.appendChild(bodySlot);
+
+      let activeStream = null;
+      let scanTimer = null;
+      let scanStopped = false;
+      let scanCanvas = null;
+      let scanCtx = null;
+
+      function stopCamera() {
+        scanStopped = true;
+        if (scanTimer) {
+          clearTimeout(scanTimer);
+          scanTimer = null;
+        }
+        if (activeStream) {
+          try {
+            activeStream.getTracks().forEach((t) => {
+              try { t.stop(); } catch (_) {}
+            });
+          } catch (_) {}
+          activeStream = null;
+        }
+      }
+
+      async function handleResolvedInput(rawValue, statusEl) {
+        const targetId = parsePeerInput(rawValue);
+        if (!targetId) {
+          statusEl.className = 'wa-newchat-status error';
+          statusEl.textContent = 'Invalid link or contact ID.';
+          return false;
+        }
+        if (wallet.identity && targetId === wallet.identity.id) {
+          statusEl.className = 'wa-newchat-status error';
+          statusEl.textContent = "That's your own ID. Use another user's link or ID.";
+          return false;
+        }
+        statusEl.className = 'wa-newchat-status ok';
+        statusEl.textContent = 'Connecting to contact...';
+        try {
+          const pub = await resolvePeerPublicKey(targetId);
+          ensureContactInWallet(targetId, pub);
+          closeOverlay();
+          selectPeer(targetId);
+          await maybeConnectToPeer(targetId, { force: true }).catch(() => {});
+          return true;
+        } catch (err) {
+          statusEl.className = 'wa-newchat-status error';
+          statusEl.textContent = (err && err.message) || 'Contact not found.';
+          return false;
+        }
+      }
+
+      function renderChoiceView() {
+        stopCamera();
+        bodySlot.textContent = '';
+
+        const grid = document.createElement('div');
+        grid.className = 'wa-choice-grid';
+
+        const manualBtn = document.createElement('button');
+        manualBtn.type = 'button';
+        manualBtn.className = 'wa-choice-btn';
+        manualBtn.innerHTML = `
+          <span class="wa-choice-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+          </span>
+          <span class="wa-choice-label">Link or ID</span>
+          <span class="wa-choice-desc">Paste invite link or ID manually</span>
+        `;
+        manualBtn.onclick = () => renderManualView();
+
+        const qrBtn = document.createElement('button');
+        qrBtn.type = 'button';
+        qrBtn.className = 'wa-choice-btn';
+        qrBtn.innerHTML = `
+          <span class="wa-choice-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h1M20 14h1"></path></svg>
+          </span>
+          <span class="wa-choice-label">Scan QR Code</span>
+          <span class="wa-choice-desc">Use camera to scan wallet card</span>
+        `;
+        qrBtn.onclick = () => renderQrView();
+
+        grid.appendChild(manualBtn);
+        grid.appendChild(qrBtn);
+        bodySlot.appendChild(grid);
+      }
+
+      function renderManualView() {
+        stopCamera();
+        bodySlot.textContent = '';
+
+        const backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.className = 'wa-newchat-back';
+        backBtn.textContent = '← Back';
+        backBtn.onclick = renderChoiceView;
+        bodySlot.appendChild(backBtn);
+
+        const form = document.createElement('form');
+        form.className = 'wa-newchat-panel';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'wa-newchat-input';
+        input.placeholder = 'Paste invite link or 64-character ID';
+        input.setAttribute('aria-label', 'Invite link or contact ID');
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        if (initialTargetId && (!activePeerId || activePeerId !== initialTargetId)) {
+          input.value = initialTargetId;
+        }
+
+        const statusEl = document.createElement('div');
+        statusEl.className = 'wa-newchat-status';
+        statusEl.setAttribute('role', 'status');
+
+        const submitBtn = document.createElement('button');
+        submitBtn.type = 'submit';
+        submitBtn.className = 'btn btn-primary';
+        submitBtn.style.background = 'var(--wa-accent-dark)';
+        submitBtn.style.borderColor = 'var(--wa-accent-dark)';
+        submitBtn.textContent = 'Open conversation';
+
+        form.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          submitBtn.disabled = true;
+          try {
+            await handleResolvedInput(input.value, statusEl);
+          } finally {
+            if (document.body.contains(submitBtn)) submitBtn.disabled = false;
+          }
+        });
+
+        form.appendChild(input);
+        form.appendChild(statusEl);
+        form.appendChild(submitBtn);
+        bodySlot.appendChild(form);
+        setTimeout(() => input.focus(), 20);
+      }
+
+      async function renderQrView() {
+        stopCamera();
+        scanStopped = false;
+        bodySlot.textContent = '';
+
+        const backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.className = 'wa-newchat-back';
+        backBtn.textContent = '← Back';
+        backBtn.onclick = renderChoiceView;
+        bodySlot.appendChild(backBtn);
+
+        const scannerBox = document.createElement('div');
+        scannerBox.className = 'wa-qr-scanner-box';
+        const video = document.createElement('video');
+        video.className = 'wa-qr-video';
+        video.setAttribute('playsinline', '');
+        video.muted = true;
+        video.autoplay = true;
+        const reticle = document.createElement('div');
+        reticle.className = 'wa-qr-reticle';
+        scannerBox.appendChild(video);
+        scannerBox.appendChild(reticle);
+        bodySlot.appendChild(scannerBox);
+
+        const statusEl = document.createElement('div');
+        statusEl.className = 'wa-newchat-status';
+        statusEl.setAttribute('role', 'status');
+        statusEl.textContent = 'Starting camera...';
+        bodySlot.appendChild(statusEl);
+
+        const imageInput = document.createElement('input');
+        imageInput.type = 'file';
+        imageInput.accept = 'image/*';
+        imageInput.className = 'hidden';
+
+        const uploadBtn = document.createElement('button');
+        uploadBtn.type = 'button';
+        uploadBtn.className = 'wa-modal-btn';
+        uploadBtn.textContent = 'Or select a QR image';
+        uploadBtn.onclick = () => imageInput.click();
+        bodySlot.appendChild(imageInput);
+        bodySlot.appendChild(uploadBtn);
+
+        let nativeDetector = await getNativeQrDetector();
+
+        async function decodeFrameWithFallback(source, width, height, attemptBoth = false) {
+          if (nativeDetector) {
+            try {
+              const results = await nativeDetector.detect(source);
+              if (results && results.length && results[0].rawValue) {
+                return results[0].rawValue;
+              }
+              return '';
+            } catch (_) {
+              nativeDetector = null;
+            }
+          }
+          const jsQrFn = await loadJsQrFallback();
+          if (!scanCanvas) {
+            scanCanvas = document.createElement('canvas');
+            scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+          }
+          const maxDim = 640;
+          const scale = Math.min(maxDim / Math.max(1, width), maxDim / Math.max(1, height), 1);
+          const targetW = Math.max(1, Math.round(width * scale));
+          const targetH = Math.max(1, Math.round(height * scale));
+          scanCanvas.width = targetW;
+          scanCanvas.height = targetH;
+          scanCtx.drawImage(source, 0, 0, targetW, targetH);
+          const imgData = scanCtx.getImageData(0, 0, targetW, targetH);
+          const decoded = jsQrFn(imgData.data, targetW, targetH, {
+            inversionAttempts: attemptBoth ? 'attemptBoth' : 'dontInvert'
+          });
+          return decoded && decoded.data ? decoded.data : '';
+        }
+
+        imageInput.addEventListener('change', async (ev) => {
+          const file = ev.target.files && ev.target.files[0];
+          ev.target.value = '';
+          if (!file) return;
+          statusEl.className = 'wa-newchat-status';
+          statusEl.textContent = 'Reading QR image...';
+          const objUrl = URL.createObjectURL(file);
+          try {
+            const img = await new Promise((resolve, reject) => {
+              const el = new Image();
+              el.onload = () => resolve(el);
+              el.onerror = () => reject(new Error('Invalid image file.'));
+              el.src = objUrl;
+            });
+            const raw = await decodeFrameWithFallback(img, img.naturalWidth || img.width, img.naturalHeight || img.height, true);
+            if (!raw) {
+              statusEl.className = 'wa-newchat-status error';
+              statusEl.textContent = 'No QR code found in this image.';
+              return;
+            }
+            const ok = await handleResolvedInput(raw, statusEl);
+            if (ok) stopCamera();
+          } catch (err) {
+            statusEl.className = 'wa-newchat-status error';
+            statusEl.textContent = (err && err.message) || 'Could not read QR image.';
+          } finally {
+            URL.revokeObjectURL(objUrl);
+          }
+        });
+
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+          scannerBox.classList.add('hidden');
+          statusEl.className = 'wa-newchat-status error';
+          statusEl.textContent = 'Camera unavailable in this browser. Choose a QR image below or enter the link manually.';
+          return;
+        }
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false
+          });
+          if (scanStopped) {
+            stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+            return;
+          }
+          activeStream = stream;
+          video.srcObject = stream;
+          await video.play().catch(() => {});
+
+          if (!nativeDetector) {
+            await loadJsQrFallback().catch(() => {});
+          }
+          if (scanStopped) return;
+
+          statusEl.className = 'wa-newchat-status';
+          statusEl.textContent = 'Point the camera at a wallet QR code...';
+
+          let lastInvalidAt = 0;
+          const scanLoop = async () => {
+            if (scanStopped || !activeStream) return;
+            try {
+              if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+                const raw = await decodeFrameWithFallback(video, video.videoWidth, video.videoHeight, false);
+                if (raw) {
+                  const candidateId = parsePeerInput(raw);
+                  if (candidateId) {
+                    stopCamera();
+                    const ok = await handleResolvedInput(raw, statusEl);
+                    if (!ok && document.body.contains(card)) {
+                      // Restart scanning if user scanned own ID or unknown contact
+                      scanStopped = false;
+                      renderQrView();
+                    }
+                    return;
+                  }
+                  const now = Date.now();
+                  if (now - lastInvalidAt > 2000) {
+                    lastInvalidAt = now;
+                    statusEl.className = 'wa-newchat-status error';
+                    statusEl.textContent = 'QR code is not an AuthChainJS chat invite.';
+                  }
+                }
+              }
+            } catch (_) {}
+            if (!scanStopped) {
+              scanTimer = setTimeout(scanLoop, 140);
+            }
+          };
+          scanTimer = setTimeout(scanLoop, 180);
+        } catch (err) {
+          if (scanStopped) return;
+          scannerBox.classList.add('hidden');
+          statusEl.className = 'wa-newchat-status error';
+          statusEl.textContent = 'Could not access the camera. Select a QR image below or paste the link manually.';
+        }
+      }
+
+      if (initialMode === 'manual') {
+        renderManualView();
+      } else if (initialMode === 'qr') {
+        renderQrView();
+      } else {
+        renderChoiceView();
+      }
+
+      openOverlay(card, { onClose: stopCamera });
     }
 
     /**
@@ -2205,6 +2699,8 @@
       const listEl = document.getElementById('messagesList');
       const msgInput = document.getElementById('msgInput');
       const hasTarget = Boolean(activePeerId);
+      const backBtn = document.getElementById('btnBackToList');
+      if (backBtn) backBtn.hidden = !hasTarget;
 
       msgInput.disabled = !hasTarget;
       msgInput.placeholder = hasTarget
@@ -2241,8 +2737,7 @@
         startBtn.textContent = 'New conversation';
         startBtn.onclick = () => {
           document.getElementById('chatWorkspace').setAttribute('data-mobile-view', 'list');
-          document.getElementById('newChatForm').classList.remove('hidden');
-          document.getElementById('quickPeerId').focus();
+          openNewConversationModal();
         };
         empty.appendChild(h3);
         empty.appendChild(p);
@@ -2480,6 +2975,17 @@
       }
       updateJumpButton();
       markThreadAsRead(renderPeerSnapshot);
+    }
+
+    function leaveActiveConversation() {
+      setEmojiPopupOpen(false);
+      if (localTypingPeerId) {
+        stopLocalTyping(localTypingPeerId);
+      }
+      activePeerId = '';
+      document.getElementById('chatWorkspace').setAttribute('data-mobile-view', 'list');
+      renderContactsSidebar();
+      renderThread();
     }
 
     /**
@@ -3361,9 +3867,6 @@
       document.getElementById('unlockIdentityName').textContent = nick;
       setAvatarContent(document.getElementById('unlockAvatarBox'), wallet.profile && wallet.profile.avatar, nick);
       syncPresenceButton();
-      if (initialTargetId) {
-        document.getElementById('quickPeerId').value = initialTargetId;
-      }
 
       // Auto-enter if already unlocked/logged in during this browser session
       const cachedBundle = typeof WalletStore.loadSessionKeys === 'function'
@@ -3560,11 +4063,7 @@
     window.addEventListener('online', handleReturnToForeground);
 
     document.getElementById('btnToggleNewChat').onclick = () => {
-      const form = document.getElementById('newChatForm');
-      form.classList.toggle('hidden');
-      if (!form.classList.contains('hidden')) {
-        document.getElementById('quickPeerId').focus();
-      }
+      openNewConversationModal();
     };
 
     document.getElementById('contactFilterInput').addEventListener('input', (e) => {
@@ -3573,35 +4072,8 @@
     });
 
     document.getElementById('btnBackToList').onclick = () => {
-      setEmojiPopupOpen(false);
-      document.getElementById('chatWorkspace').setAttribute('data-mobile-view', 'list');
+      leaveActiveConversation();
     };
-
-    document.getElementById('newChatForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const targetId = document.getElementById('quickPeerId').value.trim().toLowerCase();
-      if (!WalletStore.isValidHexId(targetId)) {
-        setToast('Paste a valid ID to start a conversation.');
-        setTimeout(() => setToast(''), 2500);
-        return;
-      }
-      if (wallet.identity && targetId === wallet.identity.id) {
-        setToast("That's your own ID. Paste another user's ID.");
-        setTimeout(() => setToast(''), 2800);
-        return;
-      }
-      try {
-        const pub = await resolvePeerPublicKey(targetId);
-        ensureContactInWallet(targetId, pub);
-        document.getElementById('quickPeerId').value = '';
-        document.getElementById('newChatForm').classList.add('hidden');
-        selectPeer(targetId);
-        await maybeConnectToPeer(targetId, { force: true }).catch(() => {});
-      } catch (err) {
-        setToast(err.message || 'Contact not found.');
-        setTimeout(() => setToast(''), 2500);
-      }
-    });
 
     document.getElementById('btnAcceptAdd').onclick = async () => {
       if (!pendingIncomingCall) return;
