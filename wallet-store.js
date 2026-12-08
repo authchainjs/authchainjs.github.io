@@ -273,7 +273,8 @@
             },
             settings: {
                 announcePresence: true,
-                hidePresence: false
+                hidePresence: false,
+                allowHostChatInvite: false
             },
             contacts: [],
             plugins: [],
@@ -418,7 +419,7 @@
      * @property {object|null} identity - Public identity ID, block number, and P-256 coordinates.
      * @property {object|null} encryptedPrivateKey - PBKDF2/AES-GCM encrypted private-key record.
      * @property {object} profile - Public nickname, avatar, email, links, and bio.
-     * @property {object} settings - Presence announcement preferences.
+     * @property {object} settings - Presence and host chat-invitation preferences.
      * @property {object[]} contacts - Normalized peer contact records.
      * @property {object[]} plugins - Locally stored plugin descriptors.
      * @property {object[]} hostAuthorizations - Per-origin granted scopes and plugin keys.
@@ -473,7 +474,8 @@
             },
             settings: {
                 announcePresence,
-                hidePresence
+                hidePresence,
+                allowHostChatInvite: rawSettings.allowHostChatInvite === true
             },
             contacts: normalizeContacts(raw.contacts),
             plugins: normalizePlugins(raw.plugins),
@@ -704,7 +706,8 @@
             id: wallet.identity ? wallet.identity.id : '',
             origin: audienceOrigin || '',
             issuedAt: new Date().toISOString(),
-            profile: filteredProfile
+            profile: filteredProfile,
+            allowHostChatInvite: Boolean(wallet.settings && wallet.settings.allowHostChatInvite === true)
         }
         if (Array.isArray(scopes) && scopes.includes('plugins')) {
             pkg.plugins = plugins
