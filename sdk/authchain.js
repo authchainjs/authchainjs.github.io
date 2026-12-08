@@ -767,14 +767,30 @@
                 const ws = new WebSocket(this.wsUrl)
                 this.ws = ws
                 let settled = false
+                let connectTimer = null
+
+                const clearConnectTimer = () => {
+                    if (connectTimer) {
+                        clearTimeout(connectTimer)
+                        connectTimer = null
+                    }
+                }
 
                 const fail = (err) => {
+                    clearConnectTimer()
                     if (!settled) {
                         settled = true
                         reject(err)
                     }
                     this.onError(err)
                 }
+
+                connectTimer = setTimeout(() => {
+                    if (!settled) {
+                        try { ws.close() } catch (_) {}
+                        fail(new Error('Signaling connection timed out.'))
+                    }
+                }, 15000)
 
                 ws.onopen = () => {
                     if (authOptions.privateKey && (authOptions.id || authOptions.block !== undefined || (authOptions.x && authOptions.y))) {
@@ -836,6 +852,7 @@
                         this.socketId = msg.socketId || this.socketId
                         this.broadcasterId = msg.id
                         if (!settled) {
+                            clearConnectTimer()
                             settled = true
                             resolve({ authenticated: true, id: msg.id, block: msg.block, socketId: this.socketId, token: msg.token })
                         }
@@ -858,6 +875,7 @@
                         this.socketId = msg.socketId || this.socketId
                         ws.send(JSON.stringify({ open: true, auth: msg.auth }))
                         if (!settled) {
+                            clearConnectTimer()
                             settled = true
                             resolve({ authenticated: true, pool: msg.pool, backbones: this.backbones, socketId: this.socketId })
                         }
@@ -893,15 +911,19 @@
                     }
 
                     if (msg.sdpOffer && msg.from) {
-                        await this._handleIncomingOffer(msg.from, msg.sdpOffer)
+                        try {
+                            await this._handleIncomingOffer(msg.from, msg.sdpOffer)
+                        } catch (_) {}
                         return
                     }
 
                     if (msg.answerSdp && msg.from) {
                         const pc = this.peers.get(msg.from)
-                        if (pc) {
-                            await pc.setRemoteDescription(new RTCSessionDescription(msg.answerSdp))
-                            await this._drainPendingCandidates(msg.from, pc)
+                        if (pc && pc.signalingState === 'have-local-offer') {
+                            try {
+                                await pc.setRemoteDescription(new RTCSessionDescription(msg.answerSdp))
+                                await this._drainPendingCandidates(msg.from, pc)
+                            } catch (_) {}
                         }
                         return
                     }
@@ -913,6 +935,7 @@
 
                 ws.onerror = () => fail(new Error('WebSocket connection error.'))
                 ws.onclose = (event) => {
+                    clearConnectTimer()
                     if (!settled) {
                         fail(new Error('WebSocket closed before authentication completed.'))
                         return
@@ -1131,6 +1154,9 @@
             const totalChunks = Math.ceil(serialized.length / chunkSize)
             for (let i = 0; i < totalChunks; i++) {
                 await waitForBufferedAmountLow(channel)
+                if (channel.readyState !== 'open') {
+                    throw new Error(`DataChannel for ${targetId} closed during transfer.`)
+                }
                 const slice = serialized.slice(i * chunkSize, (i + 1) * chunkSize)
                 channel.send(JSON.stringify({
                     __authchainChunk: true,
@@ -1164,6 +1190,9 @@
             let offset = 0
             for (let i = 0; i < totalChunks; i++) {
                 await waitForBufferedAmountLow(channel)
+                if (channel.readyState !== 'open') {
+                    throw new Error(`DataChannel for ${targetId} closed during binary transfer.`)
+                }
                 const sliceLen = i === 0 ? Math.min(firstCap, bytes.byteLength) : Math.min(payloadChunkSize, bytes.byteLength - offset)
                 const mBytes = i === 0 ? metaBytes : new Uint8Array(0)
                 const frame = new Uint8Array(24 + mBytes.byteLength + sliceLen)
@@ -1188,6 +1217,7 @@
                     onProgress((i + 1) / totalChunks)
                 }
             }
+            return true
         }
 
         /**
@@ -1291,8 +1321,11 @@
 
                         let entry = this.incomingChunks.get(txKey)
                         if (!entry) {
-                            entry = { total, parts: new Array(total), received: 0, meta: null, totalBytes: 0 }
+                            this._pruneIncomingChunks()
+                            entry = { remoteId, total, parts: new Array(total), received: 0, meta: null, totalBytes: 0, updatedAt: Date.now() }
                             this.incomingChunks.set(txKey, entry)
+                        } else {
+                            entry.updatedAt = Date.now()
                         }
                         if (index === 0 && metaLen > 0) {
                             try {
@@ -1334,8 +1367,11 @@
                 if (parsed && parsed.__authchainChunk && parsed.transferId) {
                     let entry = this.incomingChunks.get(parsed.transferId)
                     if (!entry) {
-                        entry = { total: parsed.total, parts: new Array(parsed.total), received: 0 }
+                        this._pruneIncomingChunks()
+                        entry = { remoteId, total: parsed.total, parts: new Array(parsed.total), received: 0, updatedAt: Date.now() }
                         this.incomingChunks.set(parsed.transferId, entry)
+                    } else {
+                        entry.updatedAt = Date.now()
                     }
                     if (!entry.parts[parsed.index]) {
                         entry.parts[parsed.index] = parsed.data
@@ -1422,10 +1458,20 @@
             }
         }
 
+    _pruneIncomingChunks(remoteId = null) {
+            const cutoff = Date.now() - 120000
+            for (const [key, entry] of this.incomingChunks.entries()) {
+                if (!entry || (remoteId && entry.remoteId === remoteId) || (entry.updatedAt && entry.updatedAt < cutoff)) {
+                    this.incomingChunks.delete(key)
+                }
+            }
+        }
+
         /**
      * Release peer connection resources and optionally discard queued ICE candidates.
      */
     _cleanupPeer(remoteId, { clearCandidates = true } = {}) {
+            this._pruneIncomingChunks(remoteId)
             const stallTimer = this.peerConnectTimers.get(remoteId)
             if (stallTimer) {
                 clearTimeout(stallTimer)
@@ -1453,6 +1499,7 @@
     disconnect() {
             this._manualDisconnect = true
             this.pendingCandidates.clear()
+            this.incomingChunks.clear()
             for (const timer of this.peerConnectTimers.values()) {
                 clearTimeout(timer)
             }

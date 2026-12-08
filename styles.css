@@ -994,12 +994,43 @@ body {
       flex-shrink: 0;
     }
 
+    .wa-chat-item-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
     .wa-chat-preview {
       font-size: 13px;
       color: #667781;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .wa-chat-preview.typing {
+      color: var(--wa-accent-dark);
+      font-weight: 600;
+    }
+
+    .wa-unread-badge {
+      min-width: 19px;
+      height: 19px;
+      border-radius: 10px;
+      padding: 0 5px;
+      background: var(--wa-accent);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 19px;
+      text-align: center;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
 
     /* Right Pane: Active Conversation */
@@ -1046,6 +1077,11 @@ body {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    .wa-peer-status.typing {
+      color: var(--wa-accent-dark);
+      font-weight: 600;
     }
 
     .wa-incoming-banner {
@@ -1139,7 +1175,40 @@ body {
     }
 
     .wa-tick.delivered {
+      color: #667781;
+    }
+
+    .wa-tick.read {
       color: var(--wa-check-read);
+    }
+
+    .wa-load-more-wrap {
+      display: flex;
+      justify-content: center;
+      padding: 4px 0 8px;
+    }
+
+    .wa-load-more-btn {
+      border: 1px solid #d1d7db;
+      background: rgba(255, 255, 255, 0.92);
+      color: #3b4a54;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 14px;
+      cursor: pointer;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+      font-family: inherit;
+    }
+
+    .wa-load-more-btn:hover {
+      background: #ffffff;
+      color: #111b21;
+    }
+
+    .wa-load-more-btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
     }
 
     /* Emoji Picker Pop-up (WhatsApp Clone Style) */

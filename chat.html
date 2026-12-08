@@ -275,6 +275,8 @@
     }
 
     const MAX_MEDIA_BYTES = 12 * 1024 * 1024;
+    const MAX_RAW_IMAGE_BYTES = 30 * 1024 * 1024;
+    const THREAD_PAGE_SIZE = 50;
     let wallet = WalletStore.loadWallet();
     let keyBundle = null;
     let client = null;
@@ -288,8 +290,17 @@
     const pendingDialTimers = new Map();
     const flushingPeers = new Set();
     const lastMsgByPeer = new Map();
+    const unreadCountByPeer = new Map();
     const threadMessagesCache = new Map();
+    const threadHasMoreByPeer = new Map();
+    const loadingOlderPeers = new Set();
     const activeObjectUrls = new Map();
+    const ephemeralEncryptedMedia = new Map();
+    const peerTypingState = new Map();
+    const pendingReadReceipts = new Map();
+    let localTypingPeerId = '';
+    let localTypingLastSentAt = 0;
+    let localTypingIdleTimer = null;
     let outboxPeerIds = new Set();
     let cachesHydrated = false;
     let pendingIncomingCall = null;
@@ -301,6 +312,9 @@
     let reconnectAttempt = 0;
     let reconnectTimer = null;
     let presenceIntervalId = null;
+    let sessionSupersededByOtherTab = false;
+    const TAB_ID = `tab_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+    const syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('authchain_messenger_sync') : null;
 
     // Standard Unicode.org Emoji Catalog (WhatsApp-style categories + search tags)
     const RECENT_EMOJIS_KEY = 'authchain_recent_emojis_v1';
@@ -961,6 +975,15 @@
     function syncSelfStatusUI() {
       const el = document.getElementById('selfStatusLine');
       if (!el) return;
+      if (sessionSupersededByOtherTab) {
+        el.textContent = 'Ativo em outra aba';
+        el.classList.remove('online');
+        el.style.cursor = 'pointer';
+        el.title = 'Clique para assumir a conexão nesta aba';
+        return;
+      }
+      el.style.cursor = '';
+      el.title = '';
       const visible = Boolean(wallet.settings && wallet.settings.announcePresence);
       const connected = Boolean(client && typeof client.isConnected === 'function' && client.isConnected());
       if (!connected) {
@@ -1160,12 +1183,19 @@
 
      */
 
-    function setTickState(tickEl, acked) {
-      tickEl.className = `wa-tick ${acked ? 'delivered' : 'pending'}`;
-      if (acked) {
-        tickEl.textContent = '✓✓';
-      } else {
+    function setTickState(tickEl, acked, read = false) {
+      if (!acked) {
+        tickEl.className = 'wa-tick pending';
         tickEl.innerHTML = CLOCK_ICON_SVG;
+        tickEl.title = 'Enviando...';
+      } else if (read) {
+        tickEl.className = 'wa-tick read';
+        tickEl.textContent = '✓✓';
+        tickEl.title = 'Lida';
+      } else {
+        tickEl.className = 'wa-tick delivered';
+        tickEl.textContent = '✓✓';
+        tickEl.title = 'Entregue';
       }
     }
 
@@ -1403,8 +1433,16 @@
         text: msg.text || '',
         fileName: msg.fileName || '',
         createdAt: msg.createdAt || 0,
-        acked: Boolean(msg.acked)
+        acked: Boolean(msg.acked),
+        read: Boolean(msg.read)
       };
+    }
+
+    function broadcastSyncEvent(payload) {
+      if (!syncChannel) return;
+      try {
+        syncChannel.postMessage({ ...payload, tabId: TAB_ID });
+      } catch (_) {}
     }
 
     function revokeObjectUrlForMessage(msgId) {
@@ -1441,26 +1479,35 @@
     }
 
     async function hydrateMessageCaches() {
-      const [allMsgs, outboxItems] = await Promise.all([
-        WalletStore.messages.listAll(),
-        WalletStore.outbox.list()
-      ]);
-      lastMsgByPeer.clear();
-      threadMessagesCache.clear();
+      const outboxItems = await WalletStore.outbox.list();
       outboxPeerIds = new Set(outboxItems.map(item => item.toId).filter(Boolean));
-      for (const m of allMsgs) {
-        if (!m || !m.peerId) continue;
-        const list = threadMessagesCache.get(m.peerId) || [];
-        list.push(m);
-        threadMessagesCache.set(m.peerId, list);
-        const prev = lastMsgByPeer.get(m.peerId);
-        if (!prev || (m.createdAt || 0) >= (prev.createdAt || 0)) {
-          lastMsgByPeer.set(m.peerId, toSummaryMsg(m));
+
+      const knownPeerIds = new Set();
+      (wallet.contacts || []).forEach(c => {
+        if (c && c.status !== 'blocked' && WalletStore.isValidHexId(c.id)) {
+          knownPeerIds.add(c.id.toLowerCase());
         }
+      });
+      outboxPeerIds.forEach(pid => {
+        if (WalletStore.isValidHexId(pid)) knownPeerIds.add(pid.toLowerCase());
+      });
+      if (activePeerId && WalletStore.isValidHexId(activePeerId)) {
+        knownPeerIds.add(activePeerId.toLowerCase());
       }
-      for (const list of threadMessagesCache.values()) {
-        list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-      }
+
+      lastMsgByPeer.clear();
+      unreadCountByPeer.clear();
+      await Promise.all(Array.from(knownPeerIds).map(async (pid) => {
+        try {
+          const summary = await WalletStore.messages.getPeerSummary(pid);
+          if (summary && summary.lastMsg) {
+            lastMsgByPeer.set(pid, summary.lastMsg);
+          }
+          if (summary && summary.unreadCount > 0) {
+            unreadCountByPeer.set(pid, summary.unreadCount);
+          }
+        } catch (_) {}
+      }));
       cachesHydrated = true;
     }
 
@@ -1468,35 +1515,239 @@
       if (threadMessagesCache.has(peerId)) {
         return threadMessagesCache.get(peerId);
       }
-      const list = (await WalletStore.messages.listByPeer(peerId))
+      const res = await WalletStore.messages.listRecentByPeer(peerId, THREAD_PAGE_SIZE);
+      const list = (res && Array.isArray(res.items) ? res.items : [])
         .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
       threadMessagesCache.set(peerId, list);
+      threadHasMoreByPeer.set(peerId, Boolean(res && res.hasMore));
       if (list.length) {
         lastMsgByPeer.set(peerId, toSummaryMsg(list[list.length - 1]));
       }
       return list;
     }
 
+    async function loadOlderMessages(peerId) {
+      if (!peerId || loadingOlderPeers.has(peerId) || !threadHasMoreByPeer.get(peerId)) return;
+      loadingOlderPeers.add(peerId);
+      try {
+        const current = await getPeerMessages(peerId);
+        if (!current.length) {
+          threadHasMoreByPeer.set(peerId, false);
+          return;
+        }
+        const oldestCreatedAt = current[0].createdAt || 0;
+        const excludeIds = new Set(current.map(m => m.msgId));
+        const res = await WalletStore.messages.listRecentByPeer(peerId, THREAD_PAGE_SIZE, oldestCreatedAt, excludeIds);
+        const older = (res && Array.isArray(res.items) ? res.items : [])
+          .filter(m => !excludeIds.has(m.msgId));
+        threadHasMoreByPeer.set(peerId, Boolean(res && res.hasMore));
+        if (older.length) {
+          const merged = [...older, ...current].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+          threadMessagesCache.set(peerId, merged);
+        }
+        if (activePeerId === peerId) {
+          await renderThread({ preserveScrollOnPrepend: true });
+        }
+      } finally {
+        loadingOlderPeers.delete(peerId);
+      }
+    }
+
     function recordMessageInCache(msg) {
-      const list = threadMessagesCache.get(msg.peerId) || [];
-      const idx = list.findIndex(item => item.msgId === msg.msgId);
-      if (idx >= 0) list[idx] = msg;
-      else list.push(msg);
-      list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-      threadMessagesCache.set(msg.peerId, list);
+      if (threadMessagesCache.has(msg.peerId)) {
+        const list = threadMessagesCache.get(msg.peerId);
+        const idx = list.findIndex(item => item.msgId === msg.msgId);
+        if (idx >= 0) list[idx] = msg;
+        else list.push(msg);
+        list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        threadMessagesCache.set(msg.peerId, list);
+      }
       const prev = lastMsgByPeer.get(msg.peerId);
       if (!prev || (msg.createdAt || 0) >= (prev.createdAt || 0) || prev.msgId === msg.msgId) {
         lastMsgByPeer.set(msg.peerId, toSummaryMsg(msg));
       }
     }
 
+    function syncActivePeerMetaUI() {
+      const metaEl = document.getElementById('activePeerMeta');
+      if (!metaEl) return;
+      if (!activePeerId) {
+        metaEl.textContent = 'Choose or start a conversation';
+        metaEl.classList.remove('typing');
+        return;
+      }
+      const isOpen = client && client.isPeerOpen(activePeerId);
+      const isOnline = peerPresence.get(activePeerId);
+      const typingInfo = peerTypingState.get(activePeerId);
+      if (isOpen && typingInfo && typingInfo.active) {
+        metaEl.textContent = 'digitando...';
+        metaEl.classList.add('typing');
+        return;
+      }
+      metaEl.classList.remove('typing');
+      const cached = threadMessagesCache.get(activePeerId) || [];
+      const hasPendingOut = outboxPeerIds.has(activePeerId) || cached.some(m => m.direction === 'out' && !m.acked);
+      if (isOpen) {
+        metaEl.textContent = 'conectado';
+      } else if (isOnline) {
+        metaEl.textContent = hasPendingOut ? 'online · connecting...' : 'online';
+      } else {
+        metaEl.textContent = hasPendingOut ? 'offline · waiting for contact to come online' : 'offline';
+      }
+    }
+
+    function setPeerTyping(peerId, active) {
+      if (!peerId) return;
+      const prev = peerTypingState.get(peerId);
+      if (prev && prev.timer) clearTimeout(prev.timer);
+      if (active) {
+        const timer = setTimeout(() => {
+          peerTypingState.delete(peerId);
+          if (activePeerId === peerId) syncActivePeerMetaUI();
+          renderContactsSidebar();
+        }, 4500);
+        peerTypingState.set(peerId, { active: true, timer });
+      } else {
+        peerTypingState.delete(peerId);
+      }
+      if (activePeerId === peerId) syncActivePeerMetaUI();
+      renderContactsSidebar();
+    }
+
+    function sendTypingSignal(peerId, active) {
+      if (!peerId || !client || !client.isPeerOpen(peerId)) return;
+      const contact = findContact(peerId);
+      if (!contact || contact.status !== 'accepted') return;
+      try {
+        client.sendData(peerId, { type: 'typing', active: Boolean(active) });
+      } catch (_) {}
+    }
+
+    function stopLocalTyping(targetPeerId = localTypingPeerId) {
+      if (localTypingIdleTimer) {
+        clearTimeout(localTypingIdleTimer);
+        localTypingIdleTimer = null;
+      }
+      if (localTypingPeerId && (!targetPeerId || localTypingPeerId === targetPeerId)) {
+        const prevPeer = localTypingPeerId;
+        localTypingPeerId = '';
+        localTypingLastSentAt = 0;
+        sendTypingSignal(prevPeer, false);
+      }
+    }
+
+    function notifyLocalTypingActivity() {
+      if (!activePeerId || !client || !client.isPeerOpen(activePeerId)) return;
+      const input = document.getElementById('msgInput');
+      if (!input || !input.value.trim()) {
+        stopLocalTyping(activePeerId);
+        return;
+      }
+      const now = Date.now();
+      if (localTypingPeerId && localTypingPeerId !== activePeerId) {
+        stopLocalTyping(localTypingPeerId);
+      }
+      if (localTypingPeerId !== activePeerId || (now - localTypingLastSentAt) >= 2000) {
+        localTypingPeerId = activePeerId;
+        localTypingLastSentAt = now;
+        sendTypingSignal(activePeerId, true);
+      }
+      if (localTypingIdleTimer) clearTimeout(localTypingIdleTimer);
+      const targetPeer = activePeerId;
+      localTypingIdleTimer = setTimeout(() => {
+        stopLocalTyping(targetPeer);
+      }, 3200);
+    }
+
+    function flushPendingReadReceipts(peerId) {
+      if (!peerId || !client || !client.isPeerOpen(peerId)) return;
+      const queued = pendingReadReceipts.get(peerId);
+      if (!queued || !queued.size) return;
+      const msgIds = Array.from(queued);
+      pendingReadReceipts.delete(peerId);
+      try {
+        client.sendData(peerId, { type: 'read', msgIds });
+      } catch (_) {
+        pendingReadReceipts.set(peerId, new Set(msgIds));
+      }
+    }
+
+    async function markThreadAsRead(peerId) {
+      if (!peerId || activePeerId !== peerId || document.visibilityState !== 'visible') return;
+      unreadCountByPeer.delete(peerId);
+      if (threadMessagesCache.has(peerId)) {
+        const list = threadMessagesCache.get(peerId);
+        list.forEach(m => {
+          if (m.direction === 'in' && !m.read) m.read = true;
+        });
+      }
+      const last = lastMsgByPeer.get(peerId);
+      if (last && last.direction === 'in' && !last.read) {
+        last.read = true;
+      }
+      try {
+        const markedRawIds = await WalletStore.messages.markInboundRead(peerId);
+        if (markedRawIds.length) {
+          broadcastSyncEvent({ type: 'storage-sync', peerId });
+          if (client && client.isPeerOpen(peerId)) {
+            client.sendData(peerId, { type: 'read', msgIds: markedRawIds });
+          } else {
+            const set = pendingReadReceipts.get(peerId) || new Set();
+            markedRawIds.forEach(id => set.add(id));
+            pendingReadReceipts.set(peerId, set);
+          }
+          renderContactsSidebar();
+        }
+      } catch (_) {}
+    }
+
+    async function applyOutgoingReadReceipts(peerId, rawMsgIds) {
+      if (!Array.isArray(rawMsgIds) || !rawMsgIds.length) return;
+      const idSet = new Set(rawMsgIds.filter(id => typeof id === 'string' && id.length > 0 && id.length <= 128));
+      if (!idSet.size) return;
+
+      const list = await getPeerMessages(peerId);
+      let changed = false;
+      for (const m of list) {
+        if (m.direction === 'out' && idSet.has(m.msgId) && (!m.acked || !m.read)) {
+          m.acked = true;
+          m.read = true;
+          changed = true;
+          ephemeralEncryptedMedia.delete(m.msgId);
+          await WalletStore.outbox.remove(m.msgId).catch(() => {});
+          await WalletStore.messages.save(m).catch(() => {});
+          recordMessageInCache(m);
+          if (activePeerId === peerId) {
+            const existing = renderedBubbles.get(m.msgId);
+            if (existing) {
+              const tick = existing.el.querySelector('.wa-tick');
+              if (tick) setTickState(tick, true, true);
+              existing.acked = true;
+              existing.read = true;
+            }
+          }
+        }
+      }
+      if (changed) {
+        const remainingOut = await WalletStore.outbox.listByPeer(peerId);
+        if (!remainingOut.length) outboxPeerIds.delete(peerId);
+        renderContactsSidebar();
+      }
+    }
+
     async function clearConversation(peerId) {
       if (!window.confirm('Delete all messages in this conversation from this device?')) return;
       const existing = threadMessagesCache.get(peerId) || [];
-      for (const m of existing) revokeObjectUrlForMessage(m.msgId);
+      for (const m of existing) {
+        revokeObjectUrlForMessage(m.msgId);
+        ephemeralEncryptedMedia.delete(m.msgId);
+      }
       threadMessagesCache.delete(peerId);
+      threadHasMoreByPeer.delete(peerId);
       lastMsgByPeer.delete(peerId);
+      unreadCountByPeer.delete(peerId);
       outboxPeerIds.delete(peerId);
+      pendingReadReceipts.delete(peerId);
       await WalletStore.messages.clearPeer(peerId);
       const items = await WalletStore.outbox.listByPeer(peerId);
       for (const item of items) {
@@ -1504,6 +1755,7 @@
       }
       renderedPeerId = null;
       renderedBubbles.clear();
+      broadcastSyncEvent({ type: 'storage-sync', peerId });
       await renderContactsSidebar();
       await renderThread();
     }
@@ -1640,9 +1892,12 @@
 
     async function deleteMessageLocal(msgId) {
       revokeObjectUrlForMessage(msgId);
+      ephemeralEncryptedMedia.delete(msgId);
+      let affectedPeer = '';
       for (const [pid, list] of threadMessagesCache.entries()) {
         const idx = list.findIndex(item => item.msgId === msgId);
         if (idx >= 0) {
+          affectedPeer = pid;
           list.splice(idx, 1);
           if (list.length) lastMsgByPeer.set(pid, toSummaryMsg(list[list.length - 1]));
           else lastMsgByPeer.delete(pid);
@@ -1651,6 +1906,13 @@
       }
       await WalletStore.messages.remove(msgId);
       await WalletStore.outbox.remove(msgId).catch(() => {});
+      if (affectedPeer && (!lastMsgByPeer.has(affectedPeer))) {
+        try {
+          const summary = await WalletStore.messages.getPeerSummary(affectedPeer);
+          if (summary && summary.lastMsg) lastMsgByPeer.set(affectedPeer, summary.lastMsg);
+        } catch (_) {}
+      }
+      broadcastSyncEvent({ type: 'storage-sync', peerId: affectedPeer });
       await renderContactsSidebar();
       await renderThread();
     }
@@ -1744,16 +2006,34 @@
         top.appendChild(title);
         top.appendChild(time);
 
+        const bottom = document.createElement('div');
+        bottom.className = 'wa-chat-item-bottom';
+
         const preview = document.createElement('div');
         preview.className = 'wa-chat-preview';
         const isOpen = client && client.isPeerOpen(c.id);
         const isOnline = peerPresence.get(c.id);
-        preview.textContent = lastMsg
-          ? previewTextForMessage(lastMsg)
-          : (isOpen || isOnline ? 'Online' : 'Offline');
+        const typingInfo = peerTypingState.get(c.id);
+        if (isOpen && typingInfo && typingInfo.active) {
+          preview.classList.add('typing');
+          preview.textContent = 'digitando...';
+        } else {
+          preview.textContent = lastMsg
+            ? previewTextForMessage(lastMsg)
+            : (isOpen || isOnline ? 'Online' : 'Offline');
+        }
+        bottom.appendChild(preview);
+
+        const unread = unreadCountByPeer.get(c.id) || 0;
+        if (unread > 0 && c.id !== activePeerId) {
+          const badge = document.createElement('span');
+          badge.className = 'wa-unread-badge';
+          badge.textContent = unread > 99 ? '99+' : String(unread);
+          bottom.appendChild(badge);
+        }
 
         body.appendChild(top);
-        body.appendChild(preview);
+        body.appendChild(bottom);
         btn.appendChild(avatar);
         btn.appendChild(body);
         btn.onclick = () => selectPeer(c.id);
@@ -1811,7 +2091,12 @@
         unreadBelow = 0;
         updateJumpButton();
       });
-      listEl.addEventListener('scroll', updateJumpButton);
+      listEl.addEventListener('scroll', () => {
+        updateJumpButton();
+        if (activePeerId && listEl.scrollTop <= 48 && threadHasMoreByPeer.get(activePeerId) && !loadingOlderPeers.has(activePeerId)) {
+          loadOlderMessages(activePeerId).catch(() => {});
+        }
+      });
       listEl.parentElement.appendChild(btn);
       return btn;
     }
@@ -1842,7 +2127,7 @@
 
      */
 
-    async function renderThread() {
+    async function renderThread({ preserveScrollOnPrepend = false } = {}) {
       const titleEl = document.getElementById('activePeerTitle');
       const metaEl = document.getElementById('activePeerMeta');
       const avatarEl = document.getElementById('activePeerAvatar');
@@ -1861,6 +2146,7 @@
         revokeAllObjectUrls();
         titleEl.textContent = 'Your messages';
         metaEl.textContent = 'Choose or start a conversation';
+        metaEl.classList.remove('typing');
         setAvatarContent(avatarEl, '', 'AC');
         avatarEl.onclick = null;
         avatarEl.style.cursor = 'default';
@@ -1896,20 +2182,12 @@
 
       const contact = findContact(activePeerId);
       const displayName = (contact && contact.nickname) || `Contact ${activePeerId.slice(0, 6)}`;
-      const isOpen = client && client.isPeerOpen(activePeerId);
-      const isOnline = peerPresence.get(activePeerId);
-
-      const threadMsgs = await getPeerMessages(activePeerId);
-      const hasPendingOut = outboxPeerIds.has(activePeerId) || threadMsgs.some(m => m.direction === 'out' && !m.acked);
+      const renderPeerSnapshot = activePeerId;
+      const threadMsgs = await getPeerMessages(renderPeerSnapshot);
+      if (activePeerId !== renderPeerSnapshot) return;
 
       titleEl.textContent = displayName;
-      if (isOpen) {
-        metaEl.textContent = 'conectado';
-      } else if (isOnline) {
-        metaEl.textContent = hasPendingOut ? 'online · connecting...' : 'online';
-      } else {
-        metaEl.textContent = hasPendingOut ? 'offline · waiting for contact to come online' : 'offline';
-      }
+      syncActivePeerMetaUI();
       setAvatarContent(avatarEl, contact && contact.avatar, displayName);
       avatarEl.style.cursor = 'pointer';
       avatarEl.onclick = () => openContactInfo();
@@ -1939,7 +2217,7 @@
 
         if (m.direction === 'out') {
           const tick = document.createElement('span');
-          setTickState(tick, !!m.acked);
+          setTickState(tick, !!m.acked, !!m.read);
           meta.appendChild(tick);
         }
 
@@ -2008,17 +2286,48 @@
         return bubble;
       };
 
-      // Open conversation: append only new message bubbles and update existing ones.
-      // This keeps the currently playing audio visible.
       const openingThread = renderedPeerId !== activePeerId;
+      const prevBottomOffset = preserveScrollOnPrepend ? (listEl.scrollHeight - listEl.scrollTop) : 0;
       if (openingThread) {
         revokeAllObjectUrls();
         listEl.textContent = '';
         renderedBubbles.clear();
         renderedPeerId = activePeerId;
       }
+
+      const hasMore = Boolean(threadHasMoreByPeer.get(activePeerId));
+      let loadMoreWrap = document.getElementById('waLoadMoreWrap');
+      if (hasMore) {
+        if (!loadMoreWrap || loadMoreWrap.parentElement !== listEl) {
+          loadMoreWrap = document.createElement('div');
+          loadMoreWrap.id = 'waLoadMoreWrap';
+          loadMoreWrap.className = 'wa-load-more-wrap';
+          const loadMoreBtn = document.createElement('button');
+          loadMoreBtn.type = 'button';
+          loadMoreBtn.className = 'wa-load-more-btn';
+          loadMoreBtn.textContent = 'Carregar mensagens anteriores';
+          loadMoreBtn.onclick = async () => {
+            loadMoreBtn.disabled = true;
+            loadMoreBtn.textContent = 'Carregando...';
+            await loadOlderMessages(activePeerId);
+          };
+          loadMoreWrap.appendChild(loadMoreBtn);
+          listEl.prepend(loadMoreWrap);
+        } else {
+          const btn = loadMoreWrap.querySelector('.wa-load-more-btn');
+          if (btn) {
+            btn.disabled = loadingOlderPeers.has(activePeerId);
+            btn.textContent = loadingOlderPeers.has(activePeerId) ? 'Carregando...' : 'Carregar mensagens anteriores';
+          }
+        }
+      } else if (loadMoreWrap) {
+        loadMoreWrap.remove();
+        loadMoreWrap = null;
+      }
+
       const wasNearBottom = isNearBottom(listEl);
-      let addedCount = 0;
+      let addedBottomCount = 0;
+      let prependedCount = 0;
       const wantedIds = new Set(threadMsgs.map(m => m.msgId));
       for (const [id, entry] of renderedBubbles) {
         if (!wantedIds.has(id)) {
@@ -2027,36 +2336,65 @@
           renderedBubbles.delete(id);
         }
       }
+
+      let firstRenderedCreatedAt = Infinity;
+      let firstRenderedEl = null;
+      for (const entry of renderedBubbles.values()) {
+        if (entry.el && entry.el.parentElement === listEl) {
+          firstRenderedCreatedAt = entry.createdAt;
+          firstRenderedEl = entry.el;
+          break;
+        }
+      }
+
+      const prependFrag = document.createDocumentFragment();
+      const appendFrag = document.createDocumentFragment();
+
       threadMsgs.forEach(m => {
         const existing = renderedBubbles.get(m.msgId);
         if (existing) {
-          if (m.direction === 'out' && existing.acked !== !!m.acked) {
+          if (m.direction === 'out' && (existing.acked !== !!m.acked || existing.read !== !!m.read)) {
             const tick = existing.el.querySelector('.wa-tick');
-            if (tick) setTickState(tick, !!m.acked);
+            if (tick) setTickState(tick, !!m.acked, !!m.read);
             existing.acked = !!m.acked;
+            existing.read = !!m.read;
           }
           return;
         }
         const el = buildBubble(m);
-        listEl.appendChild(el);
-        renderedBubbles.set(m.msgId, { el, acked: !!m.acked });
-        addedCount++;
+        const created = Number.isFinite(m.createdAt) ? m.createdAt : 0;
+        renderedBubbles.set(m.msgId, { el, acked: !!m.acked, read: !!m.read, createdAt: created });
+        if (!openingThread && firstRenderedEl && created <= firstRenderedCreatedAt) {
+          prependFrag.appendChild(el);
+          prependedCount++;
+        } else {
+          appendFrag.appendChild(el);
+          addedBottomCount++;
+        }
       });
+
+      if (prependedCount > 0 && firstRenderedEl) {
+        listEl.insertBefore(prependFrag, firstRenderedEl);
+      }
+      if (addedBottomCount > 0) {
+        listEl.appendChild(appendFrag);
+      }
 
       if (openingThread) {
         listEl.scrollTop = listEl.scrollHeight;
         unreadBelow = 0;
-      } else if (addedCount > 0) {
+      } else if (preserveScrollOnPrepend && prependedCount > 0) {
+        listEl.scrollTop = Math.max(0, listEl.scrollHeight - prevBottomOffset);
+      } else if (addedBottomCount > 0) {
         if (wasNearBottom) {
-          // Already at the bottom: follow the new message
           listEl.scrollTop = listEl.scrollHeight;
           unreadBelow = 0;
         } else {
-          // The user is reading earlier messages: do not scroll; only update the jump button.
-          unreadBelow += addedCount;
+          unreadBelow += addedBottomCount;
         }
       }
       updateJumpButton();
+      markThreadAsRead(renderPeerSnapshot);
     }
 
     /**
@@ -2067,7 +2405,11 @@
 
     function selectPeer(id) {
       if (!WalletStore.isValidHexId(id)) return;
-      activePeerId = id.toLowerCase();
+      const nextPeerId = id.toLowerCase();
+      if (localTypingPeerId && localTypingPeerId !== nextPeerId) {
+        stopLocalTyping(localTypingPeerId);
+      }
+      activePeerId = nextPeerId;
       document.getElementById('chatWorkspace').setAttribute('data-mobile-view', 'thread');
       renderContactsSidebar();
       renderThread();
@@ -2099,7 +2441,40 @@
             };
             if (item.isBinary && item.meta && item.cipherBytes) {
               await client.sendBinaryEnvelope(peerId, item.meta, item.cipherBytes, onProgress);
-            } else {
+            } else if (item.isBinaryRef && keyBundle) {
+              let prepared = ephemeralEncryptedMedia.get(item.msgId);
+              if (!prepared) {
+                const msgRec = await WalletStore.messages.get(item.msgId);
+                if (!msgRec || !(msgRec.blob instanceof Blob)) {
+                  await WalletStore.outbox.remove(item.msgId).catch(() => {});
+                  continue;
+                }
+                const peerPubKey = await resolvePeerPublicKey(peerId);
+                const plainBytes = new Uint8Array(await msgRec.blob.arrayBuffer());
+                const encrypted = await AuthChainClient.encryptE2EEBinary({
+                  myPrivateKeyJwk: keyBundle.privateKeyJwk,
+                  mySigningKey: keyBundle.signingKey,
+                  peerPublicKey: peerPubKey,
+                  data: plainBytes
+                });
+                prepared = {
+                  meta: {
+                    type: 'e2ee-media',
+                    msgId: item.msgId,
+                    from: wallet.identity.id,
+                    kind: msgRec.kind,
+                    fileName: msgRec.fileName || '',
+                    mimeType: msgRec.mimeType || msgRec.blob.type || '',
+                    createdAt: msgRec.createdAt || item.createdAt,
+                    iv: encrypted.iv,
+                    signature: encrypted.signature
+                  },
+                  cipherBytes: encrypted.cipherBytes
+                };
+              }
+              await client.sendBinaryEnvelope(peerId, prepared.meta, prepared.cipherBytes, onProgress);
+              ephemeralEncryptedMedia.delete(item.msgId);
+            } else if (item.envelope) {
               await client.sendChunkedEnvelope(peerId, {
                 type: 'e2ee-msg',
                 msgId: item.msgId,
@@ -2125,6 +2500,9 @@
 
     async function queueAndSendMessage(kind, payloadFields) {
       if (!activePeerId || !keyBundle) return;
+      if (sessionSupersededByOtherTab) {
+        await reclaimSessionInThisTab();
+      }
       const targetContact = findContact(activePeerId);
       if (targetContact && targetContact.status === 'blocked') {
         setToast('Contact blocked. Unblock them to send messages.');
@@ -2140,13 +2518,6 @@
       let outboxRecord;
 
       if (kind !== 'text' && payloadFields.blob instanceof Blob) {
-        const plainBytes = new Uint8Array(await payloadFields.blob.arrayBuffer());
-        const encrypted = await AuthChainClient.encryptE2EEBinary({
-          myPrivateKeyJwk: keyBundle.privateKeyJwk,
-          mySigningKey: keyBundle.signingKey,
-          peerPublicKey: peerPubKey,
-          data: plainBytes
-        });
         msgRecord = {
           msgId,
           peerId: activePeerId,
@@ -2157,27 +2528,39 @@
           mimeType: payloadFields.mimeType || payloadFields.blob.type || '',
           fileName: payloadFields.fileName || '',
           createdAt,
-          acked: false
+          acked: false,
+          read: false
         };
         outboxRecord = {
           msgId,
           toId: activePeerId,
           kind,
           createdAt,
-          isBinary: true,
-          meta: {
-            type: 'e2ee-media',
-            msgId,
-            from: wallet.identity.id,
-            kind,
-            fileName: payloadFields.fileName || '',
-            mimeType: payloadFields.mimeType || payloadFields.blob.type || '',
-            createdAt,
-            iv: encrypted.iv,
-            signature: encrypted.signature
-          },
-          cipherBytes: encrypted.cipherBytes
+          isBinaryRef: true
         };
+        if (client && client.isPeerOpen(activePeerId)) {
+          const plainBytes = new Uint8Array(await payloadFields.blob.arrayBuffer());
+          const encrypted = await AuthChainClient.encryptE2EEBinary({
+            myPrivateKeyJwk: keyBundle.privateKeyJwk,
+            mySigningKey: keyBundle.signingKey,
+            peerPublicKey: peerPubKey,
+            data: plainBytes
+          });
+          ephemeralEncryptedMedia.set(msgId, {
+            meta: {
+              type: 'e2ee-media',
+              msgId,
+              from: wallet.identity.id,
+              kind,
+              fileName: msgRecord.fileName,
+              mimeType: msgRecord.mimeType,
+              createdAt,
+              iv: encrypted.iv,
+              signature: encrypted.signature
+            },
+            cipherBytes: encrypted.cipherBytes
+          });
+        }
       } else {
         const clearPayload = { kind, createdAt, ...payloadFields };
         const envelope = await AuthChainClient.encryptE2EE({
@@ -2195,7 +2578,8 @@
           dataUrl: payloadFields.dataUrl || '',
           fileName: payloadFields.fileName || '',
           createdAt,
-          acked: false
+          acked: false,
+          read: false
         };
         outboxRecord = {
           msgId,
@@ -2206,12 +2590,25 @@
         };
       }
 
-      await Promise.all([
-        WalletStore.messages.save(msgRecord),
-        WalletStore.outbox.add(outboxRecord)
-      ]);
+      try {
+        await Promise.all([
+          WalletStore.messages.save(msgRecord),
+          WalletStore.outbox.add(outboxRecord)
+        ]);
+      } catch (err) {
+        ephemeralEncryptedMedia.delete(msgId);
+        const isQuota = err && (err.name === 'QuotaExceededError' || /quota/i.test(String(err.message || '')));
+        setToast(isQuota
+          ? 'Armazenamento local cheio. Limpe conversas antigas para enviar novos arquivos.'
+          : 'Erro ao salvar mensagem localmente.');
+        setTimeout(() => setToast(''), 3500);
+        return;
+      }
+
+      await getPeerMessages(activePeerId).catch(() => {});
       recordMessageInCache(msgRecord);
       outboxPeerIds.add(activePeerId);
+      broadcastSyncEvent({ type: 'storage-sync', peerId: activePeerId });
 
       await renderContactsSidebar();
       await renderThread();
@@ -2340,7 +2737,7 @@
      */
 
     async function connectSignalingClient() {
-      if (!client || !keyBundle || !wallet.identity || isManuallyLocked) return false;
+      if (!client || !keyBundle || !wallet.identity || isManuallyLocked || sessionSupersededByOtherTab) return false;
       await client.connect({
         id: wallet.identity.id,
         privateKey: keyBundle.signingKey,
@@ -2353,6 +2750,16 @@
       return true;
     }
 
+    async function reclaimSessionInThisTab() {
+      if (!keyBundle || isManuallyLocked || !wallet.identity) return;
+      sessionSupersededByOtherTab = false;
+      broadcastSyncEvent({ type: 'tab-active', identityId: wallet.identity.id });
+      syncSelfStatusUI();
+      if (!client || !client.isConnected()) {
+        await connectSignalingClient().catch(() => scheduleReconnect(false));
+      }
+    }
+
     /**
 
      * Schedule a signaling reconnection attempt according to the requested delay mode.
@@ -2360,7 +2767,7 @@
      */
 
     function scheduleReconnect(immediate = false) {
-      if (isManuallyLocked || !keyBundle || !client) return;
+      if (isManuallyLocked || !keyBundle || !client || sessionSupersededByOtherTab) return;
       if (client.isConnected()) return;
       if (reconnectTimer) {
         if (!immediate) return;
@@ -2372,7 +2779,7 @@
       const delay = immediate ? 150 : Math.min(15000, 1200 * Math.pow(2, reconnectAttempt));
       reconnectTimer = setTimeout(async () => {
         reconnectTimer = null;
-        if (isManuallyLocked || !keyBundle || !client || client.isConnected()) {
+        if (isManuallyLocked || !keyBundle || !client || client.isConnected() || sessionSupersededByOtherTab) {
           isReconnecting = false;
           syncSelfStatusUI();
           return;
@@ -2394,7 +2801,11 @@
 
     async function enterMessengerWithBundle(bundle) {
       isManuallyLocked = false;
+      sessionSupersededByOtherTab = false;
       keyBundle = bundle;
+      if (wallet.identity && wallet.identity.id) {
+        broadcastSyncEvent({ type: 'tab-active', identityId: wallet.identity.id });
+      }
 
       const selfName = (wallet.profile && wallet.profile.nickname) || 'Minha conta';
       document.getElementById('selfHeaderInfo').textContent = selfName;
@@ -2429,8 +2840,9 @@
           if (!WalletStore.isValidHexId(id)) return;
           const normId = id.toLowerCase();
           peerPresence.set(normId, Boolean(online));
+          if (!online) setPeerTyping(normId, false);
           renderContactsSidebar();
-          if (activePeerId === normId) renderThread();
+          if (activePeerId === normId) syncActivePeerMetaUI();
           const contact = findContact(normId);
           if (online && (!contact || contact.status !== 'blocked')) {
             const shouldConnect = activePeerId === normId || outboxPeerIds.has(normId);
@@ -2450,7 +2862,7 @@
             }
           });
           renderContactsSidebar();
-          renderThread();
+          syncActivePeerMetaUI();
 
           for (const normId of onlineIds) {
             const contact = findContact(normId);
@@ -2488,7 +2900,7 @@
               await applyPeerProfile(fromId, req).catch(() => {});
               client.acceptCall(fromId, await buildOwnProfilePayload());
               renderContactsSidebar();
-              if (activePeerId === fromId) renderThread();
+              if (activePeerId === fromId) syncActivePeerMetaUI();
               return;
             }
             pendingIncomingCall = {
@@ -2512,7 +2924,7 @@
             await applyPeerProfile(fromId, payload);
           } catch (_) {}
           renderContactsSidebar();
-          if (activePeerId === fromId) renderThread();
+          if (activePeerId === fromId) syncActivePeerMetaUI();
           try {
             await client.connectToPeer(fromId);
           } catch (_) {}
@@ -2522,7 +2934,8 @@
           clearPendingDial(normPeer);
           peerPresence.set(normPeer, true);
           renderContactsSidebar();
-          renderThread();
+          if (activePeerId === normPeer) syncActivePeerMetaUI();
+          flushPendingReadReceipts(normPeer);
           flushOutboxForPeer(peerId).catch(() => {});
           buildOwnProfilePayload()
             .then(ownProfile => {
@@ -2532,15 +2945,19 @@
             })
             .catch(() => {});
         },
-        onDataChannelClose: () => {
+        onDataChannelClose: (peerId) => {
+          if (peerId) setPeerTyping(peerId.toLowerCase(), false);
           renderContactsSidebar();
-          renderThread();
+          syncActivePeerMetaUI();
         },
         onDisconnect: () => {
+          peerTypingState.clear();
           syncSelfStatusUI();
           renderContactsSidebar();
-          renderThread();
-          scheduleReconnect(false);
+          syncActivePeerMetaUI();
+          if (!sessionSupersededByOtherTab) {
+            scheduleReconnect(false);
+          }
         },
         onDataMessage: async (peerId, msg) => {
           if (!msg || typeof msg !== 'object' || !WalletStore.isValidHexId(peerId)) return;
@@ -2548,10 +2965,21 @@
           const existingContact = findContact(normPeer);
           if (existingContact && existingContact.status === 'blocked') return;
 
+          if (msg.type === 'typing') {
+            setPeerTyping(normPeer, Boolean(msg.active));
+            return;
+          }
+
+          if (msg.type === 'read' && Array.isArray(msg.msgIds)) {
+            await applyOutgoingReadReceipts(normPeer, msg.msgIds);
+            return;
+          }
+
           if (msg.type === 'ack' && typeof msg.msgId === 'string' && msg.msgId.length <= 128) {
             const list = await getPeerMessages(normPeer);
             const found = list.find(m => m.msgId === msg.msgId && m.direction === 'out');
             if (found) {
+              ephemeralEncryptedMedia.delete(msg.msgId);
               await WalletStore.outbox.remove(msg.msgId);
               found.acked = true;
               await WalletStore.messages.save(found);
@@ -2592,8 +3020,10 @@
               const safeMime = WalletStore.sanitizeMediaMime(msg.mimeType || '', kind);
               const safeFileName = WalletStore.sanitizeFileName(msg.fileName || '', 'arquivo');
               const blob = safeMime ? new Blob([plainBytes], { type: safeMime }) : null;
+              const isVisibleNow = activePeerId === normPeer && document.visibilityState === 'visible';
 
               processedInboundIds.add(scopedMsgId);
+              setPeerTyping(normPeer, false);
               ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
               const inboundRecord = {
                 msgId: scopedMsgId,
@@ -2605,12 +3035,21 @@
                 mimeType: safeMime,
                 fileName: safeFileName,
                 createdAt: Number.isFinite(msg.createdAt) ? msg.createdAt : Date.now(),
-                acked: true
+                acked: true,
+                read: isVisibleNow
               };
+              await getPeerMessages(normPeer).catch(() => {});
               await WalletStore.messages.save(inboundRecord);
               recordMessageInCache(inboundRecord);
+              if (!isVisibleNow) {
+                unreadCountByPeer.set(normPeer, (unreadCountByPeer.get(normPeer) || 0) + 1);
+              }
+              broadcastSyncEvent({ type: 'storage-sync', peerId: normPeer });
               if (client.isPeerOpen(normPeer)) {
                 client.sendData(normPeer, { type: 'ack', msgId: msg.msgId });
+                if (isVisibleNow) {
+                  client.sendData(normPeer, { type: 'read', msgIds: [msg.msgId] });
+                }
               }
               await renderContactsSidebar();
               if (!activePeerId) selectPeer(normPeer);
@@ -2639,8 +3078,10 @@
               const kind = allowedKinds.has(clear.kind) ? clear.kind : 'text';
               const safeDataUrl = kind === 'text' ? '' : WalletStore.sanitizeMediaDataUrl(clear.dataUrl || '', kind);
               const safeFileName = WalletStore.sanitizeFileName(clear.fileName || '', 'arquivo');
+              const isVisibleNow = activePeerId === normPeer && document.visibilityState === 'visible';
 
               processedInboundIds.add(scopedMsgId);
+              setPeerTyping(normPeer, false);
               ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
               const inboundRecord = {
                 msgId: scopedMsgId,
@@ -2651,12 +3092,21 @@
                 dataUrl: safeDataUrl,
                 fileName: safeFileName,
                 createdAt: Number.isFinite(clear.createdAt) ? clear.createdAt : Date.now(),
-                acked: true
+                acked: true,
+                read: isVisibleNow
               };
+              await getPeerMessages(normPeer).catch(() => {});
               await WalletStore.messages.save(inboundRecord);
               recordMessageInCache(inboundRecord);
+              if (!isVisibleNow) {
+                unreadCountByPeer.set(normPeer, (unreadCountByPeer.get(normPeer) || 0) + 1);
+              }
+              broadcastSyncEvent({ type: 'storage-sync', peerId: normPeer });
               if (client.isPeerOpen(normPeer)) {
                 client.sendData(normPeer, { type: 'ack', msgId: msg.msgId });
+                if (isVisibleNow) {
+                  client.sendData(normPeer, { type: 'read', msgIds: [msg.msgId] });
+                }
               }
               await renderContactsSidebar();
               if (!activePeerId) selectPeer(normPeer);
@@ -2678,7 +3128,7 @@
 
       if (presenceIntervalId) clearInterval(presenceIntervalId);
       presenceIntervalId = setInterval(() => {
-        if (document.visibilityState === 'visible' && keyBundle && !isManuallyLocked) {
+        if (document.visibilityState === 'visible' && keyBundle && !isManuallyLocked && !sessionSupersededByOtherTab) {
           if (!client || !client.isConnected()) {
             scheduleReconnect(true);
           } else {
@@ -2908,8 +3358,13 @@
 
     document.getElementById('btnLockChat').onclick = async () => {
       isManuallyLocked = true;
+      sessionSupersededByOtherTab = false;
+      stopLocalTyping();
+      peerTypingState.clear();
       for (const timer of pendingDialTimers.values()) clearTimeout(timer);
       pendingDialTimers.clear();
+      ephemeralEncryptedMedia.clear();
+      pendingReadReceipts.clear();
       revokeAllObjectUrls();
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
@@ -2934,6 +3389,47 @@
       document.getElementById('unlockGate').classList.remove('hidden');
     };
 
+    document.getElementById('selfStatusLine').addEventListener('click', () => {
+      if (sessionSupersededByOtherTab) {
+        reclaimSessionInThisTab().catch(() => {});
+      }
+    });
+
+    if (syncChannel) {
+      syncChannel.addEventListener('message', async (ev) => {
+        const data = ev && ev.data;
+        if (!data || data.tabId === TAB_ID) return;
+        if (data.type === 'tab-active' && wallet && wallet.identity && data.identityId === wallet.identity.id) {
+          if (!sessionSupersededByOtherTab && keyBundle && !isManuallyLocked) {
+            sessionSupersededByOtherTab = true;
+            stopLocalTyping();
+            peerTypingState.clear();
+            if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+            if (client) { try { client.disconnect(); } catch (_) {} }
+            syncSelfStatusUI();
+            renderContactsSidebar();
+            syncActivePeerMetaUI();
+          }
+        } else if (data.type === 'storage-sync' && keyBundle) {
+          const changedPeer = data.peerId;
+          if (changedPeer) {
+            threadMessagesCache.delete(changedPeer);
+            try {
+              const summary = await WalletStore.messages.getPeerSummary(changedPeer);
+              if (summary && summary.lastMsg) lastMsgByPeer.set(changedPeer, summary.lastMsg);
+              else lastMsgByPeer.delete(changedPeer);
+              if (summary && summary.unreadCount > 0) unreadCountByPeer.set(changedPeer, summary.unreadCount);
+              else unreadCountByPeer.delete(changedPeer);
+            } catch (_) {}
+          }
+          await renderContactsSidebar();
+          if (activePeerId && (!changedPeer || activePeerId === changedPeer)) {
+            await renderThread();
+          }
+        }
+      });
+    }
+
     document.getElementById('btnPresenceToggle').onclick = () => {
       const nextVisible = !(wallet.settings && wallet.settings.announcePresence);
       wallet.settings.announcePresence = nextVisible;
@@ -2955,6 +3451,10 @@
 
     function handleReturnToForeground() {
       if (!keyBundle || isManuallyLocked) return;
+      if (activePeerId) {
+        markThreadAsRead(activePeerId);
+      }
+      if (sessionSupersededByOtherTab) return;
       if (!client || !client.isConnected()) {
         scheduleReconnect(true);
         return;
@@ -2967,6 +3467,8 @@
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         handleReturnToForeground();
+      } else {
+        stopLocalTyping();
       }
     });
     window.addEventListener('focus', handleReturnToForeground);
@@ -3080,12 +3582,18 @@
     document.getElementById('msgInput').addEventListener('input', () => {
       autoSizeComposer();
       syncComposerActionButtons();
+      notifyLocalTypingActivity();
+    });
+
+    document.getElementById('msgInput').addEventListener('blur', () => {
+      stopLocalTyping();
     });
 
     document.getElementById('btnSendText').onclick = async () => {
       const input = document.getElementById('msgInput');
       const text = input.value.trim();
       if (!text) return;
+      stopLocalTyping();
       input.value = '';
       autoSizeComposer();
       syncComposerActionButtons();
@@ -3106,11 +3614,6 @@
       const file = e.target.files[0];
       e.target.value = '';
       if (!file) return;
-      if (file.size > MAX_MEDIA_BYTES) {
-        setToast('File is too large (max 12 MB).');
-        setTimeout(() => setToast(''), 2500);
-        return;
-      }
       const kind = file.type.startsWith('audio/') ? 'audio' : (file.type.startsWith('video/') ? 'video' : 'file');
       const safeMime = WalletStore.sanitizeMediaMime(file.type, kind);
       if (!safeMime) {
@@ -3118,10 +3621,51 @@
         setTimeout(() => setToast(''), 2500);
         return;
       }
+
+      let finalBlob = file;
+      let finalMime = safeMime;
+      let finalName = WalletStore.sanitizeFileName(file.name, 'arquivo');
+
+      if (kind === 'file' && safeMime.startsWith('image/') && safeMime !== 'image/gif') {
+        if (file.size > MAX_RAW_IMAGE_BYTES) {
+          setToast('Imagem muito grande (máx. 30 MB antes da otimização).');
+          setTimeout(() => setToast(''), 2500);
+          return;
+        }
+        setToast('Otimizando imagem...');
+        try {
+          const opt = await WalletStore.compressImageBlob(file, { maxDimension: 1600, quality: 0.82 });
+          finalBlob = opt.blob;
+          finalMime = opt.mimeType;
+          finalName = opt.fileName;
+          if (opt.compressed && opt.originalSize > opt.finalSize) {
+            const pct = Math.round((1 - opt.finalSize / opt.originalSize) * 100);
+            if (pct >= 10) {
+              setToast(`Imagem otimizada (-${pct}%)`);
+              setTimeout(() => setToast(''), 2000);
+            } else {
+              setToast('');
+            }
+          } else {
+            setToast('');
+          }
+        } catch (_) {
+          setToast('Não foi possível processar a imagem.');
+          setTimeout(() => setToast(''), 2500);
+          return;
+        }
+      }
+
+      if (finalBlob.size > MAX_MEDIA_BYTES) {
+        setToast('File is too large (max 12 MB).');
+        setTimeout(() => setToast(''), 2500);
+        return;
+      }
+
       await queueAndSendMessage(kind, {
-        blob: file,
-        fileName: WalletStore.sanitizeFileName(file.name, 'arquivo'),
-        mimeType: safeMime
+        blob: finalBlob,
+        fileName: finalName,
+        mimeType: finalMime
       });
     };
 

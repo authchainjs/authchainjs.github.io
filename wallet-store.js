@@ -9,7 +9,7 @@
     const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
     const WALLET_KEY = 'authchain_wallet_v1'
     const DB_NAME = 'authchain_messenger_db'
-    const DB_VERSION = 2
+    const DB_VERSION = 3
     const SESSION_KEY_ID = 'active_session'
     const SESSION_TTL_MS = 12 * 60 * 60 * 1000
     let customLocalStorage = null
@@ -758,6 +758,119 @@
         })
     }
 
+    /**
+     * Resize and compress a raster image File/Blob into a WebP or JPEG Blob without Base64 inflation.
+     * Animated GIFs are returned unchanged to preserve animation frames.
+     * @param {Blob} file - Source image file or blob.
+     * @param {object} [opts] - Compression options.
+     * @param {number} [opts.maxDimension=1600] - Maximum width or height in pixels.
+     * @param {number} [opts.quality=0.82] - Lossy encoder quality between 0 and 1.
+     * @returns {Promise<{blob: Blob, mimeType: string, fileName: string, compressed: boolean, originalSize: number, finalSize: number}>}
+     */
+    async function compressImageBlob(file, { maxDimension = 1600, quality = 0.82 } = {}) {
+        if (!file || !(file instanceof Blob)) {
+            throw new Error('Invalid image file.')
+        }
+        const safeMime = sanitizeMediaMime(file.type || '', 'file')
+        if (!safeMime || !safeMime.startsWith('image/')) {
+            throw new Error('Unsupported image format.')
+        }
+        const baseName = sanitizeFileName(file.name || 'image', 'image')
+        if (safeMime === 'image/gif') {
+            return {
+                blob: file,
+                mimeType: 'image/gif',
+                fileName: baseName,
+                compressed: false,
+                originalSize: file.size,
+                finalSize: file.size
+            }
+        }
+
+        let bitmap = null
+        let objectUrl = ''
+        let imgEl = null
+        try {
+            let srcWidth = 0
+            let srcHeight = 0
+            if (typeof createImageBitmap === 'function') {
+                bitmap = await createImageBitmap(file)
+                srcWidth = bitmap.width
+                srcHeight = bitmap.height
+            } else {
+                objectUrl = URL.createObjectURL(file)
+                imgEl = await new Promise((resolve, reject) => {
+                    const img = new Image()
+                    img.onload = () => resolve(img)
+                    img.onerror = () => reject(new Error('Invalid image file'))
+                    img.src = objectUrl
+                })
+                srcWidth = imgEl.naturalWidth || imgEl.width
+                srcHeight = imgEl.naturalHeight || imgEl.height
+            }
+
+            const scale = Math.min(maxDimension / Math.max(1, srcWidth), maxDimension / Math.max(1, srcHeight), 1)
+            const targetW = Math.max(1, Math.round(srcWidth * scale))
+            const targetH = Math.max(1, Math.round(srcHeight * scale))
+            const resized = targetW < srcWidth || targetH < srcHeight
+
+            const canvas = document.createElement('canvas')
+            canvas.width = targetW
+            canvas.height = targetH
+            const ctx = canvas.getContext('2d')
+            if (!ctx) {
+                throw new Error('Canvas unavailable.')
+            }
+            ctx.drawImage(bitmap || imgEl, 0, 0, targetW, targetH)
+
+            const encodeCanvas = (mime) => new Promise((resolve) => {
+                if (typeof canvas.toBlob === 'function') {
+                    canvas.toBlob((b) => resolve(b), mime, quality)
+                } else {
+                    resolve(null)
+                }
+            })
+
+            let outBlob = await encodeCanvas('image/webp')
+            if (!outBlob || (outBlob.type !== 'image/webp' && safeMime !== 'image/png')) {
+                const jpegBlob = await encodeCanvas('image/jpeg')
+                if (jpegBlob && (!outBlob || jpegBlob.size < outBlob.size)) {
+                    outBlob = jpegBlob
+                }
+            }
+
+            if (!outBlob || (!resized && outBlob.size >= file.size)) {
+                return {
+                    blob: file,
+                    mimeType: safeMime,
+                    fileName: baseName,
+                    compressed: false,
+                    originalSize: file.size,
+                    finalSize: file.size
+                }
+            }
+
+            const outMime = sanitizeMediaMime(outBlob.type || 'image/webp', 'file') || 'image/webp'
+            const ext = outMime === 'image/jpeg' ? 'jpg' : 'webp'
+            const stripped = baseName.replace(/\.[^.]+$/, '') || 'image'
+            return {
+                blob: outBlob,
+                mimeType: outMime,
+                fileName: `${stripped}.${ext}`,
+                compressed: outBlob.size < file.size || resized,
+                originalSize: file.size,
+                finalSize: outBlob.size
+            }
+        } finally {
+            if (bitmap && typeof bitmap.close === 'function') {
+                try { bitmap.close() } catch (_) {}
+            }
+            if (objectUrl) {
+                try { URL.revokeObjectURL(objectUrl) } catch (_) {}
+            }
+        }
+    }
+
     // IndexedDB helpers for offline Outbox Queue & Chat Messages
     /**
      * Open (and reuse) the wallet's IndexedDB database and create the outbox, messages, and session stores when needed.
@@ -776,13 +889,19 @@
             const req = idb.open(DB_NAME, DB_VERSION)
             req.onupgradeneeded = (ev) => {
                 const db = ev.target.result
+                const tx = ev.target.transaction
                 if (!db.objectStoreNames.contains('outbox')) {
                     const outbox = db.createObjectStore('outbox', { keyPath: 'msgId' })
                     outbox.createIndex('toId', 'toId', { unique: false })
                 }
-                if (!db.objectStoreNames.contains('messages')) {
-                    const msgs = db.createObjectStore('messages', { keyPath: 'msgId' })
+                const msgs = !db.objectStoreNames.contains('messages')
+                    ? db.createObjectStore('messages', { keyPath: 'msgId' })
+                    : tx.objectStore('messages')
+                if (!msgs.indexNames.contains('peerId')) {
                     msgs.createIndex('peerId', 'peerId', { unique: false })
+                }
+                if (!msgs.indexNames.contains('peerCreated')) {
+                    msgs.createIndex('peerCreated', ['peerId', 'createdAt'], { unique: false })
                 }
                 if (!db.objectStoreNames.contains('session')) {
                     db.createObjectStore('session', { keyPath: 'id' })
@@ -885,6 +1004,165 @@
             const req = tx.objectStore(storeName).get(key)
             req.onsuccess = () => resolve(req.result || null)
             req.onerror = () => reject(req.error)
+        })
+    }
+
+    /**
+     * Strip heavy binary/dataUrl fields when building a sidebar message preview.
+     */
+    function projectMessageSummary(msg) {
+        if (!msg) return null
+        return {
+            msgId: msg.msgId,
+            peerId: msg.peerId,
+            direction: msg.direction,
+            kind: msg.kind,
+            text: msg.text || '',
+            fileName: msg.fileName || '',
+            createdAt: Number.isFinite(msg.createdAt) ? msg.createdAt : 0,
+            acked: Boolean(msg.acked),
+            read: Boolean(msg.read)
+        }
+    }
+
+    /**
+     * Retrieve a page of the most recent messages for a peer using the compound [peerId, createdAt] index.
+     */
+    async function dbListRecentMessages(peerId, limit = 50, beforeCreatedAt = null, excludeIds = null) {
+        const db = await openDb()
+        const safeLimit = Math.max(1, Math.min(250, Number(limit) || 50))
+        const skipSet = excludeIds instanceof Set ? excludeIds : (Array.isArray(excludeIds) ? new Set(excludeIds) : null)
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction('messages', 'readonly')
+            const store = tx.objectStore('messages')
+            if (!store.indexNames.contains('peerCreated')) {
+                const req = store.index('peerId').getAll(peerId)
+                req.onsuccess = () => {
+                    let all = (req.result || []).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+                    if (beforeCreatedAt !== null && Number.isFinite(beforeCreatedAt)) {
+                        all = all.filter(m => (m.createdAt || 0) <= beforeCreatedAt && (!skipSet || !skipSet.has(m.msgId)))
+                    }
+                    const hasMore = all.length > safeLimit
+                    const items = hasMore ? all.slice(all.length - safeLimit) : all
+                    resolve({ items, hasMore })
+                }
+                req.onerror = () => reject(req.error)
+                return
+            }
+
+            const hasBefore = beforeCreatedAt !== null && Number.isFinite(beforeCreatedAt)
+            const upper = hasBefore ? beforeCreatedAt : Number.MAX_SAFE_INTEGER
+            const upperOpen = hasBefore && !skipSet
+            const range = IDBKeyRange.bound([peerId, 0], [peerId, upper], false, upperOpen)
+            const collected = []
+            let hasMore = false
+            const req = store.index('peerCreated').openCursor(range, 'prev')
+            req.onsuccess = (ev) => {
+                const cursor = ev.target.result
+                if (!cursor) {
+                    resolve({ items: collected.reverse(), hasMore })
+                    return
+                }
+                const val = cursor.value
+                if (skipSet && val && skipSet.has(val.msgId)) {
+                    cursor.continue()
+                    return
+                }
+                if (collected.length < safeLimit) {
+                    collected.push(val)
+                    cursor.continue()
+                } else {
+                    hasMore = true
+                    resolve({ items: collected.reverse(), hasMore })
+                }
+            }
+            req.onerror = () => reject(req.error)
+        })
+    }
+
+    /**
+     * Read only the latest message summary and unread inbound count for one peer without retaining Blobs in memory.
+     */
+    async function dbGetPeerSummary(peerId) {
+        const db = await openDb()
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction('messages', 'readonly')
+            const store = tx.objectStore('messages')
+            if (!store.indexNames.contains('peerCreated')) {
+                const req = store.index('peerId').getAll(peerId)
+                req.onsuccess = () => {
+                    const all = (req.result || []).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+                    const lastMsg = all.length ? projectMessageSummary(all[all.length - 1]) : null
+                    const unreadCount = all.reduce((acc, m) => acc + (m.direction === 'in' && !m.read ? 1 : 0), 0)
+                    resolve({ lastMsg, unreadCount })
+                }
+                req.onerror = () => reject(req.error)
+                return
+            }
+
+            const range = IDBKeyRange.bound([peerId, 0], [peerId, Number.MAX_SAFE_INTEGER], false, false)
+            let lastMsg = null
+            let unreadCount = 0
+            let steps = 0
+            const req = store.index('peerCreated').openCursor(range, 'prev')
+            req.onsuccess = (ev) => {
+                const cursor = ev.target.result
+                if (!cursor || steps >= 200) {
+                    resolve({ lastMsg, unreadCount })
+                    return
+                }
+                steps++
+                const val = cursor.value
+                if (!lastMsg) {
+                    lastMsg = projectMessageSummary(val)
+                }
+                if (val && val.direction === 'in') {
+                    if (val.read) {
+                        resolve({ lastMsg, unreadCount })
+                        return
+                    }
+                    unreadCount++
+                }
+                cursor.continue()
+            }
+            req.onerror = () => reject(req.error)
+        })
+    }
+
+    /**
+     * Mark unread inbound messages for a peer as read and return the raw wire message IDs that transitioned.
+     */
+    async function dbMarkPeerInboundRead(peerId) {
+        const db = await openDb()
+        const prefix = `in_${peerId}_`
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction('messages', 'readwrite')
+            const store = tx.objectStore('messages')
+            const markedRawIds = []
+            const idx = store.indexNames.contains('peerCreated') ? store.index('peerCreated') : store.index('peerId')
+            const range = store.indexNames.contains('peerCreated')
+                ? IDBKeyRange.bound([peerId, 0], [peerId, Number.MAX_SAFE_INTEGER], false, false)
+                : IDBKeyRange.only(peerId)
+            const req = idx.openCursor(range, 'prev')
+            let steps = 0
+            req.onsuccess = (ev) => {
+                const cursor = ev.target.result
+                if (!cursor || steps >= 250) return
+                steps++
+                const val = cursor.value
+                if (val && val.direction === 'in') {
+                    if (val.read) return
+                    val.read = true
+                    cursor.update(val)
+                    const rawId = typeof val.msgId === 'string' && val.msgId.startsWith(prefix)
+                        ? val.msgId.slice(prefix.length)
+                        : val.msgId
+                    if (rawId) markedRawIds.push(rawId)
+                }
+                cursor.continue()
+            }
+            tx.oncomplete = () => resolve(markedRawIds)
+            tx.onerror = () => reject(tx.error)
         })
     }
 
@@ -992,6 +1270,7 @@
         filterProfileByScopes,
         buildSignedProfilePackage,
         resizeImageToDataUrl,
+        compressImageBlob,
         isValidHexId,
         sanitizeNodeUrl,
         sanitizeHttpUrl,
@@ -1021,15 +1300,23 @@
         /**
          * @namespace WalletStore.messages
          * @property {(message: object) => Promise<object>} save - Persist a message record.
+         * @property {(msgId: string) => Promise<object|null>} get - Retrieve a single message record by ID.
          * @property {() => Promise<object[]>} listAll - Retrieve all stored message records.
          * @property {(peerId: string) => Promise<object[]>} listByPeer - Retrieve stored message records for one peer.
+         * @property {(peerId: string, limit?: number, beforeCreatedAt?: number|null) => Promise<{items: object[], hasMore: boolean}>} listRecentByPeer - Retrieve a chronological page of recent messages for one peer.
+         * @property {(peerId: string) => Promise<{lastMsg: object|null, unreadCount: number}>} getPeerSummary - Retrieve the latest message preview and unread count for a peer.
+         * @property {(peerId: string) => Promise<string[]>} markInboundRead - Mark unread inbound messages as read and return their wire IDs.
          * @property {(msgId: string) => Promise<void>} remove - Delete a message by ID.
          * @property {(peerId: string) => Promise<void>} clearPeer - Delete every stored message belonging to a peer.
          */
         messages: {
             save: (msg) => dbPut('messages', msg),
+            get: (msgId) => dbGet('messages', msgId),
             listAll: () => dbGetAll('messages'),
             listByPeer: (peerId) => dbGetByIndex('messages', 'peerId', peerId),
+            listRecentByPeer: (peerId, limit = 50, beforeCreatedAt = null, excludeIds = null) => dbListRecentMessages(peerId, limit, beforeCreatedAt, excludeIds),
+            getPeerSummary: (peerId) => dbGetPeerSummary(peerId),
+            markInboundRead: (peerId) => dbMarkPeerInboundRead(peerId),
             remove: (msgId) => dbDelete('messages', msgId),
             clearPeer: (peerId) => dbDeleteByIndex('messages', 'peerId', peerId)
         }
