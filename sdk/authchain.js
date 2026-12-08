@@ -1740,7 +1740,22 @@
                     !Array.isArray(plugin.manifest)
                 )
                 : []
-            const pluginMarkup = `
+            const chatInviteAllowed = s.allowHostChatInvite === true
+            const chatInviteMarkup = `
+                <div class="preference-section">
+                  <label class="preference-row" for="allowHostChatInvite">
+                    <span class="preference-copy">
+                      <span class="preference-title">Chat invitation link</span>
+                      <span class="preference-description">Allow this website to add a link for chat invitations.</span>
+                    </span>
+                    <input type="checkbox" id="allowHostChatInvite" role="switch" ${chatInviteAllowed ? 'checked' : ''} />
+                    <span class="preference-switch" aria-hidden="true"></span>
+                  </label>
+                  <div class="preference-feedback" id="preferenceFeedback" role="status" aria-live="polite"></div>
+                </div>
+            `
+
+            const pluginMarkup = ` 
                 <div class="plugins-section">
                   <div class="plugins-heading">
                     <span>Plugins <span class="plugins-count">${plugins.length}</span></span>
@@ -1861,6 +1876,19 @@
                 .plugin-description { overflow: hidden; color: #64748b; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
                 .plugin-open { color: #64748b; font-size: 20px; line-height: 1; }
                 .plugin-feedback { margin-top: 5px; color: #b91c1c; font-size: 11px; }
+                .preference-section { padding: 11px 0; border-bottom: 1px solid #f1f5f9; }
+                .preference-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+                .preference-copy { min-width: 0; display: grid; gap: 3px; }
+                .preference-title { color: #334155; font-size: 12px; font-weight: 700; }
+                .preference-description { color: #64748b; font-size: 10px; line-height: 1.4; }
+                .preference-row input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+                .preference-switch { width: 36px; height: 20px; flex: 0 0 36px; position: relative; border-radius: 20px; background: #cbd5e1; transition: background .15s ease; }
+                .preference-switch::after { content: ''; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; border-radius: 50%; background: #fff; transition: transform .15s ease; box-shadow: 0 1px 2px rgba(15,23,42,.2); }
+                .preference-row input:checked + .preference-switch { background: #0f766e; }
+                .preference-row input:checked + .preference-switch::after { transform: translateX(16px); }
+                .preference-row input:focus-visible + .preference-switch { outline: 2px solid #2563eb; outline-offset: 2px; }
+                .preference-row input:disabled + .preference-switch { opacity: .55; cursor: wait; }
+                .preference-feedback { margin-top: 5px; color: #b91c1c; font-size: 11px; }
                 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 12px; }
                 .actions button {
                   cursor: pointer; border-radius: 7px; font-size: 12px; font-weight: 600;
@@ -1890,6 +1918,7 @@
                   ${linkEntries.length ? `<div class="links">${linkEntries.map(([k, v]) => `<a href="${escapeHtml(v)}" target="_blank" rel="noopener noreferrer">${escapeHtml(k)}</a>`).join('')}</div>` : '<div class="row" style="color:#64748b;">Identity verified on the blockchain</div>'}
                 </div>
                 ${pluginMarkup}
+                ${chatInviteMarkup}
                 <div class="actions">
                   <button type="button" class="primary" id="btnOpenChat">Open P2P Messenger</button>
                   <button type="button" id="btnWallet">Wallet</button>
@@ -2027,6 +2056,28 @@
                 }
             })
 
+            shadow.getElementById('allowHostChatInvite').addEventListener('change', async (event) => {
+                const toggle = event.currentTarget
+                const feedback = shadow.getElementById('preferenceFeedback')
+                const previousValue = !toggle.checked
+                toggle.disabled = true
+                if (feedback) feedback.textContent = 'Confirming this preference in your wallet...'
+                try {
+                    const result = await AuthChain.setChatInvitePermission(toggle.checked)
+                    state.session = {
+                        ...state.session,
+                        allowHostChatInvite: result.allowHostChatInvite === true
+                    }
+                    saveSession(state.session)
+                    closePopover()
+                    openPopover()
+                } catch (error) {
+                    toggle.checked = previousValue
+                    toggle.disabled = false
+                    if (feedback) feedback.textContent = error?.message || 'Could not save this preference.'
+                }
+            })
+
             shadow.getElementById('btnOpenChat').addEventListener('click', () => {
                 closePopover()
                 AuthChain.openChat()
@@ -2048,7 +2099,7 @@
         /**
          * Run the origin-validated popup protocol for login, incremental plugin authorization, signed actions, or plugin installation.
          */
-        function openPopupHandshake({ mode, scopes, payload, reason, plugin, excludedPlugins }) {
+        function openPopupHandshake({ mode, scopes, payload, reason, plugin, excludedPlugins, enabled }) {
             return new Promise(async (resolve, reject) => {
                 const portalOrigin = new URL(state.portalUrl, window.location.href).origin
                 const nodeHint = await resolveHealthyNode().catch(() => '')
@@ -2057,6 +2108,9 @@
                     origin: window.location.origin,
                     node: nodeHint
                 })
+                if (mode === 'preference') {
+                    query.set('enabled', enabled === true ? '1' : '0')
+                }
                 if (scopes && scopes.length) {
                     query.set('scopes', scopes.join(','))
                 }
@@ -2173,6 +2227,7 @@
                                     throw new Error('The profile package does not match this host or identity.')
                                 }
                                 verifiedProfile = parsedProfile.profile || {}
+                                var allowHostChatInvite = parsedProfile.allowHostChatInvite === true
                                 var verifiedPlugins = Array.isArray(parsedProfile.plugins)
                                     ? parsedProfile.plugins.filter(plugin =>
                                         plugin && typeof plugin === 'object' &&
@@ -2189,6 +2244,7 @@
                                     : []
                             } else {
                                 var verifiedPlugins = []
+                                var allowHostChatInvite = false
                             }
 
                             if (mode === 'plugins') {
@@ -2215,6 +2271,7 @@
                                 profileText: msg.profileText || null,
                                 profileSignature: msg.profileSignature || null,
                                 plugins: verifiedPlugins,
+                                allowHostChatInvite: allowHostChatInvite === true,
                                 authenticatedAt: Date.now()
                             }
                             saveSession(session)
@@ -2245,6 +2302,18 @@
                         cleanup()
                         try { popup.close() } catch (_) {}
                         resolve(msg.result)
+                        return
+                    }
+
+                    if (msg.type === 'AUTHCHAIN_PREFERENCE_RESULT' && mode === 'preference') {
+                        settled = true
+                        cleanup()
+                        try { popup.close() } catch (_) {}
+                        if (typeof msg.enabled === 'boolean') {
+                            resolve({ allowHostChatInvite: msg.enabled })
+                        } else {
+                            reject(new Error('Preference change was cancelled.'))
+                        }
                         return
                     }
 
@@ -2660,6 +2729,16 @@
                     mode: 'plugin',
                     plugin: pluginDescriptor
                 })
+            },
+
+            /**
+             * Ask the wallet to confirm and persist whether this host may add chat invitation links.
+             *
+             * @param {boolean} enabled - Whether the host may add chat invitation links.
+             * @returns {Promise<{allowHostChatInvite: boolean}>} The saved wallet preference.
+             */
+            setChatInvitePermission(enabled) {
+                return openPopupHandshake({ mode: 'preference', enabled: enabled === true })
             },
 
             /**
