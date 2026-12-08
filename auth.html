@@ -109,6 +109,20 @@
       </div>
     </section>
 
+    <!-- HOST CHAT INVITE PREFERENCE -->
+    <section id="viewPreference" class="panel hidden">
+      <div class="panel-header">
+        <h1 class="panel-title">Chat Invitation Permission</h1>
+        <span class="meta-line">Wallet preference</span>
+      </div>
+      <p id="chatInvitePreferenceText" style="margin-top:0;font-size:14px;"></p>
+      <p class="meta-line">This choice is saved in your wallet preferences and can be changed at any time.</p>
+      <div class="btn-row">
+        <button type="button" id="btnCancelPreference" class="btn">Cancel</button>
+        <button type="button" id="btnApprovePreference" class="btn btn-primary" style="flex:1;">Confirm choice</button>
+      </div>
+    </section>
+
     <!-- SIGN ACTION (COMMENTS, ETC.) -->
     <section id="viewSign" class="panel hidden">
       <div class="panel-header">
@@ -186,7 +200,8 @@
 
     const params = new URLSearchParams(window.location.search);
     const rawMode = params.get('mode') || 'login';
-    const mode = (rawMode === 'login' || rawMode === 'plugins' || rawMode === 'sign' || rawMode === 'plugin') ? rawMode : 'login';
+    const mode = (rawMode === 'login' || rawMode === 'plugins' || rawMode === 'sign' || rawMode === 'plugin' || rawMode === 'preference') ? rawMode : 'login';
+    const requestedChatInvitePermission = params.get('enabled') === '1';
     const validatedTargetOrigin = parseStrictTargetOrigin(params.get('origin') || '');
     const safeNodeParam = WalletStore.sanitizeNodeUrl(params.get('node') || '');
     const requestedScopes = Array.from(new Set(
@@ -237,7 +252,7 @@
     function failClosedIfUntrustedOrigin() {
       if (hasTrustedOpener()) return false;
       showMsg('The requesting window origin is missing or invalid. Close this window and try again from the originating website.', 'error');
-      ['btnOnboardCreate', 'btnApproveLogin', 'btnApproveSign', 'btnApprovePlugin'].forEach(id => {
+      ['btnOnboardCreate', 'btnApproveLogin', 'btnApproveSign', 'btnApprovePlugin', 'btnApprovePreference'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.disabled = true;
       });
@@ -348,6 +363,7 @@
       document.getElementById('viewLogin').classList.add('hidden');
       document.getElementById('viewSign').classList.add('hidden');
       document.getElementById('viewPlugin').classList.add('hidden');
+      document.getElementById('viewPreference').classList.add('hidden');
 
       if (!validatedTargetOrigin) {
         return;
@@ -442,6 +458,11 @@
           ? JSON.stringify(pendingPluginObj, null, 2)
           : 'Waiting for plugin manifest...';
         document.getElementById('viewPlugin').classList.remove('hidden');
+      } else if (mode === 'preference') {
+        document.getElementById('chatInvitePreferenceText').textContent = requestedChatInvitePermission
+          ? 'Allow this website to add a chat invitation link using your AuthChainJS identity?'
+          : 'Do not allow this website to add a chat invitation link using your AuthChainJS identity?';
+        document.getElementById('viewPreference').classList.remove('hidden');
       }
     }
 
@@ -610,6 +631,30 @@
     document.getElementById('btnCancelLogin').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Sign-in declined by user' });
     document.getElementById('btnCancelSign').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Signing cancelled' });
     document.getElementById('btnCancelPlugin').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Plugin declined' });
+
+    document.getElementById('btnCancelPreference').onclick = () => {
+      replyToOpener({ type: 'AUTHCHAIN_PREFERENCE_RESULT', enabled: null });
+      try { window.close(); } catch (_) {}
+    };
+
+    document.getElementById('btnApprovePreference').onclick = () => {
+      if (!hasTrustedOpener()) return;
+      const btn = document.getElementById('btnApprovePreference');
+      btn.disabled = true;
+      try {
+        const w = WalletStore.loadWallet();
+        if (!w.identity || !w.identity.id || !w.encryptedPrivateKey) {
+          throw new Error('No authenticated wallet is available.');
+        }
+        w.settings = { ...(w.settings || {}), allowHostChatInvite: requestedChatInvitePermission };
+        WalletStore.saveWallet(w);
+        replyToOpener({ type: 'AUTHCHAIN_PREFERENCE_RESULT', enabled: requestedChatInvitePermission });
+        try { window.close(); } catch (_) {}
+      } catch (error) {
+        btn.disabled = false;
+        showMsg(error.message || 'Could not save the wallet preference.', 'error');
+      }
+    };
 
     document.getElementById('btnApproveSign').onclick = async () => {
       if (!hasTrustedOpener()) return;
