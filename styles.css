@@ -1155,6 +1155,12 @@ body {
       border-radius: 8px;
       display: block;
       margin-bottom: 4px;
+      cursor: zoom-in;
+      transition: opacity 0.15s ease;
+    }
+
+    .wa-bubble img.wa-media-img:hover {
+      opacity: 0.92;
     }
 
     .wa-bubble-meta {
@@ -1522,6 +1528,84 @@ body {
     .wa-skin-main { border: 0; background: transparent; font-size: 34px; line-height: 1.2; cursor: pointer; padding: 4px 10px; display: flex; gap: 2px; align-items: center; }
     .wa-skin-main:disabled { cursor: default; }
     .wa-skin-ghost { filter: grayscale(1) opacity(0.45); }
+    .wa-lightbox-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1200;
+      background: rgba(11, 20, 26, 0.94);
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+    }
+    .wa-lightbox-bar {
+      height: 56px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      color: #e9edef;
+      background: rgba(11, 20, 26, 0.6);
+      flex-shrink: 0;
+    }
+    .wa-lightbox-title {
+      font-size: 14px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .wa-lightbox-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .wa-lightbox-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 0;
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font-size: 17px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      text-decoration: none;
+      padding: 0;
+    }
+    .wa-lightbox-btn:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+    .wa-lightbox-stage {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .wa-lightbox-img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 6px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+      cursor: zoom-in;
+      transition: transform 0.18s ease;
+    }
+    .wa-lightbox-img.zoomed {
+      max-width: none;
+      max-height: none;
+      width: auto;
+      height: auto;
+      cursor: zoom-out;
+    }
 
 /* ===== Autorização (auth) ===== */
     body.auth-page { padding: 16px; background: var(--bg); }
