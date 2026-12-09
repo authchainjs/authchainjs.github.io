@@ -1561,10 +1561,15 @@
             chatWidgetHost: null,
             chatWidgetFrame: null,
             chatWidgetOpen: false,
+            chatWidgetBackgroundOnly: false,
+            chatPopupWindow: null,
             chatWidgetTargetId: '',
             chatWidgetOrigin: '',
             chatMsgListener: null,
-            listeners: new Set()
+            autoConnectUnread: true,
+            unreadCount: 0,
+            listeners: new Set(),
+            unreadListeners: new Set()
         }
 
         /**
@@ -1602,14 +1607,64 @@
             for (const cb of state.listeners) {
                 try { cb(session) } catch (_) {}
             }
+            if (session) {
+                maybeStartBackgroundUnreadMonitor()
+            }
         }
 
         /**
-         * Reflect the current authenticated or guest state on the configured trigger element.
+         * Format an integer unread count for compact badge display.
+         */
+        function formatUnreadBadge(count) {
+            return count > 99 ? '99+' : String(count)
+        }
+
+        /**
+         * Reflect the current authenticated state and unread count on the configured trigger element.
          */
         function syncTargetState() {
             if (!state.targetEl) return
             state.targetEl.dataset.authchainState = state.session ? 'authenticated' : 'guest'
+            state.targetEl.dataset.authchainUnread = String(state.unreadCount)
+            state.targetEl.dataset.authchainHasUnread = state.unreadCount > 0 ? 'true' : 'false'
+        }
+
+        /**
+         * Update the live unread badge inside the identity popover when open.
+         */
+        function syncPopoverUnreadBadge() {
+            if (!state.popoverHost || !state.popoverHost.shadowRoot) return
+            const badge = state.popoverHost.shadowRoot.getElementById('chatUnreadBadge')
+            if (!badge) return
+            if (state.unreadCount > 0) {
+                badge.textContent = formatUnreadBadge(state.unreadCount)
+                badge.hidden = false
+                badge.setAttribute('aria-label', `${state.unreadCount} unread messages`)
+            } else {
+                badge.textContent = ''
+                badge.hidden = true
+                badge.removeAttribute('aria-label')
+            }
+        }
+
+        /**
+         * Store the unread message count, update DOM state, and notify subscribers.
+         */
+        function setUnreadCount(nextCount) {
+            const parsed = Number(nextCount)
+            const normalized = Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0
+            if (normalized === state.unreadCount) {
+                syncTargetState()
+                syncPopoverUnreadBadge()
+                return state.unreadCount
+            }
+            state.unreadCount = normalized
+            syncTargetState()
+            syncPopoverUnreadBadge()
+            for (const cb of state.unreadListeners) {
+                try { cb(state.unreadCount) } catch (_) {}
+            }
+            return state.unreadCount
         }
 
         /**
@@ -1896,8 +1951,18 @@
                   font-family: inherit;
                 }
                 .actions button:hover { background: #f8fafc; }
-                .actions button.primary { background: #0f172a; color: #ffffff; border-color: #0f172a; grid-column: span 2; }
+                .actions button.primary {
+                  background: #0f172a; color: #ffffff; border-color: #0f172a; grid-column: span 2;
+                  display: flex; align-items: center; justify-content: center; gap: 8px;
+                }
                 .actions button.primary:hover { background: #1e293b; }
+                .chat-unread-badge {
+                  display: inline-flex; align-items: center; justify-content: center;
+                  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+                  background: #25d366; color: #052e16; font-size: 11px; font-weight: 800;
+                  line-height: 1; box-sizing: border-box;
+                }
+                .chat-unread-badge[hidden] { display: none; }
                 .actions button.danger { color: #b91c1c; border-color: #fecaca; }
                 .actions button.danger:hover { background: #fef2f2; }
                 @media (max-width: 360px) {
@@ -1920,7 +1985,10 @@
                 ${pluginMarkup}
                 ${chatInviteMarkup}
                 <div class="actions">
-                  <button type="button" class="primary" id="btnOpenChat">Open P2P Messenger</button>
+                  <button type="button" class="primary" id="btnOpenChat">
+                    <span>Open P2P Messenger</span>
+                    <span class="chat-unread-badge" id="chatUnreadBadge"${state.unreadCount > 0 ? '' : ' hidden'}${state.unreadCount > 0 ? ` aria-label="${escapeHtml(String(state.unreadCount))} unread messages"` : ''}>${state.unreadCount > 0 ? escapeHtml(formatUnreadBadge(state.unreadCount)) : ''}</span>
+                  </button>
                   <button type="button" id="btnWallet">Wallet</button>
                   <button type="button" class="danger" id="btnLogout">Sign out</button>
                 </div>
@@ -2332,43 +2400,141 @@
         }
 
         /**
-         * Open the messenger portal in a separate named window, optionally targeting a peer identity.
+         * Remove the shared chat postMessage listener when neither widget iframe nor popup window remains active.
          */
-        function openChatPopupWindow(targetId = '') {
-            const cleanTarget = typeof targetId === 'string' && /^[0-9a-f]{64}$/i.test(targetId.trim())
-                ? targetId.trim().toLowerCase()
-                : ''
-            const query = cleanTarget ? `?to=${encodeURIComponent(cleanTarget)}` : ''
-            return window.open(`${state.portalUrl}/chat.html${query}`, 'authchain_messenger')
+        function cleanupChatMessageListenerIfIdle() {
+            const hasActiveWidget = Boolean(state.chatWidgetFrame)
+            let hasOpenPopup = false
+            try {
+                hasOpenPopup = Boolean(state.chatPopupWindow && !state.chatPopupWindow.closed)
+            } catch (_) {}
+            if (!hasActiveWidget && !hasOpenPopup && state.chatMsgListener && typeof window !== 'undefined') {
+                window.removeEventListener('message', state.chatMsgListener)
+                state.chatMsgListener = null
+            }
         }
 
         /**
-         * Hide the embedded messenger or fully remove its iframe, host element, and message listener.
+         * Register the origin-validated postMessage listener shared by embedded widget iframes and popup windows.
+         */
+        function ensureChatMessageListener(portalOrigin) {
+            if (typeof window === 'undefined') return
+            state.chatWidgetOrigin = portalOrigin
+            if (state.chatMsgListener) return
+
+            const onChatMsg = (event) => {
+                if (event.origin !== state.chatWidgetOrigin) {
+                    return
+                }
+                const fromWidget = Boolean(state.chatWidgetFrame && event.source === state.chatWidgetFrame.contentWindow)
+                const fromPopup = Boolean(state.chatPopupWindow && event.source === state.chatPopupWindow)
+                if (!fromWidget && !fromPopup) {
+                    return
+                }
+                const msg = event.data
+                if (!msg || typeof msg !== 'object') return
+
+                if (msg.type === 'AUTHCHAIN_CHAT_UNREAD') {
+                    setUnreadCount(msg.unreadCount)
+                    return
+                }
+                if (msg.type === 'AUTHCHAIN_CHAT_BACKGROUND_UNAVAILABLE') {
+                    if (fromWidget && state.chatWidgetBackgroundOnly && !state.chatWidgetOpen) {
+                        closeChatWidget({ destroy: true })
+                    }
+                    return
+                }
+                if (msg.type === 'AUTHCHAIN_CHAT_POPOUT' && fromWidget) {
+                    closeChatWidget()
+                    openChatPopupWindow(msg.targetId || state.chatWidgetTargetId)
+                } else if (msg.type === 'AUTHCHAIN_CHAT_CLOSE' && fromWidget) {
+                    closeChatWidget()
+                }
+            }
+            window.addEventListener('message', onChatMsg)
+            state.chatMsgListener = onChatMsg
+        }
+
+        /**
+         * Open the messenger portal in a separate named window, optionally targeting a peer identity.
+         */
+        function openChatPopupWindow(targetId = '') {
+            if (typeof window === 'undefined') {
+                return null
+            }
+            const cleanTarget = typeof targetId === 'string' && /^[0-9a-f]{64}$/i.test(targetId.trim())
+                ? targetId.trim().toLowerCase()
+                : ''
+            const baseHref = window.location && window.location.href ? window.location.href : undefined
+            const portalOrigin = new URL(state.portalUrl, baseHref).origin
+            const query = new URLSearchParams()
+            if (window.location && window.location.origin) {
+                query.set('hostOrigin', window.location.origin)
+            }
+            if (cleanTarget) {
+                query.set('to', cleanTarget)
+            }
+            const qs = query.toString()
+            const popup = window.open(`${state.portalUrl}/chat.html${qs ? `?${qs}` : ''}`, 'authchain_messenger')
+            if (popup) {
+                state.chatPopupWindow = popup
+                ensureChatMessageListener(portalOrigin)
+            }
+            return popup
+        }
+
+        /**
+         * Hide the embedded messenger or fully remove its iframe, host element, and idle listener.
          */
         function closeChatWidget({ destroy = false } = {}) {
             if (destroy) {
-                if (state.chatMsgListener && typeof window !== 'undefined') {
-                    window.removeEventListener('message', state.chatMsgListener)
-                    state.chatMsgListener = null
-                }
                 if (state.chatWidgetHost) {
                     state.chatWidgetHost.remove()
                     state.chatWidgetHost = null
                     state.chatWidgetFrame = null
                 }
                 state.chatWidgetTargetId = ''
+                state.chatWidgetBackgroundOnly = false
+                cleanupChatMessageListenerIfIdle()
             } else if (state.chatWidgetHost) {
                 state.chatWidgetHost.style.display = 'none'
+                if (state.chatWidgetFrame && state.chatWidgetOrigin) {
+                    try {
+                        state.chatWidgetFrame.contentWindow.postMessage(
+                            { type: 'AUTHCHAIN_WIDGET_VISIBILITY', visible: false },
+                            state.chatWidgetOrigin
+                        )
+                    } catch (_) {}
+                }
             }
             state.chatWidgetOpen = false
         }
 
         /**
+         * Quietly mount a hidden embedded messenger on Blink when authenticated so unread counts stay live.
+         */
+        function maybeStartBackgroundUnreadMonitor() {
+            if (!state.autoConnectUnread || !state.session) return
+            if (typeof document === 'undefined') return
+            if (!document.body) {
+                document.addEventListener('DOMContentLoaded', () => {
+                    maybeStartBackgroundUnreadMonitor()
+                }, { once: true })
+                return
+            }
+            if (state.chatWidgetHost || state.chatWidgetFrame) return
+            try {
+                if (state.chatPopupWindow && !state.chatPopupWindow.closed) return
+            } catch (_) {}
+            openChatWidget('', { background: true })
+        }
+
+        /**
          * Create or reveal the embedded messenger widget and synchronize its selected peer.
          */
-        function openChatWidget(targetId = '') {
+        function openChatWidget(targetId = '', { background = false } = {}) {
             if (typeof document === 'undefined' || !document.body) {
-                return openChatPopupWindow(targetId)
+                return background ? null : openChatPopupWindow(targetId)
             }
             const cleanTarget = typeof targetId === 'string' && /^[0-9a-f]{64}$/i.test(targetId.trim())
                 ? targetId.trim().toLowerCase()
@@ -2376,8 +2542,19 @@
             const portalOrigin = new URL(state.portalUrl, window.location.href).origin
 
             if (state.chatWidgetHost && state.chatWidgetFrame) {
+                if (background) {
+                    return state.chatWidgetFrame
+                }
                 state.chatWidgetHost.style.display = 'block'
                 state.chatWidgetOpen = true
+                state.chatWidgetBackgroundOnly = false
+                ensureChatMessageListener(portalOrigin)
+                try {
+                    state.chatWidgetFrame.contentWindow.postMessage(
+                        { type: 'AUTHCHAIN_WIDGET_VISIBILITY', visible: true },
+                        portalOrigin
+                    )
+                } catch (_) {}
                 if (cleanTarget && cleanTarget !== state.chatWidgetTargetId) {
                     state.chatWidgetTargetId = cleanTarget
                     try {
@@ -2394,13 +2571,16 @@
                 embed: '1',
                 hostOrigin: window.location.origin
             })
+            if (background) {
+                query.set('background', '1')
+            }
             if (cleanTarget) {
                 query.set('to', cleanTarget)
             }
 
             const host = document.createElement('div')
             host.setAttribute('data-authchain-chat-widget', 'true')
-            host.style.display = 'block'
+            host.style.display = background ? 'none' : 'block'
             const shadow = host.attachShadow({ mode: 'open' })
 
             const styleEl = document.createElement('style')
@@ -2530,28 +2710,14 @@
             shadow.appendChild(styleEl)
             shadow.appendChild(shell)
 
-            const onWidgetMsg = (event) => {
-                if (event.origin !== portalOrigin || event.source !== iframe.contentWindow) {
-                    return
-                }
-                const msg = event.data
-                if (!msg || typeof msg !== 'object') return
-                if (msg.type === 'AUTHCHAIN_CHAT_POPOUT') {
-                    closeChatWidget()
-                    openChatPopupWindow(msg.targetId || state.chatWidgetTargetId)
-                } else if (msg.type === 'AUTHCHAIN_CHAT_CLOSE') {
-                    closeChatWidget()
-                }
-            }
-            window.addEventListener('message', onWidgetMsg)
+            ensureChatMessageListener(portalOrigin)
 
             document.body.appendChild(host)
             state.chatWidgetHost = host
             state.chatWidgetFrame = iframe
-            state.chatWidgetOpen = true
+            state.chatWidgetOpen = !background
+            state.chatWidgetBackgroundOnly = Boolean(background)
             state.chatWidgetTargetId = cleanTarget
-            state.chatWidgetOrigin = portalOrigin
-            state.chatMsgListener = onWidgetMsg
             return iframe
         }
 
@@ -2610,6 +2776,12 @@
                 if (typeof options.onAuthChange === 'function') {
                     state.listeners.add(options.onAuthChange)
                 }
+                if (typeof options.onUnreadChange === 'function') {
+                    state.unreadListeners.add(options.onUnreadChange)
+                }
+                if (typeof options.autoConnectUnread === 'boolean') {
+                    state.autoConnectUnread = options.autoConnectUnread
+                }
 
                 loadSession()
 
@@ -2642,6 +2814,12 @@
                 if (typeof options.onAuthChange === 'function') {
                     options.onAuthChange(state.session)
                 }
+                if (typeof options.onUnreadChange === 'function') {
+                    options.onUnreadChange(state.unreadCount)
+                }
+                if (state.session) {
+                    maybeStartBackgroundUnreadMonitor()
+                }
                 return state.session
             },
 
@@ -2652,6 +2830,29 @@
              */
             getSession() {
                 return state.session || loadSession()
+            },
+
+            /**
+             * Return the total number of unread messages reported by the messenger.
+             *
+             * @returns {number} Non-negative count of unread messages.
+             */
+            getUnreadCount() {
+                return state.unreadCount
+            },
+
+            /**
+             * Subscribe to unread message count updates. Invoked immediately with the current count.
+             *
+             * @param {(count: number) => void} cb - Unread-count callback.
+             * @returns {() => boolean} A function that removes this callback.
+             */
+            onUnreadChange(cb) {
+                if (typeof cb === 'function') {
+                    state.unreadListeners.add(cb)
+                    cb(state.unreadCount)
+                }
+                return () => state.unreadListeners.delete(cb)
             },
 
             /**
@@ -2698,7 +2899,9 @@
              */
             logout() {
                 closePopover()
+                state.chatPopupWindow = null
                 closeChatWidget({ destroy: true })
+                setUnreadCount(0)
                 saveSession(null)
             },
 

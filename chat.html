@@ -259,6 +259,7 @@
     }
 
     const isExplicitEmbed = urlParams.get('embed') === '1';
+    const isBackgroundMode = isExplicitEmbed && urlParams.get('background') === '1';
     const isEmbedded = isExplicitEmbed || (typeof window !== 'undefined' && window.self !== window.top);
     const validatedHostOrigin = parseStrictOrigin(urlParams.get('hostOrigin') || document.referrer || '');
 
@@ -308,6 +309,8 @@
     let reconnectTimer = null;
     let presenceIntervalId = null;
     let sessionSupersededByOtherTab = false;
+    let isWidgetHostVisible = !isBackgroundMode;
+    let lastReportedUnreadCount = -1;
     const TAB_ID = `tab_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
     const syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('authchain_messenger_sync') : null;
 
@@ -2237,9 +2240,61 @@
       }
     }
 
+    function isConversationActivelyViewed(peerId) {
+      return Boolean(
+        peerId &&
+        activePeerId === peerId &&
+        document.visibilityState === 'visible' &&
+        (!isExplicitEmbed || isWidgetHostVisible)
+      );
+    }
+
+    function getTotalUnreadCount() {
+      let total = 0;
+      for (const count of unreadCountByPeer.values()) {
+        const n = Number(count);
+        if (Number.isFinite(n) && n > 0) {
+          total += Math.floor(n);
+        }
+      }
+      return total;
+    }
+
+    function notifyHostUnreadCount({ force = false } = {}) {
+      if (!validatedHostOrigin) return;
+      const unreadCount = getTotalUnreadCount();
+      if (!force && unreadCount === lastReportedUnreadCount) return;
+      lastReportedUnreadCount = unreadCount;
+      const payload = {
+        type: 'AUTHCHAIN_CHAT_UNREAD',
+        unreadCount,
+        hasUnread: unreadCount > 0
+      };
+      if (isExplicitEmbed && window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage(payload, validatedHostOrigin);
+        } catch (_) {}
+      }
+      if (window.opener && !window.opener.closed && window.opener !== window) {
+        try {
+          window.opener.postMessage(payload, validatedHostOrigin);
+        } catch (_) {}
+      }
+    }
+
+    function notifyBackgroundUnavailable() {
+      if (!isBackgroundMode || !validatedHostOrigin) return;
+      if (window.parent && window.parent !== window) {
+        try {
+          window.parent.postMessage({ type: 'AUTHCHAIN_CHAT_BACKGROUND_UNAVAILABLE' }, validatedHostOrigin);
+        } catch (_) {}
+      }
+    }
+
     async function markThreadAsRead(peerId) {
-      if (!peerId || activePeerId !== peerId || document.visibilityState !== 'visible') return;
+      if (!isConversationActivelyViewed(peerId)) return;
       unreadCountByPeer.delete(peerId);
+      notifyHostUnreadCount();
       if (threadMessagesCache.has(peerId)) {
         const list = threadMessagesCache.get(peerId);
         list.forEach(m => {
@@ -2540,6 +2595,7 @@
           ? 'No conversations found.'
           : 'No conversations yet. Tap the new conversation icon above to get started.';
         el.appendChild(empty);
+        notifyHostUnreadCount();
         return;
       }
 
@@ -2604,6 +2660,7 @@
         btn.onclick = () => selectPeer(c.id);
         el.appendChild(btn);
       });
+      notifyHostUnreadCount();
     }
 
     /**
@@ -3410,11 +3467,12 @@
       await renderContactsSidebar();
       if (activePeerId) {
         selectPeer(activePeerId);
-      } else if (acceptedContacts.length && !(window.matchMedia && window.matchMedia('(max-width: 820px)').matches)) {
+      } else if (acceptedContacts.length && (!isExplicitEmbed || isWidgetHostVisible) && !(window.matchMedia && window.matchMedia('(max-width: 820px)').matches)) {
         selectPeer(acceptedContacts[0].id);
       } else {
         await renderThread();
       }
+      notifyHostUnreadCount({ force: true });
 
       activeNodeUrl = await WalletStore.resolveNodeUrl();
       const wsUrl = activeNodeUrl.replace(/^http/i, 'ws') + '/signaling';
@@ -3611,7 +3669,7 @@
               const safeMime = WalletStore.sanitizeMediaMime(msg.mimeType || '', kind);
               const safeFileName = WalletStore.sanitizeFileName(msg.fileName || '', 'arquivo');
               const blob = safeMime ? new Blob([plainBytes], { type: safeMime }) : null;
-              const isVisibleNow = activePeerId === normPeer && document.visibilityState === 'visible';
+              const isVisibleNow = isConversationActivelyViewed(normPeer);
 
               processedInboundIds.add(scopedMsgId);
               setPeerTyping(normPeer, false);
@@ -3634,6 +3692,7 @@
               recordMessageInCache(inboundRecord);
               if (!isVisibleNow) {
                 unreadCountByPeer.set(normPeer, (unreadCountByPeer.get(normPeer) || 0) + 1);
+                notifyHostUnreadCount();
               }
               broadcastSyncEvent({ type: 'storage-sync', peerId: normPeer });
               if (client.isPeerOpen(normPeer)) {
@@ -3643,7 +3702,7 @@
                 }
               }
               await renderContactsSidebar();
-              if (!activePeerId) selectPeer(normPeer);
+              if (!activePeerId && (!isExplicitEmbed || isWidgetHostVisible)) selectPeer(normPeer);
               else if (activePeerId === normPeer) renderThread();
             } catch (_) {
               setToast('Could not read an incoming media message.');
@@ -3669,7 +3728,7 @@
               const kind = allowedKinds.has(clear.kind) ? clear.kind : 'text';
               const safeDataUrl = kind === 'text' ? '' : WalletStore.sanitizeMediaDataUrl(clear.dataUrl || '', kind);
               const safeFileName = WalletStore.sanitizeFileName(clear.fileName || '', 'arquivo');
-              const isVisibleNow = activePeerId === normPeer && document.visibilityState === 'visible';
+              const isVisibleNow = isConversationActivelyViewed(normPeer);
 
               processedInboundIds.add(scopedMsgId);
               setPeerTyping(normPeer, false);
@@ -3691,6 +3750,7 @@
               recordMessageInCache(inboundRecord);
               if (!isVisibleNow) {
                 unreadCountByPeer.set(normPeer, (unreadCountByPeer.get(normPeer) || 0) + 1);
+                notifyHostUnreadCount();
               }
               broadcastSyncEvent({ type: 'storage-sync', peerId: normPeer });
               if (client.isPeerOpen(normPeer)) {
@@ -3700,7 +3760,7 @@
                 }
               }
               await renderContactsSidebar();
-              if (!activePeerId) selectPeer(normPeer);
+              if (!activePeerId && (!isExplicitEmbed || isWidgetHostVisible)) selectPeer(normPeer);
               else if (activePeerId === normPeer) renderThread();
             } catch (_) {
               setToast('Could not read an incoming message.');
@@ -3845,6 +3905,10 @@
           } catch (_) {}
         }
         if (!silentGranted) {
+          if (isBackgroundMode) {
+            notifyBackgroundUnavailable();
+            return;
+          }
           const canReq = typeof document.requestStorageAccess === 'function';
           showEmbedAccessPrompt(canReq);
           return;
@@ -3853,6 +3917,10 @@
 
       wallet = WalletStore.loadWallet();
       if (!wallet.identity || !wallet.encryptedPrivateKey) {
+        if (isBackgroundMode) {
+          notifyBackgroundUnavailable();
+          return;
+        }
         document.getElementById('unlockGate').classList.remove('hidden');
         document.getElementById('noWalletMsg').classList.remove('hidden');
         document.getElementById('unlockForm').classList.add('hidden');
@@ -3877,8 +3945,15 @@
           await enterMessengerWithBundle(cachedBundle);
           return;
         } catch (_) {
+          if (isBackgroundMode) {
+            notifyBackgroundUnavailable();
+            return;
+          }
           // Fall back to passphrase screen if connection failed
         }
+      } else if (isBackgroundMode) {
+        notifyBackgroundUnavailable();
+        return;
       }
 
       document.getElementById('unlockGate').classList.remove('hidden');
@@ -3904,7 +3979,7 @@
 
     if (validatedHostOrigin) {
       window.addEventListener('message', (event) => {
-        if (event.origin !== validatedHostOrigin || event.source !== window.parent) return;
+        if (event.origin !== validatedHostOrigin || (event.source !== window.parent && event.source !== window.opener)) return;
         const msg = event.data;
         if (!msg || typeof msg !== 'object') return;
         if (msg.type === 'AUTHCHAIN_SELECT_PEER' && WalletStore.isValidHexId(msg.peerId)) {
@@ -3912,6 +3987,23 @@
           activePeerId = targetId;
           if (wallet && wallet.identity && keyBundle) {
             selectPeer(targetId);
+          }
+        } else if (msg.type === 'AUTHCHAIN_WIDGET_VISIBILITY') {
+          const nextVisible = msg.visible === true;
+          const becameVisible = nextVisible && !isWidgetHostVisible;
+          isWidgetHostVisible = nextVisible;
+          if (becameVisible && keyBundle && !isManuallyLocked) {
+            if (activePeerId) {
+              markThreadAsRead(activePeerId);
+              renderContactsSidebar();
+              renderThread();
+            } else {
+              const acceptedContacts = (wallet.contacts || []).filter(c => c.status !== 'blocked');
+              if (acceptedContacts.length && !(window.matchMedia && window.matchMedia('(max-width: 820px)').matches)) {
+                selectPeer(acceptedContacts[0].id);
+              }
+            }
+            notifyHostUnreadCount({ force: true });
           }
         }
       });
