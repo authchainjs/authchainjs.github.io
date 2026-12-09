@@ -9,7 +9,7 @@
     const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
     const WALLET_KEY = 'authchain_wallet_v1'
     const DB_NAME = 'authchain_messenger_db'
-    const DB_VERSION = 4
+    const DB_VERSION = 1
     const SESSION_KEY_ID = 'active_session'
     const SESSION_TTL_MS = 12 * 60 * 60 * 1000
     let customLocalStorage = null
@@ -59,6 +59,34 @@
             localStorage: getLocalStorageApi(),
             indexedDB: getIndexedDbApi()
         }
+    }
+
+    /**
+     * Remove all wallet data from the configured localStorage and IndexedDB backends.
+     * @returns {Promise<void>} Resolves after the wallet database has been deleted.
+     */
+    async function clearStorage() {
+        const storage = getLocalStorageApi()
+        if (storage) storage.clear()
+
+        const idb = getIndexedDbApi()
+        if (!idb) return
+
+        const pendingDb = cachedDbPromise
+        cachedDbPromise = null
+        if (pendingDb) {
+            try {
+                const db = await pendingDb
+                db.close()
+            } catch (_) {}
+        }
+
+        await new Promise((resolve, reject) => {
+            const request = idb.deleteDatabase(DB_NAME)
+            request.onsuccess = () => resolve()
+            request.onerror = () => reject(request.error || new Error('Could not delete wallet storage.'))
+            request.onblocked = () => reject(new Error('Wallet database deletion is blocked by another open connection.'))
+        })
     }
 
     const HEX_ID_RE = /^[0-9a-f]{64}$/i
@@ -1826,6 +1854,7 @@
         clearWalletQrCode,
         setStorageBackend,
         getStorageBackend,
+        clearStorage,
         /**
          * @namespace WalletStore.outbox
          * @property {(item: object) => Promise<object>} add - Persist an outgoing message for later delivery.
