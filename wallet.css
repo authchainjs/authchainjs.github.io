@@ -170,7 +170,7 @@
 .wallet-app .id-card-head { gap: 9px; }
 .wallet-app .id-card-tagline {
   color: var(--w-muted);
-  font-size: 10px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 1.2;
