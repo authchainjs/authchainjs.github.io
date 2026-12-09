@@ -167,6 +167,16 @@
   width: 100%;
 }
 .wallet-app .id-card-logo { display: block; height: 40px; width: auto; }
+.wallet-app .id-card-head { gap: 9px; }
+.wallet-app .id-card-tagline {
+  color: var(--w-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-align: right;
+  white-space: nowrap;
+}
 .wallet-app .id-card-middle {
   display: flex;
   align-items: center;
@@ -524,7 +534,7 @@
   .wallet-app .id-card { text-align: left; }
   .wallet-app .wallet-form { max-width: 100%; margin-top: 24px; }
   .wallet-app .id-card-head { justify-content: flex-end; }
-  .wallet-app .id-card-logo { margin: 0 0 0 auto; }
+  .wallet-app .id-card-logo { margin: 0; }
   .wallet-app .id-card-foot { margin-top: auto; padding-top: 8px; align-items: flex-start; text-align: left; gap: 4px; }
   .wallet-app .id-number,
   .wallet-app .id-date { text-align: left; width: 100%; }
