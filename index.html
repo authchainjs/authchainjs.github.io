@@ -779,7 +779,7 @@
   });
 
   let wipeArmed = false;
-  document.getElementById('btnWipeWallet').addEventListener('click', () => {
+  document.getElementById('btnWipeWallet').addEventListener('click', async () => {
     const btn = document.getElementById('btnWipeWallet');
     if (!wipeArmed) {
       wipeArmed = true;
@@ -790,17 +790,17 @@
       }, 4000);
       return;
     }
-    localStorage.removeItem('authchain_wallet_v1');
-    if (typeof WalletStore.clearSessionKeys === 'function') {
-      WalletStore.clearSessionKeys().catch(() => {});
+    try {
+      await WalletStore.clearStorage();
+      wipeArmed = false;
+      btn.textContent = 'Clear';
+      showNotice('Wallet removed from this browser.', 'info');
+      renderWalletView();
+    } catch (error) {
+      wipeArmed = false;
+      btn.textContent = 'Clear';
+      showNotice(error.message || 'Could not clear wallet storage.', 'error');
     }
-    if (typeof WalletStore.clearWalletQrCode === 'function') {
-      WalletStore.clearWalletQrCode().catch(() => {});
-    }
-    wipeArmed = false;
-    btn.textContent = 'Clear';
-    showNotice('Wallet removed from this browser.', 'info');
-    renderWalletView();
   });
 
   // ----- Network -----
