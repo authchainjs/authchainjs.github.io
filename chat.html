@@ -4455,7 +4455,7 @@
 
     const VOICE_CALL_TONES = {
       incoming: 'https://cdn.jsdelivr.net/gh/subversivo58/subversivo58.github.io@main/assets/media/audio/filling-your-inbox.mp3',
-      outgoing: 'https://cdn.jsdelivr.net/gh/subversivo58/subversivo58.github.io@main/assets/media/audio/short-notice.mp3',
+      outgoing: 'https://cdn.jsdelivr.net/gh/authchainjs/authchainjs.github.io@master/assets/audio/incallmanager-ringback.mp3',
       ended: 'https://cdn.jsdelivr.net/gh/subversivo58/subversivo58.github.io@main/assets/media/audio/coins.mp3'
     };
     const voiceRingtoneAudio = new Audio();
@@ -4472,7 +4472,7 @@
     function playVoiceRingtone(type) {
       stopVoiceRingtone();
       voiceRingtoneAudio.src = VOICE_CALL_TONES[type];
-      voiceRingtoneAudio.playbackRate = 0.5;
+      voiceRingtoneAudio.playbackRate = type === 'outgoing' ? 0.75 : 0.5;
       voiceRingtoneAudio.loop = true;
       voiceRingtoneAudio.play().catch(() => {});
     }
