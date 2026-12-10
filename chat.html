@@ -2134,6 +2134,108 @@
       return '';
     }
 
+    /**
+     * Encrypt message content at rest with the same ECDH AES-GCM key used by this conversation.
+     * IndexedDB keeps only routing/status metadata in clear; content and attachments are ciphertext.
+     */
+    async function encryptMessageForStorage(message) {
+      if (!message || message.kind === 'call' || message.storageVersion === 1) return message;
+      if (!keyBundle || !keyBundle.privateKeyJwk) {
+        throw new Error('Unlock the wallet before storing encrypted conversation history.');
+      }
+
+      const payload = {};
+      const record = { ...message };
+      const contentFields = [
+        'text', 'dataUrl', 'fileName', 'mimeType',
+        'contactId', 'contactName', 'contactAvatar', 'blob'
+      ];
+      for (const field of contentFields) {
+        if (Object.prototype.hasOwnProperty.call(record, field)) {
+          payload[field] = record[field];
+          delete record[field];
+        }
+      }
+      if (!Object.keys(payload).length) return record;
+
+      const blob = payload.blob instanceof Blob ? payload.blob : null;
+      delete payload.blob;
+      payload.hasBlob = Boolean(blob);
+      if (blob) payload.blobType = blob.type || payload.mimeType || '';
+
+      const headerBytes = new TextEncoder().encode(JSON.stringify(payload));
+      const blobBytes = blob ? new Uint8Array(await blob.arrayBuffer()) : new Uint8Array(0);
+      const packed = new Uint8Array(4 + headerBytes.length + blobBytes.length);
+      new DataView(packed.buffer).setUint32(0, headerBytes.length, false);
+      packed.set(headerBytes, 4);
+      packed.set(blobBytes, 4 + headerBytes.length);
+
+      const peerPublicKey = await resolvePeerPublicKey(message.peerId);
+      const aesKey = await AuthChainClient.deriveSharedAesKey(keyBundle.privateKeyJwk, peerPublicKey);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const aad = new TextEncoder().encode(JSON.stringify([
+        message.msgId, message.peerId, message.direction, message.kind, message.createdAt
+      ]));
+      const ciphertext = await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv, additionalData: aad },
+        aesKey,
+        packed
+      );
+
+      return {
+        ...record,
+        storageVersion: 1,
+        storageIv: iv,
+        storageCiphertext: ciphertext
+      };
+    }
+
+    /**
+     * Decrypt a locally stored message using the conversation's existing ECDH key.
+     * Legacy plaintext records remain readable and are upgraded when next saved.
+     */
+    async function decryptMessageFromStorage(message, peerId = '') {
+      if (!message || message.storageVersion !== 1) return message;
+      if (!keyBundle || !keyBundle.privateKeyJwk) {
+        throw new Error('Unlock the wallet to read encrypted conversation history.');
+      }
+
+      const targetPeerId = peerId || message.peerId;
+      const peerPublicKey = await resolvePeerPublicKey(targetPeerId);
+      const aesKey = await AuthChainClient.deriveSharedAesKey(keyBundle.privateKeyJwk, peerPublicKey);
+      const aad = new TextEncoder().encode(JSON.stringify([
+        message.msgId, message.peerId, message.direction, message.kind, message.createdAt
+      ]));
+      const plainBuffer = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: message.storageIv, additionalData: aad },
+        aesKey,
+        message.storageCiphertext
+      );
+      const packed = new Uint8Array(plainBuffer);
+      if (packed.length < 4) throw new Error('Invalid encrypted message record.');
+      const headerLength = new DataView(packed.buffer, packed.byteOffset, packed.byteLength).getUint32(0, false);
+      if (headerLength > packed.length - 4) throw new Error('Invalid encrypted message payload.');
+      const payload = JSON.parse(new TextDecoder().decode(packed.subarray(4, 4 + headerLength)));
+      const result = { ...message, ...payload };
+      if (payload.hasBlob) {
+        result.blob = new Blob(
+          [packed.subarray(4 + headerLength)],
+          { type: payload.blobType || payload.mimeType || '' }
+        );
+      }
+      delete result.hasBlob;
+      delete result.blobType;
+      delete result.storageVersion;
+      delete result.storageIv;
+      delete result.storageCiphertext;
+      return result;
+    }
+
+    async function saveMessageToStorage(message) {
+      const encrypted = await encryptMessageForStorage(message);
+      return WalletStore.messages.save(encrypted);
+    }
+
     async function hydrateMessageCaches() {
       const outboxItems = await WalletStore.outbox.list();
       outboxPeerIds = new Set(outboxItems.map(item => item.toId).filter(Boolean));
@@ -2157,7 +2259,7 @@
         try {
           const summary = await WalletStore.messages.getPeerSummary(pid);
           if (summary && summary.lastMsg) {
-            lastMsgByPeer.set(pid, summary.lastMsg);
+            lastMsgByPeer.set(pid, await decryptMessageFromStorage(summary.lastMsg, pid));
           }
           if (summary && summary.unreadCount > 0) {
             unreadCountByPeer.set(pid, summary.unreadCount);
@@ -2172,8 +2274,9 @@
         return threadMessagesCache.get(peerId);
       }
       const res = await WalletStore.messages.listRecentByPeer(peerId, THREAD_PAGE_SIZE);
-      const list = (res && Array.isArray(res.items) ? res.items : [])
-        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      const rawList = (res && Array.isArray(res.items) ? res.items : []);
+      const list = await Promise.all(rawList.map(message => decryptMessageFromStorage(message, peerId)));
+      list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
       threadMessagesCache.set(peerId, list);
       threadHasMoreByPeer.set(peerId, Boolean(res && res.hasMore));
       if (list.length) {
@@ -2194,8 +2297,9 @@
         const oldestCreatedAt = current[0].createdAt || 0;
         const excludeIds = new Set(current.map(m => m.msgId));
         const res = await WalletStore.messages.listRecentByPeer(peerId, THREAD_PAGE_SIZE, oldestCreatedAt, excludeIds);
-        const older = (res && Array.isArray(res.items) ? res.items : [])
+        const olderRaw = (res && Array.isArray(res.items) ? res.items : [])
           .filter(m => !excludeIds.has(m.msgId));
+        const older = await Promise.all(olderRaw.map(message => decryptMessageFromStorage(message, peerId)));
         threadHasMoreByPeer.set(peerId, Boolean(res && res.hasMore));
         if (older.length) {
           const merged = [...older, ...current].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
@@ -2278,7 +2382,7 @@
         acked: true,
         read: true
       };
-      await WalletStore.messages.save(record);
+      await saveMessageToStorage(record);
       recordMessageInCache(record);
       broadcastSyncEvent({ type: 'storage-sync', peerId });
       await renderContactsSidebar().catch(() => {});
@@ -2485,7 +2589,7 @@
           changed = true;
           ephemeralEncryptedMedia.delete(m.msgId);
           await WalletStore.outbox.remove(m.msgId).catch(() => {});
-          await WalletStore.messages.save(m).catch(() => {});
+          await saveMessageToStorage(m).catch(() => {});
           recordMessageInCache(m);
           if (activePeerId === peerId) {
             const existing = renderedBubbles.get(m.msgId);
@@ -3554,7 +3658,8 @@
             } else if (item.isBinaryRef && keyBundle) {
               let prepared = ephemeralEncryptedMedia.get(item.msgId);
               if (!prepared) {
-                const msgRec = await WalletStore.messages.get(item.msgId);
+                const rawMsgRec = await WalletStore.messages.get(item.msgId);
+                const msgRec = await decryptMessageFromStorage(rawMsgRec, peerId);
                 if (!msgRec || !(msgRec.blob instanceof Blob)) {
                   await WalletStore.outbox.remove(item.msgId).catch(() => {});
                   continue;
@@ -3710,7 +3815,7 @@
 
       try {
         await Promise.all([
-          WalletStore.messages.save(msgRecord),
+          saveMessageToStorage(msgRecord),
           WalletStore.outbox.add(outboxRecord)
         ]);
       } catch (err) {
@@ -4198,7 +4303,7 @@
                 read: isVisibleNow
               };
               await getPeerMessages(normPeer).catch(() => {});
-              await WalletStore.messages.save(inboundRecord);
+              await saveMessageToStorage(inboundRecord);
               await WalletStore.mediaChunks.clear(transferId);
               processedInboundIds.add(scopedMsgId);
               finalizingInboundMedia.delete(scopedMsgId);
