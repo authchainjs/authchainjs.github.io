@@ -3946,6 +3946,7 @@
             const scopedMsgId = `in_${normPeer}_${msg.msgId}`;
             if (processedInboundIds.has(scopedMsgId)) return;
             try {
+              const decryptStartedAt = performance.now();
               const peerPub = await resolvePeerPublicKey(normPeer);
               const plainBytes = await AuthChainClient.decryptE2EEBinaryBlock({
                 myPrivateKeyJwk: keyBundle.privateKeyJwk,
@@ -3960,6 +3961,7 @@
                 mimeType: msg.mimeType || '',
                 fileName: msg.fileName || ''
               });
+              const decryptDurationMs = Number((performance.now() - decryptStartedAt).toFixed(3));
               const transferId = `${normPeer}_${msg.msgId}`;
               const chunkId = `${transferId}_${msg.index}`;
               await WalletStore.mediaChunks.save({
@@ -4000,6 +4002,7 @@
                     receivedBlocks: chunkCount,
                     expectedBlocks: msg.total,
                     decryptedBytes: blob.size,
+                    decryptDurationMsForFinalBlock: decryptDurationMs,
                     encryptionVerifiedPerBlock: true
                   }
                 );
@@ -4051,6 +4054,7 @@
             const scopedMsgId = `in_${normPeer}_${msg.msgId}`;
             if (processedInboundIds.has(scopedMsgId)) return;
             try {
+              const decryptStartedAt = performance.now();
               const peerPub = await resolvePeerPublicKey(normPeer);
               const plainBytes = await AuthChainClient.decryptE2EEBinary({
                 myPrivateKeyJwk: keyBundle.privateKeyJwk,
@@ -4059,6 +4063,7 @@
                 cipherBytes: msg.cipherBytes,
                 signature: msg.signature
               });
+              const decryptDurationMs = Number((performance.now() - decryptStartedAt).toFixed(3));
 
               const allowedKinds = new Set(['audio', 'video', 'file']);
               const kind = allowedKinds.has(msg.kind) ? msg.kind : 'file';
@@ -4081,6 +4086,7 @@
                     receivedBlocks: 1,
                     expectedBlocks: 1,
                     decryptedBytes: blob.size,
+                    decryptDurationMs,
                     encryptionVerifiedPerMessage: true
                   }
                 );
