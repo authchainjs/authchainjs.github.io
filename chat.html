@@ -4688,7 +4688,7 @@
     /**
      * TEMPORARY: inspect MP4 container metadata only; never copies media payloads.
      */
-    async function probeVideoPlayback(blob) {
+    async function probeVideoPlayback(blob, codec = '') {
       const result = {
         testedAt: new Date().toISOString(),
         mimeType: blob.type || '',
@@ -4704,6 +4704,10 @@
         video.muted = true;
         video.playsInline = true;
         result.canPlayType = video.canPlayType(blob.type || 'video/mp4');
+        result.codec = codec || null;
+        result.canPlayTypeWithCodec = codec
+          ? video.canPlayType(`video/mp4; codecs="${codec}"`)
+          : null;
         const outcome = await new Promise((resolve) => {
           let settled = false;
           const finish = (value) => {
@@ -4786,7 +4790,7 @@
           const digest = await crypto.subtle.digest('SHA-256', buffer);
           report.integrity = {
             sha256: Array.from(new Uint8Array(digest), (x) => x.toString(16).padStart(2, '0')).join(''),
-            hashScope: 'complete Blob bytes before encryption / after decryption'
+            hashScope: 'complete Blob bytes at the current diagnostic stage'
           };
         } catch (hashError) {
           report.integrity = { sha256: null, error: String(hashError && hashError.message || hashError) };
@@ -4896,8 +4900,31 @@
                       spsCount,
                       ppsCount,
                       sps,
-                      pps
+                      pps,
+                      codedWidth: view.getUint16(entry.data + 24, false),
+                      codedHeight: view.getUint16(entry.data + 26, false)
                     };
+                    if (typeof VideoDecoder !== 'undefined' && typeof VideoDecoder.isConfigSupported === 'function') {
+                      try {
+                        const support = await VideoDecoder.isConfigSupported({
+                          codec: track.h264.codec,
+                          codedWidth: track.h264.codedWidth,
+                          codedHeight: track.h264.codedHeight,
+                          description: bytes.slice(avcC.data, avcC.end)
+                        });
+                        track.h264.decoderSupport = {
+                          supported: !!support.supported,
+                          config: support.config || null
+                        };
+                      } catch (supportError) {
+                        track.h264.decoderSupport = {
+                          supported: false,
+                          error: String(supportError && supportError.message || supportError)
+                        };
+                      }
+                    } else {
+                      track.h264.decoderSupport = { available: false };
+                    }
                   }
                 }
               }
@@ -5070,9 +5097,13 @@
         }
       }
       if (pipeline.skipPlaybackProbe !== true) {
-        report.playback = await probeVideoPlayback(blob);
+        const outputVideoTrack = (report.mp4.tracks || []).find((track) => track.handler === 'vide');
+        const outputCodec = outputVideoTrack && outputVideoTrack.h264 && outputVideoTrack.h264.codec || '';
+        report.playback = await probeVideoPlayback(blob, outputCodec);
         if (inspectOriginal && originalFile instanceof Blob && originalFile !== blob) {
-          report.originalPlayback = await probeVideoPlayback(originalFile);
+          const originalVideoTrack = (report.originalMp4 && report.originalMp4.tracks || []).find((track) => track.handler === 'vide');
+          const originalCodec = originalVideoTrack && originalVideoTrack.h264 && originalVideoTrack.h264.codec || '';
+          report.originalPlayback = await probeVideoPlayback(originalFile, originalCodec);
         }
       }
       return JSON.stringify(report, null, 2);
