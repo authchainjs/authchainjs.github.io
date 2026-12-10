@@ -3984,6 +3984,27 @@
               const safeFileName = WalletStore.sanitizeFileName(msg.fileName || '', 'arquivo');
               const blob = safeMime ? new Blob(chunks.map(chunk => chunk.blob), { type: safeMime }) : null;
               if (!blob) throw new Error('Unsupported media type in completed transfer.');
+              if (kind === 'video') {
+                const diagnosticText = await readVideoDiagnostics(
+                  blob,
+                  blob,
+                  false,
+                  'Incoming video: all encrypted blocks were decrypted and reassembled.',
+                  null,
+                  false,
+                  {
+                    direction: 'incoming',
+                    stage: 'after-decryption-and-reassembly-before-storage',
+                    peerId: normPeer,
+                    messageId: msg.msgId,
+                    receivedBlocks: chunkCount,
+                    expectedBlocks: msg.total,
+                    decryptedBytes: blob.size,
+                    encryptionVerifiedPerBlock: true
+                  }
+                );
+                await showVideoDiagnostics(diagnosticText);
+              }
               const isVisibleNow = isConversationActivelyViewed(normPeer);
               setPeerTyping(normPeer, false);
               ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
@@ -4044,6 +4065,27 @@
               const safeMime = WalletStore.sanitizeMediaMime(msg.mimeType || '', kind);
               const safeFileName = WalletStore.sanitizeFileName(msg.fileName || '', 'arquivo');
               const blob = safeMime ? new Blob([plainBytes], { type: safeMime }) : null;
+              if (kind === 'video' && blob) {
+                const diagnosticText = await readVideoDiagnostics(
+                  blob,
+                  blob,
+                  false,
+                  'Incoming video: decrypted from a single encrypted media message.',
+                  null,
+                  false,
+                  {
+                    direction: 'incoming',
+                    stage: 'after-decryption-before-storage',
+                    peerId: normPeer,
+                    messageId: msg.msgId,
+                    receivedBlocks: 1,
+                    expectedBlocks: 1,
+                    decryptedBytes: blob.size,
+                    encryptionVerifiedPerMessage: true
+                  }
+                );
+                await showVideoDiagnostics(diagnosticText);
+              }
               const isVisibleNow = isConversationActivelyViewed(normPeer);
 
               processedInboundIds.add(scopedMsgId);
@@ -4640,10 +4682,81 @@
     /**
      * TEMPORARY: inspect MP4 container metadata only; never copies media payloads.
      */
-    async function readVideoDiagnostics(blob, originalFile, wasCompressed, compressionNote) {
+    async function probeVideoPlayback(blob) {
+      const result = {
+        testedAt: new Date().toISOString(),
+        mimeType: blob.type || '',
+        sizeBytes: blob.size,
+        outcome: 'pending'
+      };
+      let url = '';
+      let video = null;
+      try {
+        url = URL.createObjectURL(blob);
+        video = document.createElement('video');
+        video.preload = 'auto';
+        video.muted = true;
+        video.playsInline = true;
+        result.canPlayType = video.canPlayType(blob.type || 'video/mp4');
+        const outcome = await new Promise((resolve) => {
+          let settled = false;
+          const finish = (value) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(value);
+          };
+          const timer = setTimeout(() => finish('timeout'), 10000);
+          video.addEventListener('loadedmetadata', () => {
+            result.metadata = {
+              duration: Number.isFinite(video.duration) ? video.duration : null,
+              width: video.videoWidth,
+              height: video.videoHeight,
+              readyState: video.readyState,
+              networkState: video.networkState
+            };
+          }, { once: true });
+          video.addEventListener('canplay', () => finish('canplay'), { once: true });
+          video.addEventListener('error', () => finish('error'), { once: true });
+          video.src = url;
+          video.load();
+        });
+        result.outcome = outcome;
+        result.finalState = {
+          readyState: video.readyState,
+          networkState: video.networkState,
+          width: video.videoWidth,
+          height: video.videoHeight,
+          duration: Number.isFinite(video.duration) ? video.duration : null,
+          error: video.error ? {
+            code: video.error.code,
+            message: video.error.message || ''
+          } : null
+        };
+      } catch (error) {
+        result.outcome = 'exception';
+        result.error = {
+          name: error && error.name || '',
+          message: String(error && error.message || error),
+          stack: error && error.stack || ''
+        };
+      } finally {
+        if (video) {
+          try { video.pause(); } catch (_) {}
+          video.removeAttribute('src');
+          try { video.load(); } catch (_) {}
+        }
+        if (url) URL.revokeObjectURL(url);
+      }
+      return result;
+    }
+
+    async function readVideoDiagnostics(blob, originalFile, wasCompressed, compressionNote, workerDiagnostics, inspectOriginal = true, pipeline = {}) {
       const report = {
         generatedAt: new Date().toISOString(),
         browser: navigator.userAgent,
+        pipeline,
+        worker: workerDiagnostics || null,
         compression: {
           result: wasCompressed ? 'compressed output' : 'original file retained',
           note: compressionNote,
@@ -4660,8 +4773,18 @@
       };
       const fmt = (n) => Number.isFinite(n) ? Number(n.toFixed(4)) : null;
       try {
+        if (blob.size > 128 * 1024 * 1024) throw new Error('MP4 byte-level inspection skipped: file exceeds 128 MiB diagnostic limit.');
         const buffer = await blob.arrayBuffer();
         const bytes = new Uint8Array(buffer);
+        try {
+          const digest = await crypto.subtle.digest('SHA-256', buffer);
+          report.integrity = {
+            sha256: Array.from(new Uint8Array(digest), (x) => x.toString(16).padStart(2, '0')).join(''),
+            hashScope: 'complete Blob bytes before encryption / after decryption'
+          };
+        } catch (hashError) {
+          report.integrity = { sha256: null, error: String(hashError && hashError.message || hashError) };
+        }
         const view = new DataView(buffer);
         const fourcc = (p) => String.fromCharCode(bytes[p], bytes[p + 1], bytes[p + 2], bytes[p + 3]);
         const boxes = (start, end) => {
@@ -4790,6 +4913,29 @@
         report.mp4.parseStatus = 'failed';
         report.mp4.parseError = String(error && error.message || error);
       }
+      if (inspectOriginal && originalFile instanceof Blob && originalFile !== blob) {
+        try {
+          const sourceReport = JSON.parse(await readVideoDiagnostics(
+            originalFile,
+            originalFile,
+            false,
+            'Original camera file before compression',
+            null,
+            false,
+            { direction: 'source-file-inspection', skipPlaybackProbe: true }
+          ));
+          report.originalMp4 = sourceReport.mp4;
+          report.originalIntegrity = sourceReport.integrity || null;
+        } catch (error) {
+          report.originalInspectionError = String(error && error.message || error);
+        }
+      }
+      if (pipeline.skipPlaybackProbe !== true) {
+        report.playback = await probeVideoPlayback(blob);
+        if (inspectOriginal && originalFile instanceof Blob && originalFile !== blob) {
+          report.originalPlayback = await probeVideoPlayback(originalFile);
+        }
+      }
       return JSON.stringify(report, null, 2);
     }
 
@@ -4832,6 +4978,7 @@
      * Any unsupported input or processing error returns the original file.
      */
     let videoCompressionDiagnostic = '';
+    let videoCompressionWorkerDiagnostics = null;
 
     async function compressVideoForTransfer(file) {
       if (!(file instanceof Blob) || !/^video\/mp4(?:;|$)/i.test(file.type)) {
@@ -4857,7 +5004,8 @@
               return;
             }
             clearTimeout(timeout);
-            if (data.ok && data.blob instanceof Blob) resolve(data.blob);
+            videoCompressionWorkerDiagnostics = data.diagnostics || null;
+            if (data.ok && data.blob instanceof Blob) resolve({ blob: data.blob, diagnostics: data.diagnostics || null });
             else reject(new Error(data.error || 'Video compression failed.'));
           };
           worker.onerror = (event) => {
@@ -4866,9 +5014,10 @@
           };
           worker.postMessage({ id, file, targetHeight });
         });
-        if (result.size > 0 && result.size < file.size) {
+        videoCompressionWorkerDiagnostics = result.diagnostics || videoCompressionWorkerDiagnostics;
+        if (result.blob.size > 0 && result.blob.size < file.size) {
           videoCompressionDiagnostic = 'Compressed successfully; worker returned a smaller MP4.';
-          return result;
+          return result.blob;
         }
         videoCompressionDiagnostic = 'Original retained: worker output was empty or not smaller.';
         return file;
@@ -4906,6 +5055,7 @@
       if (kind === 'video') {
         setToast('Preparando vídeo...');
         videoCompressionDiagnostic = '';
+        videoCompressionWorkerDiagnostics = null;
         const compressed = await compressVideoForTransfer(file);
         videoCompressionNote = videoCompressionDiagnostic || 'No compression diagnostic was produced.';
         if (compressed !== file) {
@@ -4962,7 +5112,10 @@
           finalBlob,
           file,
           finalBlob !== file,
-          videoCompressionNote
+          videoCompressionNote,
+          videoCompressionWorkerDiagnostics,
+          true,
+          { direction: 'outgoing', stage: 'after-compression-before-encryption', encryptionStarted: false }
         );
         await showVideoDiagnostics(diagnosticText);
       }
