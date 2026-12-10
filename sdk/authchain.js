@@ -1014,7 +1014,7 @@
                                     offerHash: await this.hashPeerDescription(pending.signedOffer)
                                 }
                                 const verifiedDescription = await this.verifyPeerDescription(remoteId, 'data-answer', msg.sdpAuth, expectedContext)
-                                if (JSON.stringify(verifiedDescription) !== JSON.stringify(msg.answerSdp)) {
+                                if (verifiedDescription.type !== msg.answerSdp.type || verifiedDescription.sdp !== msg.answerSdp.sdp) {
                                     throw new Error('The signaling SDP differs from the signed answer.')
                                 }
                                 await pc.setRemoteDescription(new RTCSessionDescription(verifiedDescription))
@@ -1147,13 +1147,6 @@
         }
 
         /**
-     * Establish a WebRTC data-channel connection to a peer identity.
-          * @param {string} targetId - Remote peer identity ID.
-     * @param {object} [options] - Data-channel options.
-     * @param {string} [options.channelLabel='authchain-data'] - Label for the WebRTC data channel.
-     * @returns {Promise<RTCDataChannel>} The established peer data channel.
-*/
-        /**
          * Build a signed, identity-bound WebRTC description.
          * The complete SDP, including DTLS fingerprints, is covered by ECDSA.
          */
@@ -1191,6 +1184,8 @@
                 String(envelope.from || '').toLowerCase() !== from ||
                 String(envelope.to || '').toLowerCase() !== to ||
                 !envelope.description || typeof envelope.description.sdp !== 'string' ||
+                (scope.endsWith('-offer') && envelope.description.type !== 'offer') ||
+                (scope.endsWith('-answer') && envelope.description.type !== 'answer') ||
                 !/^a=fingerprint:/im.test(envelope.description.sdp) ||
                 !envelope.signature) {
                 throw new Error('Invalid or incomplete signed WebRTC description.')
@@ -1651,7 +1646,7 @@
      */
     async _handleIncomingOffer(remoteId, sdpOffer, sdpAuth) {
             const verifiedOffer = await this.verifyPeerDescription(remoteId, 'data-offer', sdpAuth)
-            if (JSON.stringify(verifiedOffer) !== JSON.stringify(sdpOffer)) {
+            if (verifiedOffer.type !== sdpOffer.type || verifiedOffer.sdp !== sdpOffer.sdp) {
                 throw new Error('The signaling SDP differs from the signed offer.')
             }
             const existingPc = this.peers.get(remoteId)
