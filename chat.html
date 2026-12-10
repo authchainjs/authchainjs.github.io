@@ -4406,7 +4406,6 @@
       const worker = new Worker('./media/video-compressor.worker.js');
       const id = `video_${Date.now()}_${Math.random().toString(36).slice(2)}`;
       try {
-        const buffer = await file.arrayBuffer();
         const result = await new Promise((resolve, reject) => {
           const timeout = setTimeout(() => reject(new Error('Video processing timed out.')), 15 * 60 * 1000);
           worker.onmessage = (event) => {
@@ -4417,14 +4416,14 @@
               return;
             }
             clearTimeout(timeout);
-            if (data.ok && data.buffer instanceof ArrayBuffer) resolve(new Blob([data.buffer], { type: 'video/mp4' }));
+            if (data.ok && data.blob instanceof Blob) resolve(data.blob);
             else reject(new Error(data.error || 'Video compression failed.'));
           };
           worker.onerror = (event) => {
             clearTimeout(timeout);
             reject(new Error(event.message || 'Video worker failed.'));
           };
-          worker.postMessage({ id, buffer, targetHeight }, [buffer]);
+          worker.postMessage({ id, file, targetHeight });
         });
         return result.size > 0 && result.size < file.size ? result : file;
       } catch (_) {
