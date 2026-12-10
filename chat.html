@@ -4441,8 +4441,9 @@
         }
       }
 
-      if (finalBlob.size > MAX_TRANSFER_BYTES) {
-        setToast('File is too large (max 1 GB).');
+      const maxAllowedBytes = kind === 'video' ? MAX_TRANSFER_BYTES : MAX_MEDIA_BYTES;
+      if (finalBlob.size > maxAllowedBytes) {
+        setToast(kind === 'video' ? 'Video is too large (max 1 GB).' : 'File is too large (max 12 MB).');
         setTimeout(() => setToast(''), 2500);
         return;
       }
