@@ -1981,20 +1981,10 @@
 
     function formatVideoFileSize(bytes) {
       if (!Number.isFinite(bytes) || bytes < 0) return '—';
-      if (bytes < 1024) return bytes + ' B';
-      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-      return (bytes / 1048576).toFixed(2) + ' MB';
-    }
-
-    function formatVideoDuration(seconds) {
-      if (!Number.isFinite(seconds) || seconds < 0) return '—';
-      const total = Math.floor(seconds);
-      const hours = Math.floor(total / 3600);
-      const minutes = Math.floor((total % 3600) / 60);
-      const secs = total % 60;
-      return hours > 0
-        ? String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0') + ':' + String(secs).padStart(2, '0')
-        : String(minutes).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+      return (bytes / 1048576).toLocaleString('pt-BR', {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1
+      }) + ' MB';
     }
 
     function estimateDataUrlSize(dataUrl) {
@@ -2972,16 +2962,6 @@
               m.blob instanceof Blob ? m.blob.size : estimateDataUrlSize(m.dataUrl)
             );
 
-            const durationLabel = document.createElement('span');
-            durationLabel.className = 'wa-video-duration';
-            durationLabel.textContent = '—';
-
-            const updateVideoDuration = () => {
-              durationLabel.textContent = formatVideoDuration(video.duration);
-            };
-            video.addEventListener('loadedmetadata', updateVideoDuration);
-            video.addEventListener('durationchange', updateVideoDuration);
-
             if (!(m.blob instanceof Blob) && !m.dataUrl) {
               fetch(safeVideoUrl).then(response => {
                 if (!response.ok) throw new Error('Video size unavailable');
@@ -2992,7 +2972,7 @@
             }
 
             videoWrap.appendChild(video);
-            videoMeta.append(sizeLabel, durationLabel);
+            videoMeta.appendChild(sizeLabel);
             bubble.append(videoWrap, videoMeta);
           } else {
             appendBlockedMediaNotice(bubble, safeName);
