@@ -1146,9 +1146,15 @@ body {
       justify-content: flex-end;
     }
 
-    .wa-message-row .wa-video-size {
+    .wa-bubble-meta {
+      width: 100%;
+      box-sizing: border-box;
+      justify-content: space-between;
+    }
+
+    .wa-video-size {
       flex: 0 0 auto;
-      margin-bottom: 6px;
+      margin-right: auto;
       font-size: 11px;
       line-height: 1.2;
       color: var(--text-soft, #64748b);
