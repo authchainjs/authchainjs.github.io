@@ -1174,6 +1174,20 @@
         }
 
         /**
+         * Apply a remote SDP description to an existing peer connection and flush queued ICE candidates.
+         * This is used for in-band WebRTC renegotiation without replacing the existing DataChannel.
+         */
+        async setPeerRemoteDescription(targetId, description) {
+            const pc = this.peers.get(targetId)
+            if (!pc) {
+                throw new Error(`Peer connection for ${targetId} is not available.`)
+            }
+            await pc.setRemoteDescription(new RTCSessionDescription(description))
+            await this._drainPendingCandidates(targetId, pc)
+            return pc
+        }
+
+        /**
      * Close and remove the WebRTC connection associated with a peer.
      */
     disconnectPeer(targetId) {
