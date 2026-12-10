@@ -758,6 +758,25 @@
         } catch (err) {
           showMsg(err.message, 'error');
         }
+      } else if (msg.type === 'AUTHCHAIN_SIGN_CONTEXT_REQUEST' && mode === 'sign') {
+        try {
+          const w = WalletStore.loadWallet();
+          if (!w.identity || !w.identity.id || !w.identity.x || !w.identity.y) {
+            throw new Error('No active wallet identity is available.');
+          }
+          const nodeUrl = await WalletStore.resolveNodeUrl(safeNodeParam);
+          replyToOpener({
+            type: 'AUTHCHAIN_SIGN_CONTEXT',
+            id: w.identity.id,
+            block: w.identity.block,
+            publicKey: { x: w.identity.x, y: w.identity.y },
+            nodeUrl,
+            profile: w.profile || {},
+            allowHostChatInvite: w.settings?.allowHostChatInvite === true
+          });
+        } catch (err) {
+          replyToOpener({ type: 'AUTHCHAIN_ERROR', error: err.message || 'Could not read the active wallet identity.' });
+        }
       } else if (msg.type === 'AUTHCHAIN_SIGN_REQUEST') {
         pendingSignPayload = msg.payload;
         if (msg.reason) {
