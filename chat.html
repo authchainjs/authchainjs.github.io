@@ -4912,11 +4912,13 @@
         return;
       }
       if (action === 'end') {
+        const endedStatus = message.historyStatus ||
+          ((message.connectedAt || voiceCall.connectedAt) ? 'completed' : 'cancelled');
         await finishVoiceCall({
           notify: false,
           message: 'Call ended',
           tone: 'ended',
-          historyStatus: 'completed',
+          historyStatus: endedStatus,
           historyDetails: message
         });
       }
@@ -5007,7 +5009,12 @@
         );
         updateVoiceCallUI('Connecting…');
       } catch (error) {
-        finishVoiceCall({ notify: true, message: 'Microphone access was denied' });
+        finishVoiceCall({
+          notify: true,
+          message: 'Microphone access was denied',
+          signalAction: 'cancel',
+          historyStatus: 'cancelled'
+        });
       }
     }
 
@@ -5022,7 +5029,10 @@
     });
     document.getElementById('btnVoiceEnd').onclick = () => {
       if (!voiceCall) return;
-      const pending = voiceCall.status === 'preparing' || voiceCall.status === 'calling' || voiceCall.status === 'incoming';
+      const pending = voiceCall.status === 'preparing' ||
+        voiceCall.status === 'calling' ||
+        voiceCall.status === 'incoming' ||
+        voiceCall.status === 'connecting';
       finishVoiceCall({
         notify: true,
         message: pending ? 'Call cancelled' : 'Call ended',
