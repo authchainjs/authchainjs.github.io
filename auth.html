@@ -765,13 +765,21 @@
             throw new Error('No active wallet identity is available.');
           }
           const nodeUrl = await WalletStore.resolveNodeUrl(safeNodeParam);
+          const hostAuthorization = WalletStore.getHostAuthorization(w, validatedTargetOrigin);
+          const allowedScopes = Array.isArray(hostAuthorization?.scopes)
+            ? hostAuthorization.scopes
+            : [];
+          const sharedProfile = {};
+          if (allowedScopes.includes('nickname') && typeof w.profile?.nickname === 'string') {
+            sharedProfile.nickname = w.profile.nickname;
+          }
           replyToOpener({
             type: 'AUTHCHAIN_SIGN_CONTEXT',
             id: w.identity.id,
             block: w.identity.block,
             publicKey: { x: w.identity.x, y: w.identity.y },
             nodeUrl,
-            profile: w.profile || {},
+            profile: sharedProfile,
             allowHostChatInvite: w.settings?.allowHostChatInvite === true
           });
         } catch (err) {
