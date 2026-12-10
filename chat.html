@@ -4264,17 +4264,23 @@
               const decryptDurationMs = Number((performance.now() - decryptStartedAt).toFixed(3));
               const transferId = `${normPeer}_${msg.msgId}`;
               const chunkId = `${transferId}_${msg.index}`;
-              await WalletStore.mediaChunks.save({
+              const chunkRecord = {
+                msgId: chunkId,
                 chunkId,
                 transferId,
                 peerId: normPeer,
+                direction: 'in',
+                kind: 'file',
+                createdAt: Number.isFinite(msg.createdAt) ? msg.createdAt : Date.now(),
                 index: msg.index,
                 total: msg.total,
                 blob: new Blob([plainBytes])
-              });
+              };
+              await WalletStore.mediaChunks.save(await encryptMessageForStorage(chunkRecord));
               const chunkCount = await WalletStore.mediaChunks.count(transferId);
               if (chunkCount !== msg.total) return;
-              const chunks = await WalletStore.mediaChunks.list(transferId);
+              const storedChunks = await WalletStore.mediaChunks.list(transferId);
+              const chunks = await Promise.all(storedChunks.map(chunk => decryptMessageFromStorage(chunk, normPeer)));
               for (let i = 0; i < msg.total; i++) {
                 if (!chunks[i] || chunks[i].index !== i || chunks[i].total !== msg.total) return;
               }
