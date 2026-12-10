@@ -2226,9 +2226,69 @@
 
                     if (msg.type === 'AUTHCHAIN_POPUP_READY') {
                         if (mode === 'sign') {
-                            popup.postMessage({ type: 'AUTHCHAIN_SIGN_REQUEST', payload, reason }, portalOrigin)
+                            popup.postMessage({ type: 'AUTHCHAIN_SIGN_CONTEXT_REQUEST' }, portalOrigin)
                         } else if (mode === 'plugin') {
                             popup.postMessage({ type: 'AUTHCHAIN_PLUGIN_REQUEST', plugin }, portalOrigin)
+                        }
+                        return
+                    }
+
+                    if (msg.type === 'AUTHCHAIN_SIGN_CONTEXT') {
+                        if (mode !== 'sign' || settled) return
+                        try {
+                            if (
+                                typeof msg.id !== 'string' ||
+                                !msg.id ||
+                                typeof msg.nodeUrl !== 'string' ||
+                                !msg.nodeUrl ||
+                                !msg.publicKey ||
+                                typeof msg.publicKey.x !== 'string' ||
+                                typeof msg.publicKey.y !== 'string'
+                            ) {
+                                throw new Error('The wallet returned an invalid identity context.')
+                            }
+
+                            const previous = state.session || {}
+                            const identityChanged = previous.id !== msg.id
+                            const session = {
+                                ...previous,
+                                id: msg.id,
+                                block: msg.block,
+                                publicKey: {
+                                    kty: 'EC',
+                                    crv: 'P-256',
+                                    x: msg.publicKey.x,
+                                    y: msg.publicKey.y
+                                },
+                                serverUrl: msg.nodeUrl.replace(/\/+$/, ''),
+                                profile: msg.profile && typeof msg.profile === 'object' ? msg.profile : {},
+                                allowHostChatInvite: msg.allowHostChatInvite === true,
+                                ...(identityChanged ? {
+                                    token: null,
+                                    plugins: [],
+                                    profileText: null,
+                                    profileSignature: null
+                                } : {})
+                            }
+                            saveSession(session)
+
+                            const signingPayload = typeof payload === 'function'
+                                ? await payload(session)
+                                : payload
+
+                            popup.postMessage({
+                                type: 'AUTHCHAIN_SIGN_REQUEST',
+                                payload: signingPayload,
+                                reason
+                            }, portalOrigin)
+                        } catch (err) {
+                            popup.postMessage({ type: 'AUTHCHAIN_ERROR', error: err.message }, portalOrigin)
+                            if (!settled) {
+                                settled = true
+                                cleanup()
+                                try { popup.close() } catch (_) {}
+                                reject(err)
+                            }
                         }
                         return
                     }
@@ -2358,24 +2418,6 @@
                     }
 
                     if (msg.type === 'AUTHCHAIN_ACTION_SIGNED' && mode === 'sign') {
-                        const signedIdentityId = msg.result?.id
-                        const sessionIdentityId = state.session?.id
-
-                        if (
-                            typeof signedIdentityId === 'string' &&
-                            typeof sessionIdentityId === 'string' &&
-                            signedIdentityId !== sessionIdentityId
-                        ) {
-                            saveSession(null)
-                            settled = true
-                            cleanup()
-                            try { popup.close() } catch (_) {}
-                            reject(new Error(
-                                'The active wallet identity has changed. Please sign in again before continuing.'
-                            ))
-                            return
-                        }
-
                         settled = true
                         cleanup()
                         try { popup.close() } catch (_) {}
@@ -2926,7 +2968,7 @@
             /**
              * Ask the wallet to sign an application-defined payload and return the signed result.
              * 
-             * @param {*} payload - Data to serialize and sign.
+             * @param {*} payload - Data to serialize and sign, or a callback receiving the refreshed wallet session.
              * @param {object} [opts] - Signing options.
              * @param {string} [opts.reason] - Human-readable reason shown in the wallet confirmation view.
              * @returns {Promise<object>} Resolves with the identity, payload text, signature, and signed profile package.
