@@ -3761,9 +3761,9 @@
               };
               await getPeerMessages(normPeer).catch(() => {});
               await WalletStore.messages.save(inboundRecord);
+              await WalletStore.mediaChunks.clear(transferId);
               processedInboundIds.add(scopedMsgId);
               finalizingInboundMedia.delete(scopedMsgId);
-              await WalletStore.mediaChunks.clear(transferId);
               recordMessageInCache(inboundRecord);
               if (!isVisibleNow) {
                 unreadCountByPeer.set(normPeer, (unreadCountByPeer.get(normPeer) || 0) + 1);
