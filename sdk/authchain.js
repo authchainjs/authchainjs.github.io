@@ -2293,6 +2293,16 @@
                         return
                     }
 
+                    if (msg.type === 'AUTHCHAIN_ERROR' && mode === 'sign') {
+                        if (!settled) {
+                            settled = true
+                            cleanup()
+                            try { popup.close() } catch (_) {}
+                            reject(new Error(msg.error || 'Could not read the active wallet identity.'))
+                        }
+                        return
+                    }
+
                     if (msg.type === 'AUTHCHAIN_IDENTITY_READY' && (mode === 'login' || mode === 'plugins')) {
                         try {
                             const nodeUrl = await resolveHealthyNode(msg.nodeUrl)
