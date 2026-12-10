@@ -658,18 +658,22 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
     timescale: video.timescale,
     sampleCount: video.samples.length,
     durationSeconds: video.samples.reduce((n, x) => n + x.duration, 0) / video.timescale,
-    syncSampleIndexes: video.samples.map((x, i) => x.sync ? i + 1 : null).filter(Boolean),
+    syncSampleCount: video.samples.filter((x) => x.sync).length,
+    syncSampleIndexes: video.samples.map((x, i) => x.sync && i < 200 ? i + 1 : null).filter(Boolean),
     avcConfig: avcConfigSummary(avcBytes),
     decoderConfig
   };
   const sourceNal = {};
+  const sourceSliceTypes = { P: 0, B: 0, I: 0, SP: 0, SI: 0, unknown: 0 };
   for (let i = 0; i < Math.min(30, video.samples.length); i++) {
     const sample = video.samples[i];
     const data = new Uint8Array(await file.slice(sample.offset, sample.offset + sample.size).arrayBuffer());
     const info = inspectAvcSample(data, diagnostics.source.avcConfig.nalLengthSize);
     for (const [type, count] of Object.entries(info.nalUnitCounts)) sourceNal[type] = (sourceNal[type] || 0) + count;
+    for (const [type, count] of Object.entries(info.sliceTypes)) sourceSliceTypes[type] += count;
   }
   diagnostics.source.first30SampleNalUnitCounts = sourceNal;
+  diagnostics.source.first30SampleSliceTypes = sourceSliceTypes;
   const decoderSupport = VideoDecoder.isConfigSupported
     ? await VideoDecoder.isConfigSupported(decoderConfig)
     : { supported: false, reason: 'isConfigSupported unavailable' };
@@ -721,6 +725,7 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
       });
     },
     error: (e) => {
+      diagnostics.encoderError = { message: String(e && e.message || e), name: e && e.name || '', stack: e && e.stack || '' };
       codecError = codecError || e || Error('Video encoding error');
     }
   });
@@ -959,9 +964,10 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
       fps: sourceFps,
       keyIntervalFrames: keyInterval,
       sampleCount: outVideo.length,
-      compositionOffsetMin: Math.min(...outVideo.map((x) => x.cto)),
-      compositionOffsetMax: Math.max(...outVideo.map((x) => x.cto)),
-      keyframeSampleNumbers: outVideo.map((x, i) => x.sync ? i + 1 : null).filter(Boolean)
+      compositionOffsetMin: outVideo.reduce((n, x) => Math.min(n, x.cto), Infinity),
+      compositionOffsetMax: outVideo.reduce((n, x) => Math.max(n, x.cto), -Infinity),
+      keyframeCount: outVideo.filter((x) => x.sync).length,
+      keyframeSampleNumbers: outVideo.map((x, i) => x.sync && i < 5000 ? i + 1 : null).filter(Boolean)
     };
     diagnostics.status = 'completed';
     return out;
