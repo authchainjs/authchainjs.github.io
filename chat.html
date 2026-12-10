@@ -4802,9 +4802,11 @@
         const proceed = document.getElementById('btnContinueVideoDiagnostics');
         textarea.value = text;
         status.textContent = '';
+        popup.classList.remove('hidden');
         popup.style.display = 'flex';
         const finish = () => {
           popup.style.display = 'none';
+          popup.classList.add('hidden');
           copy.onclick = null;
           proceed.onclick = null;
           resolve();
@@ -4829,9 +4831,17 @@
      * Re-encode supported MP4/H.264 videos in a dedicated worker.
      * Any unsupported input or processing error returns the original file.
      */
+    let videoCompressionDiagnostic = '';
+
     async function compressVideoForTransfer(file) {
-      if (!(file instanceof Blob) || !/^video\/mp4(?:;|$)/i.test(file.type)) return file;
-      if (typeof Worker === 'undefined') return file;
+      if (!(file instanceof Blob) || !/^video\/mp4(?:;|$)/i.test(file.type)) {
+        videoCompressionDiagnostic = 'Skipped: input is not an MP4 Blob.';
+        return file;
+      }
+      if (typeof Worker === 'undefined') {
+        videoCompressionDiagnostic = 'Skipped: Web Worker is unavailable.';
+        return file;
+      }
       const targetHeight = file.size > MAX_MEDIA_BYTES ? 480 : 720;
       const id = `video_${Date.now()}_${Math.random().toString(36).slice(2)}`;
       let worker = null;
@@ -4856,8 +4866,14 @@
           };
           worker.postMessage({ id, file, targetHeight });
         });
-        return result.size > 0 && result.size < file.size ? result : file;
-      } catch (_) {
+        if (result.size > 0 && result.size < file.size) {
+          videoCompressionDiagnostic = 'Compressed successfully; worker returned a smaller MP4.';
+          return result;
+        }
+        videoCompressionDiagnostic = 'Original retained: worker output was empty or not smaller.';
+        return file;
+      } catch (error) {
+        videoCompressionDiagnostic = 'Compression failed: ' + String(error && error.message || error);
         return file;
       } finally {
         if (worker) worker.terminate();
@@ -4889,19 +4905,17 @@
 
       if (kind === 'video') {
         setToast('Preparando vídeo...');
+        videoCompressionDiagnostic = '';
         const compressed = await compressVideoForTransfer(file);
+        videoCompressionNote = videoCompressionDiagnostic || 'No compression diagnostic was produced.';
         if (compressed !== file) {
           finalBlob = compressed;
           finalMime = 'video/mp4';
           finalName = finalName.replace(/\.[^.]+$/, '') + '.mp4';
-          videoCompressionNote = 'Worker returned a smaller MP4.';
           const pct = Math.round((1 - compressed.size / file.size) * 100);
           setToast(`Vídeo otimizado (-${pct}%)`);
           setTimeout(() => setToast(''), 2500);
         } else {
-          videoCompressionNote = /^video\/mp4(?:;|$)/i.test(file.type)
-            ? 'Original retained: compressor unavailable, unsupported input, processing error, or output was not smaller.'
-            : 'Original retained: input is not video/mp4, so compression was skipped.';
           setToast('');
         }
       }
