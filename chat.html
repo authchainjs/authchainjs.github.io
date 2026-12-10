@@ -4446,6 +4446,12 @@
         return;
       }
 
+      if (kind === 'video' && file.size > MAX_TRANSFER_BYTES) {
+        setToast('Video is too large (max 1 GB).');
+        setTimeout(() => setToast(''), 2500);
+        return;
+      }
+
       let finalBlob = file;
       let finalMime = safeMime;
       let finalName = WalletStore.sanitizeFileName(file.name, 'arquivo');
