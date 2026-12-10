@@ -49,93 +49,6 @@ function toUint8Array(buf) {
 }
 
 
-function bytesToHex(bytes, limit = 512) {
-  return Array.from(bytes.subarray(0, limit), (x) => x.toString(16).padStart(2, '0')).join('');
-}
-
-function avcConfigSummary(config) {
-  if (!config || config.length < 6) return null;
-  const out = {
-    version: config[0],
-    profileIdc: config[1],
-    profileCompatibility: config[2],
-    levelIdc: config[3],
-    nalLengthSize: (config[4] & 3) + 1,
-    sps: [],
-    pps: []
-  };
-  let p = 6;
-  const spsCount = config[5] & 31;
-  for (let i = 0; i < spsCount && p + 2 <= config.length; i++) {
-    const n = (config[p] << 8) | config[p + 1];
-    p += 2;
-    if (!n || p + n > config.length) break;
-    out.sps.push({ length: n, hex: bytesToHex(config.subarray(p, p + n)) });
-    p += n;
-  }
-  if (p < config.length) {
-    const ppsCount = config[p++];
-    for (let i = 0; i < ppsCount && p + 2 <= config.length; i++) {
-      const n = (config[p] << 8) | config[p + 1];
-      p += 2;
-      if (!n || p + n > config.length) break;
-      out.pps.push({ length: n, hex: bytesToHex(config.subarray(p, p + n)) });
-      p += n;
-    }
-  }
-  return out;
-}
-
-function inspectAvcSample(data, lengthSize = 4) {
-  const counts = {};
-  const sliceTypes = { P: 0, B: 0, I: 0, SP: 0, SI: 0, unknown: 0 };
-  const units = [];
-  let p = 0;
-  while (p + lengthSize <= data.length && units.length < 128) {
-    let n = 0;
-    for (let i = 0; i < lengthSize; i++) n = n * 256 + data[p + i];
-    p += lengthSize;
-    if (!n || p + n > data.length) break;
-    const nal = data.subarray(p, p + n);
-    const type = nal[0] & 31;
-    counts[type] = (counts[type] || 0) + 1;
-    let sliceType = null;
-    if ((type === 1 || type === 5) && nal.length > 1) {
-      const rbsp = [];
-      for (let i = 1, zeros = 0; i < nal.length; i++) {
-        if (zeros >= 2 && nal[i] === 3) { zeros = 0; continue; }
-        rbsp.push(nal[i]);
-        zeros = nal[i] === 0 ? zeros + 1 : 0;
-      }
-      let bit = 0;
-      const readBit = () => {
-        if (bit >= rbsp.length * 8) return 0;
-        const value = (rbsp[bit >> 3] >> (7 - (bit & 7))) & 1;
-        bit++;
-        return value;
-      };
-      const readUE = () => {
-        let zeros = 0;
-        while (bit < rbsp.length * 8 && readBit() === 0 && zeros < 31) zeros++;
-        let value = 1;
-        for (let i = 0; i < zeros; i++) value = value * 2 + readBit();
-        return value - 1;
-      };
-      try {
-        readUE();
-        const code = readUE() % 5;
-        sliceType = ['P', 'B', 'I', 'SP', 'SI'][code];
-        sliceTypes[sliceType]++;
-      } catch (_) {
-        sliceTypes.unknown++;
-      }
-    }
-    units.push({ type, bytes: n, sliceType });
-    p += n;
-  }
-  return { nalUnitCounts: counts, sliceTypes, firstUnits: units.slice(0, 12) };
-}
-
 function box(type, ...parts) {
   const body = cat(...parts);
   return cat(u32(body.length + 8), ascii(type), body);
@@ -637,7 +550,7 @@ function waitForCodecQueue(codec, prop, maxDepth, getErr) {
   });
 }
 
-async function processVideo(file, targetHeight, progress, diagnostics) {
+async function processVideo(file, targetHeight, progress) {
   if (typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined') {
     throw Error('WebCodecs unavailable');
   }
@@ -705,36 +618,9 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
     codedHeight: video.height,
     description: avcBytes
   };
-  diagnostics.source = {
-    codec: video.codec,
-    width: video.width,
-    height: video.height,
-    timescale: video.timescale,
-    sampleCount: video.samples.length,
-    durationSeconds: video.samples.reduce((n, x) => n + x.duration, 0) / video.timescale,
-    syncSampleCount: video.samples.filter((x) => x.sync).length,
-    syncSampleIndexes: video.samples.map((x, i) => x.sync && i < 200 ? i + 1 : null).filter(Boolean),
-    avcConfig: avcConfigSummary(avcBytes),
-    decoderConfig
-  };
-  const sourceNal = {};
-  const sourceSliceTypes = { P: 0, B: 0, I: 0, SP: 0, SI: 0, unknown: 0 };
-  for (let i = 0; i < Math.min(30, video.samples.length); i++) {
-    const sample = video.samples[i];
-    const data = new Uint8Array(await file.slice(sample.offset, sample.offset + sample.size).arrayBuffer());
-    const info = inspectAvcSample(data, diagnostics.source.avcConfig ? diagnostics.source.avcConfig.nalLengthSize : 4);
-    for (const [type, count] of Object.entries(info.nalUnitCounts)) sourceNal[type] = (sourceNal[type] || 0) + count;
-    for (const [type, count] of Object.entries(info.sliceTypes)) sourceSliceTypes[type] += count;
-  }
-  diagnostics.source.first30SampleNalUnitCounts = sourceNal;
-  diagnostics.source.first30SampleSliceTypes = sourceSliceTypes;
   const decoderSupport = VideoDecoder.isConfigSupported
     ? await VideoDecoder.isConfigSupported(decoderConfig)
     : { supported: false, reason: 'isConfigSupported unavailable' };
-  diagnostics.source.decoderSupport = {
-    supported: !!decoderSupport.supported,
-    config: decoderSupport.config || null
-  };
   if (!decoderSupport.supported) throw Error('H.264 decoder configuration unsupported');
 
   const displayHeight = video.rotated ? video.width : video.height;
@@ -750,10 +636,6 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
   let encoderConfig = null;
   let codecError = null;
   let encodedInputCount = 0;
-  let decodedOutputCount = 0;
-  let encoderOutputCount = 0;
-  const encodedNalCounts = {};
-  const encodedSliceTypes = { P: 0, B: 0, I: 0, SP: 0, SI: 0, unknown: 0 };
 
   const encoder = new VideoEncoder({
     output: (chunk, meta) => {
@@ -765,11 +647,6 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
       }
       const data = new Uint8Array(chunk.byteLength);
       chunk.copyTo(data);
-      encoderOutputCount++;
-      const outputNalLengthSize = encoderConfig && encoderConfig.length >= 5 ? (encoderConfig[4] & 3) + 1 : 4;
-      const nalInfo = inspectAvcSample(data, outputNalLengthSize);
-      for (const [type, count] of Object.entries(nalInfo.nalUnitCounts)) encodedNalCounts[type] = (encodedNalCounts[type] || 0) + count;
-      for (const [type, count] of Object.entries(nalInfo.sliceTypes)) encodedSliceTypes[type] += count;
       output.push({
         data,
         timestamp: chunk.timestamp,
@@ -779,7 +656,6 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
       });
     },
     error: (e) => {
-      diagnostics.encoderError = { message: String(e && e.message || e), name: e && e.name || '', stack: e && e.stack || '' };
       codecError = codecError || e || Error('Video encoding error');
     }
   });
@@ -787,7 +663,6 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
   const codecCandidates = selectCodecCandidates(outW, outH, sourceFps);
   let chosen = null;
   const targetBitrate = Math.max(350000, Math.round(outW * outH * Math.max(1, sourceFps / 30) * 1.1));
-  diagnostics.encoder = { candidates: [], requested: null, output: null };
   for (const codec of codecCandidates) {
     const cfg = {
       codec,
@@ -799,19 +674,15 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
     };
     try {
       const support = await VideoEncoder.isConfigSupported(cfg);
-      diagnostics.encoder.candidates.push({ codec, supported: !!support.supported, config: support.config || null });
       if (support.supported) {
         chosen = support.config || cfg;
         break;
       }
     } catch (error) {
-      diagnostics.encoder.candidates.push({ codec, supported: false, error: String(error && error.message || error) });
     }
   }
   if (!chosen) throw Error('H.264 encoder configuration unsupported');
-  diagnostics.encoder.requested = chosen;
   encoder.configure(chosen);
-  diagnostics.encoder.stateAfterConfigure = encoder.state;
 
   const canvas = new OffscreenCanvas(outW, outH);
   const ctx = canvas.getContext('2d');
@@ -821,7 +692,6 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
     output: (frame) => {
       try {
         if (codecError) return;
-        decodedOutputCount++;
         ctx.drawImage(frame, 0, 0, outW, outH);
         const scaled = new VideoFrame(canvas, {
           timestamp: frame.timestamp,
@@ -841,7 +711,6 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
       }
     },
     error: (e) => {
-      diagnostics.decoderError = { message: String(e && e.message || e), name: e && e.name || '', stack: e && e.stack || '' };
       codecError = codecError || e || Error('Video decoding error');
     }
   });
@@ -878,18 +747,6 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
     await encoder.flush();
     if (codecError) throw codecError;
     if (!encoderConfig || !output.length) throw Error('Video encoding produced no output');
-    diagnostics.decoder = { decodedInputSamples: video.samples.length, decodedOutputFrames: decodedOutputCount, stateAfterFlush: decoder.state };
-    diagnostics.encoder.output = {
-      encodedChunks: encoderOutputCount,
-      keyChunks: output.filter((x) => x.type === 'key').length,
-      deltaChunks: output.filter((x) => x.type !== 'key').length,
-      nalUnitCounts: encodedNalCounts,
-      sliceTypes: encodedSliceTypes,
-      avcConfig: avcConfigSummary(encoderConfig),
-      configHex: bytesToHex(encoderConfig, 4096),
-      stateAfterFlush: encoder.state
-    };
-
     progress(65);
 
     // Keep encoder emission (decoding/DTS) order so B-frames, if any, stay valid.
@@ -1013,22 +870,8 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
     const mdatHeader = cat(u32(payloadSize + 8), ascii('mdat'));
     const out = new Blob([ftyp, moovOut, mdatHeader, ...payload], { type: 'video/mp4' });
     progress(100);
-    diagnostics.output = {
-      sizeBytes: out.size,
-      width: outW,
-      height: outH,
-      fps: sourceFps,
-      keyIntervalFrames: keyInterval,
-      sampleCount: outVideo.length,
-      compositionOffsetMin: outVideo.reduce((n, x) => Math.min(n, x.cto), Infinity),
-      compositionOffsetMax: outVideo.reduce((n, x) => Math.max(n, x.cto), -Infinity),
-      keyframeCount: outVideo.filter((x) => x.sync).length,
-      keyframeSampleNumbers: outVideo.map((x, i) => x.sync && i < 5000 ? i + 1 : null).filter(Boolean)
-    };
-    diagnostics.status = 'completed';
     return out;
   } finally {
-    diagnostics.finalStates = { decoder: decoder.state, encoder: encoder.state };
     try {
       if (decoder.state !== 'closed') decoder.close();
     } catch (_) {}
@@ -1040,23 +883,10 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
 
 self.onmessage = async (e) => {
   const { id, file, targetHeight } = e.data || {};
-  const diagnostics = {
-    browser: self.navigator && self.navigator.userAgent || '',
-    startedAt: new Date().toISOString(),
-    status: 'started'
-  };
   try {
-    const result = await processVideo(file, targetHeight, (p) => self.postMessage({ id, progress: p }), diagnostics);
-    diagnostics.finishedAt = new Date().toISOString();
-    self.postMessage({ id, ok: true, blob: result, diagnostics });
+    const result = await processVideo(file, targetHeight, (p) => self.postMessage({ id, progress: p }));
+    self.postMessage({ id, ok: true, blob: result });
   } catch (err) {
-    diagnostics.status = 'failed';
-    diagnostics.error = {
-      name: err && err.name || '',
-      message: String((err && err.message) || err),
-      stack: err && err.stack || ''
-    };
-    diagnostics.finishedAt = new Date().toISOString();
-    self.postMessage({ id, ok: false, error: String((err && err.message) || err), diagnostics });
+    self.postMessage({ id, ok: false, error: String((err && err.message) || err) });
   }
 };
