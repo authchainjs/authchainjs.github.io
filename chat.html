@@ -4454,14 +4454,17 @@
 
 
     const VOICE_CALL_TONES = {
-      incoming: 'https://cdn.jsdelivr.net/gh/subversivo58/subversivo58.github.io@main/assets/media/audio/filling-your-inbox.mp3',
-      outgoing: 'https://cdn.jsdelivr.net/gh/authchainjs/authchainjs.github.io@master/assets/audio/incallmanager-ringback.mp3',
-      ended: 'https://cdn.jsdelivr.net/gh/subversivo58/subversivo58.github.io@main/assets/media/audio/coins.mp3'
+      incoming: 'https://cdn.jsdelivr.net/gh/authchainjs/authchainjs.github.io@master/assets/audio/incoming-call.mp3',
+      outgoing: 'https://cdn.jsdelivr.net/gh/authchainjs/authchainjs.github.io@master/assets/audio/outgoing-call.mp3',
+      rejected: 'https://cdn.jsdelivr.net/gh/authchainjs/authchainjs.github.io@master/assets/audio/call-rejected.mp3',
+      ended: 'https://cdn.jsdelivr.net/gh/authchainjs/authchainjs.github.io@master/assets/audio/call-ended.mp3'
     };
     const voiceRingtoneAudio = new Audio();
     voiceRingtoneAudio.preload = 'auto';
     const voiceEndAudio = new Audio(VOICE_CALL_TONES.ended);
     voiceEndAudio.preload = 'auto';
+    const voiceRejectedAudio = new Audio(VOICE_CALL_TONES.rejected);
+    voiceRejectedAudio.preload = 'auto';
 
     function stopVoiceRingtone() {
       voiceRingtoneAudio.pause();
@@ -4472,7 +4475,7 @@
     function playVoiceRingtone(type) {
       stopVoiceRingtone();
       voiceRingtoneAudio.src = VOICE_CALL_TONES[type];
-      voiceRingtoneAudio.playbackRate = type === 'outgoing' ? 0.75 : 0.5;
+      voiceRingtoneAudio.playbackRate = 1;
       voiceRingtoneAudio.loop = true;
       voiceRingtoneAudio.play().catch(() => {});
     }
@@ -4481,6 +4484,20 @@
       stopVoiceRingtone();
       voiceEndAudio.currentTime = 0;
       voiceEndAudio.play().catch(() => {});
+    }
+
+    function playVoiceCallRejectedTone() {
+      stopVoiceRingtone();
+      voiceRejectedAudio.pause();
+      voiceRejectedAudio.currentTime = 0;
+      return new Promise(resolve => {
+        const finish = () => resolve();
+        voiceRejectedAudio.addEventListener('ended', finish, { once: true });
+        const playback = voiceRejectedAudio.play();
+        if (playback && typeof playback.catch === 'function') {
+          playback.catch(finish);
+        }
+      });
     }
 
     function getVoiceContact(peerId) {
@@ -4517,14 +4534,18 @@
       callButton.disabled = !contact || contact.status !== 'accepted';
     }
 
-    function finishVoiceCall({ notify = true, message = 'Call ended' } = {}) {
+    async function finishVoiceCall({
+      notify = true,
+      message = 'Call ended',
+      tone = 'ended',
+      signalAction = 'end'
+    } = {}) {
       if (!voiceCall) return;
       const call = voiceCall;
       voiceCall = null;
-      playVoiceCallEndTone();
       if (call.timeout) clearTimeout(call.timeout);
       if (notify && client && client.isPeerOpen(call.peerId)) {
-        try { client.sendData(call.peerId, { type: 'voice-call', action: 'end' }); } catch (_) {}
+        try { client.sendData(call.peerId, { type: 'voice-call', action: signalAction }); } catch (_) {}
       }
       if (call.localStream) call.localStream.getTracks().forEach(track => track.stop());
       const pc = client && client.peers.get(call.peerId);
@@ -4534,6 +4555,11 @@
             try { pc.removeTrack(sender); } catch (_) {}
           }
         });
+      }
+      if (tone === 'rejected') {
+        await playVoiceCallRejectedTone();
+      } else if (tone === 'ended') {
+        playVoiceCallEndTone();
       }
       stopVoiceCallUI();
       if (message) setToast(message);
@@ -4622,7 +4648,11 @@
         return;
       }
       if (action === 'reject') {
-        finishVoiceCall({ notify: false, message: 'Call declined' });
+        if (voiceCall.role === 'caller') {
+          await finishVoiceCall({ notify: false, message: 'Call declined', tone: 'rejected' });
+        } else {
+          await finishVoiceCall({ notify: false, message: 'Call declined', tone: 'none' });
+        }
         return;
       }
       if (action === 'offer' && voiceCall.role === 'callee') {
@@ -4707,7 +4737,12 @@
 
     document.getElementById('btnVoiceCall').onclick = startVoiceCall;
     document.getElementById('btnVoiceAccept').onclick = acceptVoiceCall;
-    document.getElementById('btnVoiceReject').onclick = () => finishVoiceCall({ notify: true, message: 'Call declined' });
+    document.getElementById('btnVoiceReject').onclick = () => finishVoiceCall({
+      notify: true,
+      message: 'Call declined',
+      tone: 'none',
+      signalAction: 'reject'
+    });
     document.getElementById('btnVoiceEnd').onclick = () => finishVoiceCall({ notify: true, message: 'Call ended' });
     document.getElementById('btnVoiceMute').onclick = () => {
       if (!voiceCall || !voiceCall.localStream) return;
