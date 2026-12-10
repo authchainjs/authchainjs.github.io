@@ -4763,6 +4763,7 @@
 
     async function readVideoDiagnostics(blob, originalFile, wasCompressed, compressionNote, workerDiagnostics, inspectOriginal = true, pipeline = {}) {
       const report = {
+        diagnosticsVersion: 'video-pipeline-full-2026-12-10-v1',
         generatedAt: new Date().toISOString(),
         browser: navigator.userAgent,
         pipeline,
