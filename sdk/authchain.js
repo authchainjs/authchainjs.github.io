@@ -1205,15 +1205,11 @@
             if (expectedContext && JSON.stringify(envelope.context) !== JSON.stringify(expectedContext)) {
                 throw new Error('The WebRTC negotiation context does not match.')
             }
-            if (scope.endsWith('-offer')) {
-                const replayKey = `${scope}:${from}:${envelope.context.nonce}`
-                if (this.seenPeerNegotiations.has(replayKey)) {
-                    throw new Error('The WebRTC offer nonce has already been used.')
-                }
-                this.seenPeerNegotiations.add(replayKey)
-                if (this.seenPeerNegotiations.size > 2048) {
-                    this.seenPeerNegotiations.delete(this.seenPeerNegotiations.values().next().value)
-                }
+            const replayKey = scope.endsWith('-offer')
+                ? `${scope}:${from}:${envelope.context.nonce}`
+                : null
+            if (replayKey && this.seenPeerNegotiations.has(replayKey)) {
+                throw new Error('The WebRTC offer nonce has already been used.')
             }
             const response = await fetch(`${this.serverUrl}/api/keys/${encodeURIComponent(from)}`)
             if (!response.ok) throw new Error('The peer public key could not be resolved from the blockchain.')
@@ -1228,6 +1224,12 @@
             ])
             if (!await AuthChainClient.verifyPayload(data.publicKey, payload, envelope.signature)) {
                 throw new Error('The WebRTC SDP signature is invalid.')
+            }
+            if (replayKey) {
+                this.seenPeerNegotiations.add(replayKey)
+                if (this.seenPeerNegotiations.size > 2048) {
+                    this.seenPeerNegotiations.delete(this.seenPeerNegotiations.values().next().value)
+                }
             }
             return envelope.description
         }
@@ -1245,6 +1247,9 @@
             return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
         }
 
+        /**
+         * Establish a WebRTC data-channel connection to a peer identity.
+         */
     async connectToPeer(targetId, { channelLabel = 'authchain-data' } = {}) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 throw new Error('WebSocket is not connected.')
