@@ -4509,7 +4509,7 @@
     async function waitForVoiceDataChannel(peerId) {
       if (client && client.isPeerOpen(peerId)) return;
       if (!client || !client.isConnected()) throw new Error('Signaling is not connected.');
-      await maybeConnectToPeer(peerId, { force: true });
+      await maybeConnectToPeer(peerId);
       const deadline = Date.now() + 20000;
       while (Date.now() < deadline) {
         if (!client || !client.isConnected()) throw new Error('Signaling connection was lost.');
@@ -4589,9 +4589,12 @@
         return;
       }
       if (action === 'offer' && voiceCall.role === 'callee') {
-        const pc = await addVoiceTracks(peerId);
+        const pc = client.peers.get(peerId);
+        if (!pc) throw new Error('Peer connection was closed.');
+        attachVoicePeerHandlers(peerId);
         await pc.setRemoteDescription(new RTCSessionDescription(message.description));
         await client._drainPendingCandidates(peerId, pc);
+        await addVoiceTracks(peerId);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         client.sendData(peerId, { type: 'voice-call', action: 'answer', description: pc.localDescription });
@@ -4619,11 +4622,13 @@
       const peerId = activePeerId;
       const contact = findContact(peerId);
       if (!contact || contact.status !== 'accepted') {
+        callButton.disabled = false;
         setToast('Voice calls are available for accepted contacts.');
         setTimeout(() => setToast(''), 2500);
         return;
       }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        callButton.disabled = false;
         setToast('Microphone access is not available in this browser.');
         setTimeout(() => setToast(''), 2500);
         return;
