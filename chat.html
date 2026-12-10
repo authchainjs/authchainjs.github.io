@@ -4492,8 +4492,10 @@
 
     function stopVoiceRingtone() {
       voiceRingtoneAudio.pause();
-      voiceRingtoneAudio.currentTime = 0;
       voiceRingtoneAudio.loop = false;
+      voiceRingtoneAudio.currentTime = 0;
+      voiceRingtoneAudio.removeAttribute('src');
+      voiceRingtoneAudio.load();
     }
 
     function playVoiceRingtone(type) {
@@ -4544,6 +4546,7 @@
     }
 
     function stopVoiceCallUI() {
+      stopVoiceRingtone();
       if (voiceCallTimer) clearInterval(voiceCallTimer);
       voiceCallTimer = null;
       voiceCallStartedAt = 0;
@@ -4568,6 +4571,7 @@
       const call = voiceCall;
       const wasEstablished = call.status === 'connecting' || call.status === 'active';
       if (tone === 'auto') tone = wasEstablished ? 'ended' : 'none';
+      stopVoiceRingtone();
       voiceCall = null;
       if (call.timeout) clearTimeout(call.timeout);
       if (notify && client && client.isPeerOpen(call.peerId)) {
