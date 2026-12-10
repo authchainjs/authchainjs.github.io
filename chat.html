@@ -3194,7 +3194,8 @@
         stopLocalTyping(localTypingPeerId);
       }
       activePeerId = nextPeerId;
-      document.getElementById('btnVoiceCall').disabled = !activePeerId || Boolean(voiceCall);
+      const activeContact = findContact(activePeerId);
+      document.getElementById('btnVoiceCall').disabled = !activeContact || activeContact.status !== 'accepted' || Boolean(voiceCall);
       document.getElementById('chatWorkspace').setAttribute('data-mobile-view', 'thread');
       renderContactsSidebar();
       renderThread();
@@ -4063,7 +4064,8 @@
       });
 
       syncSelfStatusUI();
-      document.getElementById('btnVoiceCall').disabled = !activePeerId;
+      const selectedContact = activePeerId ? findContact(activePeerId) : null;
+      document.getElementById('btnVoiceCall').disabled = !selectedContact || selectedContact.status !== 'accepted';
       try {
         await connectSignalingClient();
       } catch (_) {
@@ -4477,6 +4479,9 @@
       document.getElementById('voiceCallOverlay').classList.add('hidden');
       document.getElementById('voiceCallDuration').textContent = '';
       document.getElementById('btnVoiceMute').classList.remove('muted');
+      const callButton = document.getElementById('btnVoiceCall');
+      const contact = activePeerId ? findContact(activePeerId) : null;
+      callButton.disabled = !contact || contact.status !== 'accepted';
     }
 
     function finishVoiceCall({ notify = true, message = 'Call ended' } = {}) {
@@ -4608,6 +4613,9 @@
 
     async function startVoiceCall() {
       if (!activePeerId || !client || voiceCall) return;
+      const callButton = document.getElementById('btnVoiceCall');
+      callButton.disabled = true;
+      let localStream = null;
       const peerId = activePeerId;
       const contact = findContact(peerId);
       if (!contact || contact.status !== 'accepted') {
@@ -4621,7 +4629,7 @@
         return;
       }
       try {
-        const localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
         await waitForVoiceDataChannel(peerId);
         voiceCall = { peerId, role: 'caller', status: 'calling', localStream };
         attachVoicePeerHandlers(peerId);
@@ -4630,8 +4638,10 @@
         voiceCall.timeout = setTimeout(() => finishVoiceCall({ notify: true, message: 'No answer' }), 45000);
       } catch (error) {
         if (voiceCall && voiceCall.localStream) voiceCall.localStream.getTracks().forEach(track => track.stop());
+        else if (localStream) localStream.getTracks().forEach(track => track.stop());
         voiceCall = null;
         stopVoiceCallUI();
+        callButton.disabled = !activePeerId || !findContact(activePeerId) || findContact(activePeerId).status !== 'accepted';
         setToast(error && error.message ? error.message : 'Could not start the voice call.');
         setTimeout(() => setToast(''), 3000);
       }
