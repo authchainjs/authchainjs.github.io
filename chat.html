@@ -4670,6 +4670,7 @@
       if (action === 'accept' && voiceCall.role === 'caller') {
         stopVoiceRingtone();
         if (voiceCall.timeout) clearTimeout(voiceCall.timeout);
+        voiceCall.status = 'connecting';
         await beginVoiceOffer(peerId);
         return;
       }
