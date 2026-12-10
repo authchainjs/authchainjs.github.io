@@ -2048,18 +2048,42 @@
 
     async function getVideoDiagnosticData(message, video) {
       const unavailable = 'Não disponível';
-      let fileBlob = message.blob instanceof Blob ? message.blob : null;
-      if (!fileBlob && typeof message.dataUrl === 'string') {
+      const sourceMessage = { ...(message || {}) };
+
+      // Outgoing messages may be rendered from a lightweight cached record.
+      // Recover the persisted Blob before inspecting the video.
+      if (!(sourceMessage.blob instanceof Blob) && sourceMessage.msgId && WalletStore.messages && WalletStore.messages.get) {
         try {
-          const response = await fetch(message.dataUrl);
-          fileBlob = await response.blob();
+          const storedMessage = await WalletStore.messages.get(sourceMessage.msgId);
+          if (storedMessage) {
+            if (storedMessage.blob instanceof Blob) sourceMessage.blob = storedMessage.blob;
+            if (!sourceMessage.dataUrl && storedMessage.dataUrl) sourceMessage.dataUrl = storedMessage.dataUrl;
+            if (!sourceMessage.fileName && storedMessage.fileName) sourceMessage.fileName = storedMessage.fileName;
+            if (!sourceMessage.mimeType && storedMessage.mimeType) sourceMessage.mimeType = storedMessage.mimeType;
+          }
         } catch (_) {}
       }
-      const actualBlobMime = message.blob instanceof Blob ? message.blob.type : unavailable;
+
+      let fileBlob = sourceMessage.blob instanceof Blob ? sourceMessage.blob : null;
+      if (!fileBlob && typeof sourceMessage.dataUrl === 'string') {
+        try {
+          const response = await fetch(sourceMessage.dataUrl);
+          if (response.ok) fileBlob = await response.blob();
+        } catch (_) {}
+      }
+      // The media element is the final fallback for either sent or received videos.
+      if (!fileBlob && video && (video.currentSrc || video.src)) {
+        try {
+          const response = await fetch(video.currentSrc || video.src);
+          if (response.ok) fileBlob = await response.blob();
+        } catch (_) {}
+      }
+
+      const actualBlobMime = sourceMessage.blob instanceof Blob ? sourceMessage.blob.type : unavailable;
       const fields = [
-        ['Nome do arquivo', message.fileName || unavailable],
-        ['MIME registrado na mensagem', message.mimeType || unavailable],
-        ['MIME do Blob', actualBlobMime || (message.blob instanceof Blob ? '(vazio)' : unavailable)],
+        ['Nome do arquivo', sourceMessage.fileName || unavailable],
+        ['MIME registrado na mensagem', sourceMessage.mimeType || unavailable],
+        ['MIME do Blob', actualBlobMime || (sourceMessage.blob instanceof Blob ? '(vazio)' : unavailable)],
         ['Tamanho', fileBlob ? fileBlob.size.toLocaleString('pt-BR') + ' bytes (' + (fileBlob.size / 1048576).toFixed(2) + ' MB)' : unavailable],
         ['Contêiner', unavailable],
         ['Codec de vídeo', unavailable],
