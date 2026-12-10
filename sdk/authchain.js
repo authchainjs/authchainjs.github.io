@@ -1695,6 +1695,7 @@
      * Release peer connection resources and optionally discard queued ICE candidates.
      */
     _cleanupPeer(remoteId, { clearCandidates = true } = {}) {
+            this.pendingNegotiations.delete(String(remoteId || '').toLowerCase())
             this._pruneIncomingChunks(remoteId)
             const stallTimer = this.peerConnectTimers.get(remoteId)
             if (stallTimer) {
