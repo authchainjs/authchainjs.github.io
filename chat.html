@@ -4462,7 +4462,7 @@
         if (compressed !== file) {
           finalBlob = compressed;
           finalMime = 'video/mp4';
-          finalName = finalName.replace(/\\.[^.]+$/, '') + '.mp4';
+          finalName = finalName.replace(/\.[^.]+$/, '') + '.mp4';
           const pct = Math.round((1 - compressed.size / file.size) * 100);
           setToast(`Vídeo otimizado (-${pct}%)`);
           setTimeout(() => setToast(''), 2500);
