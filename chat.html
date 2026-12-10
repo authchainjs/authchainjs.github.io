@@ -2236,6 +2236,14 @@
       return WalletStore.messages.save(encrypted);
     }
 
+    async function restoreMessageFromStorage(message, peerId = '') {
+      const restored = await decryptMessageFromStorage(message, peerId);
+      if (message && message.storageVersion !== 1 && message.kind !== 'call' && keyBundle) {
+        await saveMessageToStorage(restored);
+      }
+      return restored;
+    }
+
     async function hydrateMessageCaches() {
       const outboxItems = await WalletStore.outbox.list();
       outboxPeerIds = new Set(outboxItems.map(item => item.toId).filter(Boolean));
@@ -2275,7 +2283,7 @@
       }
       const res = await WalletStore.messages.listRecentByPeer(peerId, THREAD_PAGE_SIZE);
       const rawList = (res && Array.isArray(res.items) ? res.items : []);
-      const list = await Promise.all(rawList.map(message => decryptMessageFromStorage(message, peerId)));
+      const list = await Promise.all(rawList.map(message => restoreMessageFromStorage(message, peerId)));
       list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
       threadMessagesCache.set(peerId, list);
       threadHasMoreByPeer.set(peerId, Boolean(res && res.hasMore));
@@ -2299,7 +2307,7 @@
         const res = await WalletStore.messages.listRecentByPeer(peerId, THREAD_PAGE_SIZE, oldestCreatedAt, excludeIds);
         const olderRaw = (res && Array.isArray(res.items) ? res.items : [])
           .filter(m => !excludeIds.has(m.msgId));
-        const older = await Promise.all(olderRaw.map(message => decryptMessageFromStorage(message, peerId)));
+        const older = await Promise.all(olderRaw.map(message => restoreMessageFromStorage(message, peerId)));
         threadHasMoreByPeer.set(peerId, Boolean(res && res.hasMore));
         if (older.length) {
           const merged = [...older, ...current].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
@@ -4280,7 +4288,7 @@
               const chunkCount = await WalletStore.mediaChunks.count(transferId);
               if (chunkCount !== msg.total) return;
               const storedChunks = await WalletStore.mediaChunks.list(transferId);
-              const chunks = await Promise.all(storedChunks.map(chunk => decryptMessageFromStorage(chunk, normPeer)));
+              const chunks = await Promise.all(storedChunks.map(chunk => restoreMessageFromStorage(chunk, normPeer)));
               for (let i = 0; i < msg.total; i++) {
                 if (!chunks[i] || chunks[i].index !== i || chunks[i].total !== msg.total) return;
               }
