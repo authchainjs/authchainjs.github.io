@@ -2014,7 +2014,7 @@
             result.videoCodec = entryType || 'Não disponível';
             const entrySize = view.getUint32(entryStart);
             if (entryType === 'avc1' || entryType === 'avc3') {
-              const childStart = entryStart + 86;
+              const childStart = entryStart + 78;
               const childBoxes = findBoxes(childStart, Math.min(entryStart + entrySize, stsd.end), ['avcC']);
               if (childBoxes.length && childBoxes[0].start + 4 <= childBoxes[0].end) {
                 const p = childBoxes[0].start;
