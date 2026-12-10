@@ -1536,10 +1536,10 @@ body {
       line-height: 0;
     }
 
+    .wa-video-fullscreen-btn,
     .wa-video-info-btn {
       position: absolute;
       top: 9px;
-      right: 9px;
       z-index: 2;
       width: 30px;
       height: 30px;
@@ -1548,12 +1548,23 @@ body {
       border-radius: 50%;
       background: rgba(15, 23, 42, 0.78);
       color: #fff;
+      cursor: pointer;
+      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .wa-video-fullscreen-btn {
+      left: 9px;
+    }
+
+    .wa-video-info-btn {
+      right: 9px;
       font-size: 20px;
       font-weight: 700;
       line-height: 28px;
       text-align: center;
-      cursor: pointer;
-      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
     }
 
     .wa-video-diagnostics-overlay {
