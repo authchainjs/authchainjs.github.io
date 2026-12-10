@@ -2961,6 +2961,7 @@
             sizeLabel.textContent = formatVideoFileSize(
               m.blob instanceof Blob ? m.blob.size : estimateDataUrlSize(m.dataUrl)
             );
+            meta.classList.add('wa-bubble-meta-video');
             meta.insertBefore(sizeLabel, meta.firstChild);
 
             if (!(m.blob instanceof Blob) && !m.dataUrl) {
