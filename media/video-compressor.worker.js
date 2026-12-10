@@ -668,7 +668,7 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
   for (let i = 0; i < Math.min(30, video.samples.length); i++) {
     const sample = video.samples[i];
     const data = new Uint8Array(await file.slice(sample.offset, sample.offset + sample.size).arrayBuffer());
-    const info = inspectAvcSample(data, diagnostics.source.avcConfig.nalLengthSize);
+    const info = inspectAvcSample(data, diagnostics.source.avcConfig ? diagnostics.source.avcConfig.nalLengthSize : 4);
     for (const [type, count] of Object.entries(info.nalUnitCounts)) sourceNal[type] = (sourceNal[type] || 0) + count;
     for (const [type, count] of Object.entries(info.sliceTypes)) sourceSliceTypes[type] += count;
   }
