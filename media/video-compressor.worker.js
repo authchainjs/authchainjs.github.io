@@ -693,14 +693,18 @@ async function processVideo(file, targetHeight, progress) {
     progress(65);
 
     // Keep encoder emission (decoding/DTS) order so B-frames, if any, stay valid.
-    const sortedPtsUs = output.map((x) => x.timestamp).sort((a, b) => a - b);
-    const firstPtsUs = sortedPtsUs[0];
-    const dtsTickDurations = output.map((x, i) => {
-      const nextPts = i + 1 < sortedPtsUs.length ? sortedPtsUs[i + 1] : null;
-      const durUs = nextPts !== null && nextPts > sortedPtsUs[i]
-        ? nextPts - sortedPtsUs[i]
-        : (x.duration || Math.round(1e6 / sourceFps));
-      return Math.max(1, Math.round((durUs * video.timescale) / 1e6));
+    const sortedByPts = output.slice().sort((a, b) => a.timestamp - b.timestamp);
+    const firstPtsUs = sortedByPts[0].timestamp;
+    const lastPtsSample = sortedByPts[sortedByPts.length - 1];
+    const lastPtsDurUs = lastPtsSample.duration || Math.round(1e6 / sourceFps);
+    const sortedPtsTicks = sortedByPts.map((x) =>
+      Math.round(((x.timestamp - firstPtsUs) * video.timescale) / 1e6)
+    );
+    const dtsTickDurations = sortedPtsTicks.map((ticks, i) => {
+      if (i + 1 < sortedPtsTicks.length) {
+        return Math.max(1, sortedPtsTicks[i + 1] - ticks);
+      }
+      return Math.max(1, Math.round((lastPtsDurUs * video.timescale) / 1e6));
     });
 
     let runningDtsTicks = 0;
