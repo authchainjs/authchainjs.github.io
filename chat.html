@@ -4854,14 +4854,43 @@
                     const profile = bytes[avcC.data + 1].toString(16).padStart(2, '0');
                     const compat = bytes[avcC.data + 2].toString(16).padStart(2, '0');
                     const level = bytes[avcC.data + 3].toString(16).padStart(2, '0');
+                    const nalLengthSize = (bytes[avcC.data + 4] & 3) + 1;
+                    const sps = [];
+                    const pps = [];
+                    let configOffset = avcC.data + 6;
+                    const spsCount = bytes[avcC.data + 5] & 31;
+                    for (let i = 0; i < spsCount && configOffset + 2 <= avcC.end; i++) {
+                      const length = view.getUint16(configOffset, false);
+                      configOffset += 2;
+                      if (!length || configOffset + length > avcC.end) break;
+                      sps.push({
+                        length,
+                        hex: Array.from(bytes.subarray(configOffset, configOffset + length), (x) => x.toString(16).padStart(2, '0')).join('')
+                      });
+                      configOffset += length;
+                    }
+                    const ppsCount = configOffset < avcC.end ? bytes[configOffset++] : 0;
+                    for (let i = 0; i < ppsCount && configOffset + 2 <= avcC.end; i++) {
+                      const length = view.getUint16(configOffset, false);
+                      configOffset += 2;
+                      if (!length || configOffset + length > avcC.end) break;
+                      pps.push({
+                        length,
+                        hex: Array.from(bytes.subarray(configOffset, configOffset + length), (x) => x.toString(16).padStart(2, '0')).join('')
+                      });
+                      configOffset += length;
+                    }
                     track.h264 = {
                       codec: 'avc1.' + profile + compat + level,
                       profileIdc: '0x' + profile,
                       profileCompatibility: '0x' + compat,
                       levelIdc: '0x' + level,
                       avcCVersion: bytes[avcC.data],
-                      nalLengthSize: (bytes[avcC.data + 4] & 3) + 1,
-                      spsCount: bytes[avcC.data + 5] & 31
+                      nalLengthSize,
+                      spsCount,
+                      ppsCount,
+                      sps,
+                      pps
                     };
                   }
                 }
@@ -4904,6 +4933,110 @@
                 if (info.entryCount > 100) info.truncatedEntries = info.entryCount - 100;
               }
               track.sampleTables[name] = info;
+            }
+            if (track.handler === 'vide' && track.h264) {
+              const stsz = list.find((x) => x.type === 'stsz');
+              const stsc = list.find((x) => x.type === 'stsc');
+              const chunkOffsets = list.find((x) => x.type === 'stco' || x.type === 'co64');
+              if (stsz && stsc && chunkOffsets) {
+                const constantSize = view.getUint32(stsz.data + 4, false);
+                const sampleCount = view.getUint32(stsz.data + 8, false);
+                const sizes = [];
+                if (constantSize) {
+                  for (let i = 0; i < sampleCount; i++) sizes.push(constantSize);
+                } else {
+                  for (let i = 0, p = stsz.data + 12; i < sampleCount && p + 4 <= stsz.end; i++, p += 4) {
+                    sizes.push(view.getUint32(p, false));
+                  }
+                }
+                const chunkCount = view.getUint32(chunkOffsets.data + 4, false);
+                const chunkStep = chunkOffsets.type === 'co64' ? 8 : 4;
+                const offsets = [];
+                for (let i = 0, p = chunkOffsets.data + 8; i < chunkCount && p + chunkStep <= chunkOffsets.end; i++, p += chunkStep) {
+                  offsets.push(chunkOffsets.type === 'co64'
+                    ? view.getUint32(p, false) * 4294967296 + view.getUint32(p + 4, false)
+                    : view.getUint32(p, false));
+                }
+                const maps = [];
+                const mapCount = view.getUint32(stsc.data + 4, false);
+                for (let i = 0, p = stsc.data + 8; i < mapCount && p + 12 <= stsc.end; i++, p += 12) {
+                  maps.push({
+                    firstChunk: view.getUint32(p, false),
+                    samplesPerChunk: view.getUint32(p + 4, false)
+                  });
+                }
+                const sampleNalCounts = {};
+                const sampleSliceTypes = { P: 0, B: 0, I: 0, SP: 0, SI: 0, unknown: 0 };
+                const sampleDetails = [];
+                let sampleIndex = 0;
+                for (let chunkIndex = 0; chunkIndex < offsets.length && sampleIndex < sizes.length && sampleDetails.length < 30; chunkIndex++) {
+                  let map = maps[0];
+                  for (const candidate of maps) {
+                    if (candidate.firstChunk <= chunkIndex + 1) map = candidate;
+                    else break;
+                  }
+                  if (!map) break;
+                  let offset = offsets[chunkIndex];
+                  for (let j = 0; j < map.samplesPerChunk && sampleIndex < sizes.length && sampleDetails.length < 30; j++, sampleIndex++) {
+                    const size = sizes[sampleIndex];
+                    if (offset + size > bytes.length) break;
+                    const sample = bytes.subarray(offset, offset + size);
+                    const nalCounts = {};
+                    const nalUnits = [];
+                    let cursor = 0;
+                    while (cursor + track.h264.nalLengthSize <= sample.length && nalUnits.length < 64) {
+                      let nalSize = 0;
+                      for (let k = 0; k < track.h264.nalLengthSize; k++) nalSize = nalSize * 256 + sample[cursor + k];
+                      cursor += track.h264.nalLengthSize;
+                      if (!nalSize || cursor + nalSize > sample.length) break;
+                      const nal = sample.subarray(cursor, cursor + nalSize);
+                      const nalType = nal[0] & 31;
+                      nalCounts[nalType] = (nalCounts[nalType] || 0) + 1;
+                      nalUnits.push({ type: nalType, bytes: nalSize });
+                      if ((nalType === 1 || nalType === 5) && nal.length > 1) {
+                        const rbsp = [];
+                        for (let k = 1, zeros = 0; k < nal.length; k++) {
+                          if (zeros >= 2 && nal[k] === 3) { zeros = 0; continue; }
+                          rbsp.push(nal[k]);
+                          zeros = nal[k] === 0 ? zeros + 1 : 0;
+                        }
+                        let bit = 0;
+                        const readBit = () => {
+                          if (bit >= rbsp.length * 8) return 0;
+                          const value = (rbsp[bit >> 3] >> (7 - (bit & 7))) & 1;
+                          bit++;
+                          return value;
+                        };
+                        const readUE = () => {
+                          let zeros = 0;
+                          while (bit < rbsp.length * 8 && readBit() === 0 && zeros < 31) zeros++;
+                          let value = 1;
+                          for (let n = 0; n < zeros; n++) value = value * 2 + readBit();
+                          return value - 1;
+                        };
+                        try {
+                          readUE();
+                          const sliceType = ['P', 'B', 'I', 'SP', 'SI'][readUE() % 5];
+                          sampleSliceTypes[sliceType]++;
+                        } catch (_) {
+                          sampleSliceTypes.unknown++;
+                        }
+                      }
+                      cursor += nalSize;
+                    }
+                    for (const [type, count] of Object.entries(nalCounts)) sampleNalCounts[type] = (sampleNalCounts[type] || 0) + count;
+                    sampleDetails.push({ sampleNumber: sampleIndex + 1, sizeBytes: size, nalUnitCounts: nalCounts, nalUnits: nalUnits.slice(0, 8) });
+                    offset += size;
+                  }
+                }
+                track.sampleInspection = {
+                  inspectedSamples: sampleDetails.length,
+                  totalSamples: sampleCount,
+                  nalUnitCounts: sampleNalCounts,
+                  sliceTypes: sampleSliceTypes,
+                  firstSamples: sampleDetails
+                };
+              }
             }
           }
           report.mp4.tracks.push(track);
