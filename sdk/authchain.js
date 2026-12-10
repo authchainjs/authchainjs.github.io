@@ -204,6 +204,7 @@
             this.wsUrl = options.wsUrl || defaultWs
             this.signingKey = options.signingKey || null
             this.pendingNegotiations = new Map()
+            this.seenPeerNegotiations = new Set()
             this.iceServers = options.iceServers || globalIceServers || [
                 { urls: 'stun:stun.l.google.com:19302' },
                 { urls: 'stun:stun1.l.google.com:19302' },
@@ -1194,8 +1195,25 @@
                 !envelope.signature) {
                 throw new Error('Invalid or incomplete signed WebRTC description.')
             }
+            if (!envelope.context || typeof envelope.context !== 'object' ||
+                !/^[0-9a-f]{64}$/.test(String(envelope.context.nonce || ''))) {
+                throw new Error('The WebRTC negotiation nonce is invalid.')
+            }
+            if (scope.endsWith('-answer') && !/^[0-9a-f]{64}$/.test(String(envelope.context.offerHash || ''))) {
+                throw new Error('The signed offer binding is invalid.')
+            }
             if (expectedContext && JSON.stringify(envelope.context) !== JSON.stringify(expectedContext)) {
                 throw new Error('The WebRTC negotiation context does not match.')
+            }
+            if (scope.endsWith('-offer')) {
+                const replayKey = `${scope}:${from}:${envelope.context.nonce}`
+                if (this.seenPeerNegotiations.has(replayKey)) {
+                    throw new Error('The WebRTC offer nonce has already been used.')
+                }
+                this.seenPeerNegotiations.add(replayKey)
+                if (this.seenPeerNegotiations.size > 2048) {
+                    this.seenPeerNegotiations.delete(this.seenPeerNegotiations.values().next().value)
+                }
             }
             const response = await fetch(`${this.serverUrl}/api/keys/${encodeURIComponent(from)}`)
             if (!response.ok) throw new Error('The peer public key could not be resolved from the blockchain.')
