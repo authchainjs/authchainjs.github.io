@@ -1960,20 +1960,23 @@
     }
 
     async function enterVideoFullscreen(video) {
-      if (!video) return;
+      if (!video) return false;
       try {
         if (typeof video.requestFullscreen === 'function') {
           await video.requestFullscreen();
-        } else if (typeof video.webkitEnterFullscreen === 'function') {
-          video.webkitEnterFullscreen();
-        } else {
-          setToast('Tela cheia não disponível neste navegador.');
-          setTimeout(() => setToast(''), 2500);
+          return true;
         }
+        if (typeof video.webkitEnterFullscreen === 'function') {
+          video.webkitEnterFullscreen();
+          return true;
+        }
+        setToast('Tela cheia não disponível neste navegador.');
+        setTimeout(() => setToast(''), 2500);
       } catch (_) {
         setToast('Não foi possível abrir o vídeo em tela cheia.');
         setTimeout(() => setToast(''), 2500);
       }
+      return false;
     }
 
     function formatVideoFileSize(bytes) {
@@ -2932,24 +2935,32 @@
             videoWrap.className = 'wa-video-wrap';
 
             const video = document.createElement('video');
-            video.controls = true;
+            video.controls = false;
             video.src = safeVideoUrl;
             video.style.maxWidth = '100%';
             video.style.maxHeight = '240px';
             video.style.borderRadius = '8px';
             video.style.display = 'block';
-
-            const fullscreenBtn = document.createElement('button');
-            fullscreenBtn.type = 'button';
-            fullscreenBtn.className = 'wa-video-fullscreen-btn';
-            fullscreenBtn.title = 'Abrir vídeo em tela cheia';
-            fullscreenBtn.setAttribute('aria-label', 'Abrir vídeo em tela cheia');
-            fullscreenBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
-            fullscreenBtn.addEventListener('pointerdown', event => event.stopPropagation());
-            fullscreenBtn.addEventListener('click', event => {
+            video.style.cursor = 'pointer';
+            video.setAttribute('aria-label', 'Abrir vídeo em tela cheia');
+            video.addEventListener('click', async event => {
               event.preventDefault();
               event.stopPropagation();
-              enterVideoFullscreen(video);
+              video.controls = true;
+              const onFullscreenChange = () => {
+                if (document.fullscreenElement === video) return;
+                video.controls = false;
+                document.removeEventListener('fullscreenchange', onFullscreenChange);
+              };
+              document.addEventListener('fullscreenchange', onFullscreenChange);
+              video.addEventListener('webkitendfullscreen', () => {
+                video.controls = false;
+              }, { once: true });
+              const opened = await enterVideoFullscreen(video);
+              if (!opened) {
+                video.controls = false;
+                document.removeEventListener('fullscreenchange', onFullscreenChange);
+              }
             });
 
             const videoMeta = document.createElement('div');
@@ -2981,7 +2992,6 @@
             }
 
             videoWrap.appendChild(video);
-            videoWrap.appendChild(fullscreenBtn);
             videoMeta.append(sizeLabel, durationLabel);
             bubble.append(videoWrap, videoMeta);
           } else {
