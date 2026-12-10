@@ -4719,7 +4719,7 @@
               return;
             }
             clearTimeout(timeout);
-            if (data.ok && data.blob instanceof Blob) resolve({ blob: data.blob, diagnostics: data.diagnostics || null });
+            if (data.ok && data.blob instanceof Blob) resolve(data.blob);
             else reject(new Error(data.error || 'Video compression failed.'));
           };
           worker.onerror = (event) => {
@@ -4728,8 +4728,8 @@
           };
           worker.postMessage({ id, file, targetHeight });
         });
-        if (result.blob.size > 0 && result.blob.size < file.size) {
-          return result.blob;
+        if (result.size > 0 && result.size < file.size) {
+          return result;
         }
         return file;
       } catch (error) {
