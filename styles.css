@@ -2088,3 +2088,63 @@ body {
   .wa-voice-panel { min-height: 78vh; }
   .wa-voice-avatar { width: 118px; height: 118px; }
 }
+
+
+/* Peer-to-peer audio and video calling */
+.wa-voice-video-stage {
+  position: relative;
+  width: min(100%, 760px);
+  min-height: 220px;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #050b10;
+  box-shadow: 0 16px 48px rgba(0,0,0,.3);
+}
+.wa-voice-video-stage video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 220px;
+  object-fit: cover;
+  background: #050b10;
+}
+#voiceLocalVideo {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: clamp(88px, 23%, 170px);
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 3 / 4;
+  border: 2px solid rgba(255,255,255,.85);
+  border-radius: 12px;
+  box-shadow: 0 4px 18px rgba(0,0,0,.35);
+  transform: scaleX(-1);
+}
+.wa-voice-camera-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  color: #cbd5e1;
+  font-size: 12px;
+}
+.wa-voice-choice-btn {
+  border: 1px solid rgba(255,255,255,.28);
+  border-radius: 24px;
+  padding: 10px 18px;
+  color: #fff;
+  background: rgba(255,255,255,.1);
+  font: inherit;
+  cursor: pointer;
+}
+.wa-voice-choice-btn.selected { background: #166534; border-color: #22c55e; }
+.wa-voice-control.muted { background: #64748b; }
+@media (max-width: 820px) {
+  .wa-voice-video-stage { width: 100%; min-height: 240px; aspect-ratio: 3 / 4; }
+  .wa-voice-video-stage video { min-height: 240px; }
+  .wa-voice-panel { width: 100%; gap: 14px; }
+  .wa-voice-actions { gap: 14px; margin-top: 18px; flex-wrap: wrap; }
+  .wa-voice-control { width: 56px; height: 56px; }
+}

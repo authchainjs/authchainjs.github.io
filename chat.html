@@ -12,7 +12,7 @@
   <link rel="icon" href="./authchainjs.ico" sizes="any" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AuthChainJS — Messenger</title>
-  <link rel="stylesheet" href="./styles.css?v=20261210-contact-share-avatars" />
+  <link rel="stylesheet" href="./styles.css?v=20261210-video-calls" />
 </head>
 <body class="chat-page">
   <!-- UNLOCK SCREEN (ONLY IF NO ACTIVE SESSION IN THIS BROWSER) -->
@@ -157,6 +157,7 @@
               <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path>
             </svg>
           </button>
+          <button type="button" id="btnVideoCall" class="wa-icon-btn wa-call-trigger" title="Start video call" aria-label="Start video call" disabled>Video</button>
         </div>
       </div>
 
@@ -238,27 +239,28 @@
     <audio id="voiceRemoteAudio" autoplay playsinline></audio>
     <div class="wa-voice-panel">
       <div class="wa-voice-state" id="voiceCallStatus">Calling…</div>
+      <div class="wa-voice-video-stage hidden" id="voiceVideoStage">
+        <video id="voiceRemoteVideo" autoplay playsinline></video>
+        <video id="voiceLocalVideo" autoplay playsinline muted></video>
+      </div>
       <div class="wa-voice-avatar" id="voiceCallAvatar">AC</div>
       <h2 class="wa-voice-name" id="voiceCallName">Contact</h2>
       <div class="wa-voice-duration" id="voiceCallDuration"></div>
-      <div class="wa-voice-actions">
-        <button type="button" id="btnVoiceMute" class="wa-voice-control hidden" aria-label="Mute microphone" title="Mute microphone">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"></path></svg>
-        </button>
-        <button type="button" id="btnVoiceAccept" class="wa-voice-control accept hidden" aria-label="Accept call" title="Accept call">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg>
-        </button>
-        <button type="button" id="btnVoiceEnd" class="wa-voice-control end" aria-label="End call" title="End call">
-          <svg viewBox="0 0 24 24" aria-hidden="true" style="transform: rotate(180deg)"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg>
-        </button>
-        <button type="button" id="btnVoiceReject" class="wa-voice-control end hidden" aria-label="Reject call" title="Reject call">
-          <svg viewBox="0 0 24 24" aria-hidden="true" style="transform: rotate(180deg)"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg>
-        </button>
+      <div class="wa-voice-camera-choice hidden" id="voiceCameraChoice">
+        <button type="button" id="btnVoiceCameraChoice" class="wa-voice-choice-btn" aria-pressed="false">Join with camera</button>
+        <span>Camera stays off unless you enable it before answering.</span>
       </div>
-      <div class="wa-voice-hint" id="voiceCallHint">Audio is peer-to-peer.</div>
+      <div class="wa-voice-actions">
+        <button type="button" id="btnVoiceMute" class="wa-voice-control hidden" aria-label="Mute microphone" title="Mute microphone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"></path></svg></button>
+        <button type="button" id="btnVoiceCamera" class="wa-voice-control hidden" aria-label="Turn camera off" title="Turn camera off"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="m16 10 5-3v10l-5-3z"></path></svg></button>
+        <button type="button" id="btnVoiceSwitchCamera" class="wa-voice-control hidden" aria-label="Switch camera" title="Switch camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-3l-2-3H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"></path><circle cx="12" cy="13" r="3"></circle></svg></button>
+        <button type="button" id="btnVoiceAccept" class="wa-voice-control accept hidden" aria-label="Accept call" title="Accept call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg></button>
+        <button type="button" id="btnVoiceEnd" class="wa-voice-control end" aria-label="End call" title="End call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg></button>
+        <button type="button" id="btnVoiceReject" class="wa-voice-control end hidden" aria-label="Reject call" title="Reject call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg></button>
+      </div>
+      <div class="wa-voice-hint" id="voiceCallHint">Peer-to-peer encrypted audio/video.</div>
     </div>
   </section>
-
   <script src="./sdk/authchain.js"></script>
   <script src="./wallet-store.js"></script>
   <script>
@@ -317,6 +319,13 @@
     let voiceCall = null;
     let voiceCallTimer = null;
     let voiceCallStartedAt = 0;
+
+    function syncCallButtons() {
+      const contact = activePeerId ? findContact(activePeerId) : null;
+      const disabled = !contact || contact.status !== 'accepted' || Boolean(voiceCall);
+      document.getElementById('btnVoiceCall').disabled = disabled;
+      document.getElementById('btnVideoCall').disabled = disabled;
+    }
     const finalizingInboundMedia = new Set();
     const lastCallAttemptAt = new Map();
     const pendingDialTimers = new Map();
@@ -3640,14 +3649,14 @@
       if (!WalletStore.isValidHexId(id)) return;
       const nextPeerId = id.toLowerCase();
       if (voiceCall && voiceCall.peerId !== nextPeerId) {
-        document.getElementById('btnVoiceCall').disabled = true;
+        syncCallButtons();
       }
       if (localTypingPeerId && localTypingPeerId !== nextPeerId) {
         stopLocalTyping(localTypingPeerId);
       }
       activePeerId = nextPeerId;
       const activeContact = findContact(activePeerId);
-      document.getElementById('btnVoiceCall').disabled = !activeContact || activeContact.status !== 'accepted' || Boolean(voiceCall);
+      syncCallButtons();
       document.getElementById('chatWorkspace').setAttribute('data-mobile-view', 'thread');
       renderContactsSidebar();
       renderThread();
@@ -4544,7 +4553,7 @@
 
       syncSelfStatusUI();
       const selectedContact = activePeerId ? findContact(activePeerId) : null;
-      document.getElementById('btnVoiceCall').disabled = !selectedContact || selectedContact.status !== 'accepted';
+      syncCallButtons();
       try {
         await connectSignalingClient();
       } catch (_) {
@@ -4986,15 +4995,29 @@
     function updateVoiceCallUI(status, { incoming = false, active = false } = {}) {
       if (!voiceCall) return;
       const contact = getVoiceContact(voiceCall.peerId);
+      const isVideo = voiceCall.mediaType === 'video';
+      const localVideoTrack = voiceCall.localStream && voiceCall.localStream.getVideoTracks()[0];
+      const cameraReady = Boolean(localVideoTrack);
       document.getElementById('voiceCallName').textContent = contact.nickname || 'Contact';
       setAvatarContent(document.getElementById('voiceCallAvatar'), contact.avatar || '', contact.nickname || 'AC');
       document.getElementById('voiceCallStatus').textContent = status;
-      document.getElementById('voiceCallHint').textContent = active ? 'Peer-to-peer encrypted audio' : 'Audio is peer-to-peer.';
+      document.getElementById('voiceCallHint').textContent = isVideo
+        ? (cameraReady ? 'Encrypted peer-to-peer video and audio' : 'Video call · Your camera is off')
+        : 'Encrypted peer-to-peer audio';
       document.getElementById('btnVoiceAccept').classList.toggle('hidden', !incoming);
       document.getElementById('btnVoiceReject').classList.toggle('hidden', !incoming);
       document.getElementById('btnVoiceMute').classList.toggle('hidden', !active);
+      document.getElementById('btnVoiceCamera').classList.toggle('hidden', !active || !cameraReady);
+      document.getElementById('btnVoiceSwitchCamera').classList.toggle('hidden', !active || !cameraReady);
+      document.getElementById('btnVoiceCameraChoice').textContent = voiceCall.cameraStream ? 'Join without camera' : 'Join with camera';
+      document.getElementById('btnVoiceCameraChoice').classList.toggle('selected', Boolean(voiceCall.cameraStream));
+      document.getElementById('btnVoiceCameraChoice').setAttribute('aria-pressed', String(Boolean(voiceCall.cameraStream)));
+      document.getElementById('voiceCameraChoice').classList.toggle('hidden', !incoming || !isVideo);
       document.getElementById('btnVoiceEnd').classList.toggle('hidden', incoming);
+      document.getElementById('voiceCallAvatar').classList.toggle('hidden', isVideo && active);
+      document.getElementById('voiceVideoStage').classList.toggle('hidden', !isVideo || (!active && !voiceCall.cameraStream && !voiceCall.localStream));
       document.getElementById('voiceCallOverlay').classList.remove('hidden');
+      syncCallButtons();
     }
 
     function stopVoiceCallUI() {
@@ -5003,14 +5026,21 @@
       voiceCallTimer = null;
       voiceCallStartedAt = 0;
       const audio = document.getElementById('voiceRemoteAudio');
+      const remoteVideo = document.getElementById('voiceRemoteVideo');
+      const localVideo = document.getElementById('voiceLocalVideo');
       audio.pause();
       audio.srcObject = null;
+      if (remoteVideo) { remoteVideo.pause(); remoteVideo.srcObject = null; }
+      if (localVideo) { localVideo.pause(); localVideo.srcObject = null; }
+      document.getElementById('voiceVideoStage').classList.add('hidden');
+      document.getElementById('voiceCallAvatar').classList.remove('hidden');
+      document.getElementById('voiceCameraChoice').classList.add('hidden');
       document.getElementById('voiceCallOverlay').classList.add('hidden');
       document.getElementById('voiceCallDuration').textContent = '';
       document.getElementById('btnVoiceMute').classList.remove('muted');
-      const callButton = document.getElementById('btnVoiceCall');
-      const contact = activePeerId ? findContact(activePeerId) : null;
-      callButton.disabled = !contact || contact.status !== 'accepted';
+      document.getElementById('btnVoiceCamera').classList.remove('muted');
+      document.getElementById('btnVoiceCameraChoice').classList.remove('selected');
+      syncCallButtons();
     }
 
     async function finishVoiceCall({
@@ -5063,10 +5093,11 @@
         ).catch(() => {});
       }
       if (call.localStream) call.localStream.getTracks().forEach(track => track.stop());
+      if (call.cameraStream) call.cameraStream.getTracks().forEach(track => track.stop());
       const pc = client && client.peers.get(call.peerId);
       if (pc) {
         pc.getSenders().forEach(sender => {
-          if (sender.track && sender.track.kind === 'audio') {
+          if (sender.track && (sender.track.kind === 'audio' || sender.track.kind === 'video')) {
             try { pc.removeTrack(sender); } catch (_) {}
           }
         });
@@ -5100,6 +5131,7 @@
       pc.ontrack = (event) => {
         if (!voiceCall || voiceCall.peerId !== peerId) return;
         const audio = document.getElementById('voiceRemoteAudio');
+        const video = document.getElementById('voiceRemoteVideo');
         let stream = event.streams && event.streams[0];
         if (!stream) {
           stream = audio.srcObject instanceof MediaStream ? audio.srcObject : new MediaStream();
@@ -5107,26 +5139,22 @@
         }
         audio.srcObject = stream;
         audio.play().catch(() => {});
+        if (voiceCall.mediaType === 'video') {
+          video.srcObject = stream;
+          video.play().catch(() => {});
+          document.getElementById('voiceVideoStage').classList.remove('hidden');
+        }
         stopVoiceRingtone();
         if (!voiceCall.connectedAt) {
           voiceCall.connectedAt = Date.now();
           try {
-            client.sendData(peerId, {
-              type: 'voice-call',
-              action: 'connected',
-              callId: voiceCall.callId || '',
-              connectedAt: voiceCall.connectedAt
-            });
+            client.sendData(peerId, { type: 'voice-call', action: 'connected', callId: voiceCall.callId || '', connectedAt: voiceCall.connectedAt });
           } catch (_) {}
         }
         voiceCall.status = 'active';
-        saveVoiceCallHistory(
-          peerId,
-          voiceCall.callId,
-          voiceCall.role === 'caller' ? 'out' : 'in',
-          'active',
-          { startedAt: voiceCall.startedAt, connectedAt: voiceCall.connectedAt }
-        ).catch(() => {});
+        saveVoiceCallHistory(peerId, voiceCall.callId, voiceCall.role === 'caller' ? 'out' : 'in', 'active', {
+          startedAt: voiceCall.startedAt, connectedAt: voiceCall.connectedAt
+        }).catch(() => {});
         updateVoiceCallUI('Connected', { active: true });
         if (!voiceCallStartedAt) {
           voiceCallStartedAt = voiceCall.connectedAt || Date.now();
@@ -5134,7 +5162,7 @@
             if (!voiceCallStartedAt) return;
             const seconds = Math.floor((Date.now() - voiceCallStartedAt) / 1000);
             document.getElementById('voiceCallDuration').textContent =
-              `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+              String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
           }, 1000);
         }
       };
@@ -5145,9 +5173,14 @@
       if (!pc || !voiceCall || !voiceCall.localStream) throw new Error('Voice session is not ready.');
       attachVoicePeerHandlers(peerId);
       const existing = new Set(pc.getSenders().filter(sender => sender.track).map(sender => sender.track.id));
-      voiceCall.localStream.getAudioTracks().forEach(track => {
+      voiceCall.localStream.getTracks().forEach(track => {
         if (!existing.has(track.id)) pc.addTrack(track, voiceCall.localStream);
       });
+      if (voiceCall.mediaType === 'video' && voiceCall.localStream.getVideoTracks().length) {
+        const localVideo = document.getElementById('voiceLocalVideo');
+        localVideo.srcObject = voiceCall.localStream;
+        localVideo.play().catch(() => {});
+      }
       return pc;
     }
 
@@ -5198,13 +5231,15 @@
           peerId,
           role: 'callee',
           status: 'incoming',
+          mediaType: message.mediaType === 'video' ? 'video' : 'audio',
           localStream: null,
+          cameraStream: null,
           callId,
           startedAt,
           connectedAt: 0
         };
         await saveVoiceCallHistory(peerId, callId, 'in', 'incoming', { startedAt });
-        updateVoiceCallUI('Incoming voice call', { incoming: true });
+        updateVoiceCallUI(voiceCall.mediaType === 'video' ? 'Incoming video call' : 'Incoming voice call', { incoming: true });
         playVoiceRingtone('incoming');
         voiceCall.timeout = setTimeout(() => finishVoiceCall({
           notify: true,
@@ -5321,7 +5356,7 @@
       }
     }
 
-    async function startVoiceCall(peerIdOverride = '') {
+    async function startVoiceCall(peerIdOverride = '', mediaType = 'audio') {
       const peerId = WalletStore.isValidHexId(peerIdOverride)
         ? peerIdOverride.toLowerCase()
         : activePeerId;
@@ -5346,7 +5381,9 @@
         peerId,
         role: 'caller',
         status: 'preparing',
+        mediaType: mediaType === 'video' ? 'video' : 'audio',
         localStream: null,
+        cameraStream: null,
         callId,
         startedAt,
         connectedAt: 0
@@ -5362,8 +5399,16 @@
       }), 45000);
 
       try {
-        voiceCall.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        voiceCall.localStream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: voiceCall.mediaType === 'video' ? { facingMode: 'user' } : false
+        });
         if (!voiceCall || voiceCall.peerId !== peerId) return;
+        if (voiceCall.mediaType === 'video') {
+          document.getElementById('voiceLocalVideo').srcObject = voiceCall.localStream;
+          document.getElementById('voiceLocalVideo').play().catch(() => {});
+          document.getElementById('voiceVideoStage').classList.remove('hidden');
+        }
         updateVoiceCallUI('Calling…');
         await waitForVoiceDataChannel(peerId);
         if (!voiceCall || voiceCall.peerId !== peerId) return;
@@ -5372,6 +5417,7 @@
           type: 'voice-call',
           action: 'invite',
           callId: voiceCall.callId,
+          mediaType: voiceCall.mediaType,
           startedAt: voiceCall.startedAt
         });
         voiceCall.status = 'calling';
@@ -5391,34 +5437,104 @@
       stopVoiceRingtone();
       try {
         if (voiceCall.timeout) clearTimeout(voiceCall.timeout);
-        voiceCall.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        const tracks = audioStream.getAudioTracks();
+        if (voiceCall.cameraStream) tracks.push(...voiceCall.cameraStream.getVideoTracks());
+        voiceCall.localStream = new MediaStream(tracks);
+        if (voiceCall.cameraStream) {
+          voiceCall.cameraStream = null;
+          document.getElementById('voiceLocalVideo').srcObject = voiceCall.localStream;
+          document.getElementById('voiceLocalVideo').play().catch(() => {});
+        }
         attachVoicePeerHandlers(voiceCall.peerId);
         client.sendData(voiceCall.peerId, {
-          type: 'voice-call',
-          action: 'accept',
-          callId: voiceCall.callId
+          type: 'voice-call', action: 'accept', callId: voiceCall.callId,
+          cameraEnabled: voiceCall.localStream.getVideoTracks().length > 0
         });
         voiceCall.status = 'connecting';
-        await saveVoiceCallHistory(
-          voiceCall.peerId,
-          voiceCall.callId,
-          'in',
-          'connecting',
-          { startedAt: voiceCall.startedAt }
-        );
+        await saveVoiceCallHistory(voiceCall.peerId, voiceCall.callId, 'in', 'connecting', { startedAt: voiceCall.startedAt });
         updateVoiceCallUI('Connecting…');
       } catch (error) {
         finishVoiceCall({
           notify: true,
-          message: 'Microphone access was denied',
+          message: error && error.message ? error.message : 'Microphone access was denied',
           signalAction: 'cancel',
           historyStatus: 'cancelled'
         });
       }
     }
 
-    document.getElementById('btnVoiceCall').onclick = startVoiceCall;
+    async function toggleIncomingCameraChoice() {
+      if (!voiceCall || voiceCall.role !== 'callee' || voiceCall.mediaType !== 'video' || voiceCall.status !== 'incoming') return;
+      if (voiceCall.cameraStream) {
+        voiceCall.cameraStream.getTracks().forEach(track => track.stop());
+        voiceCall.cameraStream = null;
+        document.getElementById('voiceLocalVideo').srcObject = null;
+        document.getElementById('voiceVideoStage').classList.add('hidden');
+        updateVoiceCallUI('Incoming video call', { incoming: true });
+        return;
+      }
+      try {
+        voiceCall.cameraStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user' } });
+        document.getElementById('voiceLocalVideo').srcObject = voiceCall.cameraStream;
+        document.getElementById('voiceLocalVideo').play().catch(() => {});
+        document.getElementById('voiceVideoStage').classList.remove('hidden');
+        updateVoiceCallUI('Incoming video call', { incoming: true });
+      } catch (error) {
+        setToast(error && error.message ? error.message : 'Camera access was denied.');
+        setTimeout(() => setToast(''), 3000);
+      }
+    }
+
+    function toggleVoiceCamera() {
+      if (!voiceCall || !voiceCall.localStream) return;
+      const track = voiceCall.localStream.getVideoTracks()[0];
+      if (!track) return;
+      track.enabled = !track.enabled;
+      const button = document.getElementById('btnVoiceCamera');
+      button.classList.toggle('muted', !track.enabled);
+      button.setAttribute('aria-label', track.enabled ? 'Turn camera off' : 'Turn camera on');
+      button.title = track.enabled ? 'Turn camera off' : 'Turn camera on';
+      document.getElementById('voiceCallHint').textContent = track.enabled
+        ? 'Encrypted peer-to-peer video and audio'
+        : 'Camera is off · Audio call continues';
+    }
+
+    async function switchVoiceCamera() {
+      if (!voiceCall || !voiceCall.localStream || !client) return;
+      const currentTrack = voiceCall.localStream.getVideoTracks()[0];
+      if (!currentTrack) return;
+      const nextFacing = currentTrack.getSettings().facingMode === 'environment' ? 'user' : 'environment';
+      let replacementStream;
+      try {
+        replacementStream = await navigator.mediaDevices.getUserMedia({
+          audio: false, video: { facingMode: { exact: nextFacing } }
+        });
+        const replacementTrack = replacementStream.getVideoTracks()[0];
+        const pc = client.peers.get(voiceCall.peerId);
+        const sender = pc && pc.getSenders().find(item => item.track && item.track.kind === 'video');
+        if (!sender) throw new Error('Video sender is not available.');
+        await sender.replaceTrack(replacementTrack);
+        voiceCall.localStream.removeTrack(currentTrack);
+        voiceCall.localStream.addTrack(replacementTrack);
+        currentTrack.stop();
+        document.getElementById('voiceLocalVideo').srcObject = voiceCall.localStream;
+        document.getElementById('voiceLocalVideo').play().catch(() => {});
+        replacementStream = null;
+      } catch (error) {
+        setToast(error && error.message ? error.message : 'Could not switch camera.');
+        setTimeout(() => setToast(''), 3000);
+      } finally {
+        if (replacementStream) replacementStream.getTracks().forEach(track => track.stop());
+      }
+    }
+
+    document.getElementById('btnVoiceCall').onclick = () => startVoiceCall('', 'audio');
+    document.getElementById('btnVideoCall').onclick = () => startVoiceCall('', 'video');
     document.getElementById('btnVoiceAccept').onclick = acceptVoiceCall;
+    document.getElementById('btnVoiceCameraChoice').onclick = toggleIncomingCameraChoice;
+    document.getElementById('btnVoiceCamera').onclick = toggleVoiceCamera;
+    document.getElementById('btnVoiceSwitchCamera').onclick = switchVoiceCamera;
     document.getElementById('btnVoiceReject').onclick = () => finishVoiceCall({
       notify: true,
       message: 'Call declined',
