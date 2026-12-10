@@ -1016,6 +1016,19 @@
     }
 
     /**
+     * Count records matching an indexed value without loading their stored Blobs.
+     */
+    async function dbCountByIndex(storeName, indexName, key) {
+        const db = await openDb()
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, 'readonly')
+            const req = tx.objectStore(storeName).index(indexName).count(key)
+            req.onsuccess = () => resolve(req.result || 0)
+            req.onerror = () => reject(req.error)
+        })
+    }
+
+    /**
      * Delete all records matching an indexed value from an IndexedDB object store.
      */
     async function dbDeleteByIndex(storeName, indexName, key) {
@@ -1887,6 +1900,7 @@
          */
         mediaChunks: {
             save: (record) => dbPut('media_chunks', record),
+            count: (transferId) => dbCountByIndex('media_chunks', 'transferId', transferId),
             list: async (transferId) => (await dbGetByIndex('media_chunks', 'transferId', transferId)).sort((a, b) => a.index - b.index),
             clear: (transferId) => dbDeleteByIndex('media_chunks', 'transferId', transferId)
         },
