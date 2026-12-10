@@ -4461,30 +4461,6 @@
     };
     const voiceRingtoneAudio = new Audio();
     voiceRingtoneAudio.preload = 'auto';
-    let voiceAudioUnlocked = false;
-
-    function unlockVoiceCallAudio() {
-      if (voiceAudioUnlocked) return;
-      voiceRingtoneAudio.src = VOICE_CALL_TONES.incoming;
-      voiceRingtoneAudio.muted = true;
-      const playback = voiceRingtoneAudio.play();
-      if (playback && typeof playback.then === 'function') {
-        playback.then(() => {
-          voiceRingtoneAudio.pause();
-          voiceRingtoneAudio.currentTime = 0;
-          voiceRingtoneAudio.muted = false;
-          voiceAudioUnlocked = true;
-        }).catch(() => {
-          voiceRingtoneAudio.muted = false;
-        });
-      } else {
-        voiceRingtoneAudio.muted = false;
-      }
-    }
-
-    document.addEventListener('pointerdown', unlockVoiceCallAudio, { once: true });
-    document.addEventListener('touchstart', unlockVoiceCallAudio, { once: true });
-    document.addEventListener('click', unlockVoiceCallAudio, { once: true });
     const voiceEndAudio = new Audio(VOICE_CALL_TONES.ended);
     voiceEndAudio.preload = 'auto';
     const voiceRejectedAudio = new Audio(VOICE_CALL_TONES.rejected);
