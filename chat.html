@@ -4219,7 +4219,7 @@
               ephemeralEncryptedMedia.delete(msg.msgId);
               await WalletStore.outbox.remove(msg.msgId);
               found.acked = true;
-              await WalletStore.messages.save(found);
+              await saveMessageToStorage(found);
               recordMessageInCache(found);
               const remainingOut = await WalletStore.outbox.listByPeer(normPeer);
               if (!remainingOut.length) outboxPeerIds.delete(normPeer);
@@ -4367,7 +4367,7 @@
                 read: isVisibleNow
               };
               await getPeerMessages(normPeer).catch(() => {});
-              await WalletStore.messages.save(inboundRecord);
+              await saveMessageToStorage(inboundRecord);
               recordMessageInCache(inboundRecord);
               if (!isVisibleNow) {
                 unreadCountByPeer.set(normPeer, (unreadCountByPeer.get(normPeer) || 0) + 1);
@@ -4438,7 +4438,7 @@
                 read: isVisibleNow
               };
               await getPeerMessages(normPeer).catch(() => {});
-              await WalletStore.messages.save(inboundRecord);
+              await saveMessageToStorage(inboundRecord);
               recordMessageInCache(inboundRecord);
               if (!isVisibleNow) {
                 unreadCountByPeer.set(normPeer, (unreadCountByPeer.get(normPeer) || 0) + 1);
