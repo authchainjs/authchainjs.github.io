@@ -708,7 +708,8 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
       const data = new Uint8Array(chunk.byteLength);
       chunk.copyTo(data);
       encoderOutputCount++;
-      const nalInfo = inspectAvcSample(data, 4);
+      const outputNalLengthSize = encoderConfig && encoderConfig.length >= 5 ? (encoderConfig[4] & 3) + 1 : 4;
+      const nalInfo = inspectAvcSample(data, outputNalLengthSize);
       for (const [type, count] of Object.entries(nalInfo.nalUnitCounts)) encodedNalCounts[type] = (encodedNalCounts[type] || 0) + count;
       for (const [type, count] of Object.entries(nalInfo.sliceTypes)) encodedSliceTypes[type] += count;
       output.push({
