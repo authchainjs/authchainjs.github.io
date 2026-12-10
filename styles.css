@@ -1709,6 +1709,14 @@ body {
     .wa-modal-close { position: absolute; top: 8px; right: 10px; border: 0; background: transparent; font-size: 18px; color: #54656f; cursor: pointer; padding: 4px 8px; }
     .wa-info-avatar { width: 96px; height: 96px; border-radius: 50%; overflow: hidden; background: #cfd8dc; margin: 4px auto 0; }
     .wa-info-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .wa-info-files { width: 100%; text-align: left; margin-top: 8px; }
+    .wa-info-files-title { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #111b21; }
+    .wa-info-files-list { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
+    .wa-info-file-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc; min-width: 0; }
+    .wa-info-file-details { min-width: 0; flex: 1; }
+    .wa-info-file-name { color: #111b21; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+    .wa-info-file-download { width: 36px; height: 36px; flex: 0 0 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #008069; background: #e6f4f2; text-decoration: none; }
+    .wa-info-file-download:hover { background: #d2eee8; }
     .wa-info-name { margin: 4px 0 0; font-size: 18px; font-weight: 600; word-break: break-word; }
     .wa-info-label { font-size: 12px; color: #667781; }
     .wa-info-id { font-family: monospace; font-size: 12px; word-break: break-all; padding: 10px; border-radius: 8px; background: #f0f2f5; cursor: pointer; }
