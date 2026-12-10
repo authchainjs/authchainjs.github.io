@@ -202,6 +202,8 @@
 
             this.serverUrl = httpBase
             this.wsUrl = options.wsUrl || defaultWs
+            this.signingKey = options.signingKey || null
+            this.pendingNegotiations = new Map()
             this.iceServers = options.iceServers || globalIceServers || [
                 { urls: 'stun:stun.l.google.com:19302' },
                 { urls: 'stun:stun1.l.google.com:19302' },
@@ -990,20 +992,37 @@
                         return
                     }
 
-                    if (msg.sdpOffer && msg.from) {
+                    if (msg.sdpOffer && msg.sdpAuth && msg.from) {
                         try {
-                            await this._handleIncomingOffer(msg.from, msg.sdpOffer)
-                        } catch (_) {}
+                            await this._handleIncomingOffer(msg.from, msg.sdpOffer, msg.sdpAuth)
+                        } catch (error) {
+                            this.onError(error)
+                            this._cleanupPeer(msg.from)
+                        }
                         return
                     }
 
-                    if (msg.answerSdp && msg.from) {
-                        const pc = this.peers.get(msg.from)
-                        if (pc && pc.signalingState === 'have-local-offer') {
+                    if (msg.answerSdp && msg.sdpAuth && msg.from) {
+                        const remoteId = String(msg.from).toLowerCase()
+                        const pc = this.peers.get(remoteId)
+                        const pending = this.pendingNegotiations.get(remoteId)
+                        if (pc && pending && pc.signalingState === 'have-local-offer') {
                             try {
-                                await pc.setRemoteDescription(new RTCSessionDescription(msg.answerSdp))
-                                await this._drainPendingCandidates(msg.from, pc)
-                            } catch (_) {}
+                                const expectedContext = {
+                                    nonce: pending.nonce,
+                                    offerHash: await this.hashPeerDescription(pending.signedOffer)
+                                }
+                                const verifiedDescription = await this.verifyPeerDescription(remoteId, 'data-answer', msg.sdpAuth, expectedContext)
+                                if (JSON.stringify(verifiedDescription) !== JSON.stringify(msg.answerSdp)) {
+                                    throw new Error('The signaling SDP differs from the signed answer.')
+                                }
+                                await pc.setRemoteDescription(new RTCSessionDescription(verifiedDescription))
+                                this.pendingNegotiations.delete(remoteId)
+                                await this._drainPendingCandidates(remoteId, pc)
+                            } catch (error) {
+                                this.onError(error)
+                                this._cleanupPeer(remoteId)
+                            }
                         }
                         return
                     }
@@ -1133,6 +1152,81 @@
      * @param {string} [options.channelLabel='authchain-data'] - Label for the WebRTC data channel.
      * @returns {Promise<RTCDataChannel>} The established peer data channel.
 */
+        /**
+         * Build a signed, identity-bound WebRTC description.
+         * The complete SDP, including DTLS fingerprints, is covered by ECDSA.
+         */
+        async signPeerDescription(targetId, scope, description, context = {}) {
+            const from = String(this._getSelfSignalId() || '').toLowerCase()
+            const to = String(targetId || '').toLowerCase()
+            if (!this.signingKey || !from || !to || !description || typeof description.sdp !== 'string') {
+                throw new Error('WebRTC identity signing is not configured.')
+            }
+            if (!/^a=fingerprint:/im.test(description.sdp)) {
+                throw new Error('The WebRTC description has no DTLS fingerprint.')
+            }
+            const envelope = {
+                version: 1,
+                scope: String(scope),
+                from,
+                to,
+                context,
+                description: { type: description.type, sdp: description.sdp }
+            }
+            envelope.signature = await AuthChainClient.signPayload(this.signingKey, JSON.stringify([
+                envelope.version, envelope.scope, envelope.from, envelope.to,
+                envelope.context, envelope.description.type, envelope.description.sdp
+            ]))
+            return envelope
+        }
+
+        /**
+         * Verify the remote identity signature and exact SDP/fingerprint binding.
+         */
+        async verifyPeerDescription(peerId, scope, envelope, expectedContext = null) {
+            const from = String(peerId || '').toLowerCase()
+            const to = String(this._getSelfSignalId() || '').toLowerCase()
+            if (!envelope || envelope.version !== 1 || envelope.scope !== scope ||
+                String(envelope.from || '').toLowerCase() !== from ||
+                String(envelope.to || '').toLowerCase() !== to ||
+                !envelope.description || typeof envelope.description.sdp !== 'string' ||
+                !/^a=fingerprint:/im.test(envelope.description.sdp) ||
+                !envelope.signature) {
+                throw new Error('Invalid or incomplete signed WebRTC description.')
+            }
+            if (expectedContext && JSON.stringify(envelope.context) !== JSON.stringify(expectedContext)) {
+                throw new Error('The WebRTC negotiation context does not match.')
+            }
+            const response = await fetch(`${this.serverUrl}/api/keys/${encodeURIComponent(from)}`)
+            if (!response.ok) throw new Error('The peer public key could not be resolved from the blockchain.')
+            const data = await response.json()
+            if (!data || String(data.id || '').toLowerCase() !== from || !data.publicKey ||
+                typeof data.publicKey.x !== 'string' || typeof data.publicKey.y !== 'string') {
+                throw new Error('The blockchain returned an invalid peer identity.')
+            }
+            const payload = JSON.stringify([
+                envelope.version, envelope.scope, envelope.from, envelope.to,
+                envelope.context, envelope.description.type, envelope.description.sdp
+            ])
+            if (!await AuthChainClient.verifyPayload(data.publicKey, payload, envelope.signature)) {
+                throw new Error('The WebRTC SDP signature is invalid.')
+            }
+            return envelope.description
+        }
+
+        async hashPeerDescription(envelope) {
+            if (!envelope || !envelope.signature || !envelope.description) {
+                throw new Error('Cannot hash an incomplete signed WebRTC description.')
+            }
+            const payload = JSON.stringify([
+                envelope.version, envelope.scope, envelope.from, envelope.to,
+                envelope.context, envelope.description.type, envelope.description.sdp,
+                envelope.signature
+            ])
+            const digest = await getCrypto().subtle.digest('SHA-256', new TextEncoder().encode(payload))
+            return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+        }
+
     async connectToPeer(targetId, { channelLabel = 'authchain-data' } = {}) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 throw new Error('WebSocket is not connected.')
@@ -1154,12 +1248,18 @@
 
             const offer = await pc.createOffer()
             await pc.setLocalDescription(offer)
+            const nonceBytes = new Uint8Array(32)
+            getCrypto().getRandomValues(nonceBytes)
+            const nonce = Array.from(nonceBytes, byte => byte.toString(16).padStart(2, '0')).join('')
+            const signedOffer = await this.signPeerDescription(targetId, 'data-offer', pc.localDescription || offer, { nonce })
+            this.pendingNegotiations.set(String(targetId).toLowerCase(), { nonce, signedOffer })
 
             this.ws.send(JSON.stringify({
                 data: {
                     target: targetId,
                     from: this._getSelfSignalId(),
-                    sdpOffer: pc.localDescription || offer
+                    sdpOffer: pc.localDescription || offer,
+                    sdpAuth: signedOffer
                 }
             }))
             return channel
@@ -1526,7 +1626,11 @@
         /**
      * Handle an incoming WebRTC offer and return the local negotiation response.
      */
-    async _handleIncomingOffer(remoteId, sdpOffer) {
+    async _handleIncomingOffer(remoteId, sdpOffer, sdpAuth) {
+            const verifiedOffer = await this.verifyPeerDescription(remoteId, 'data-offer', sdpAuth)
+            if (JSON.stringify(verifiedOffer) !== JSON.stringify(sdpOffer)) {
+                throw new Error('The signaling SDP differs from the signed offer.')
+            }
             const existingPc = this.peers.get(remoteId)
             if (existingPc && existingPc.signalingState === 'have-local-offer') {
                 const selfId = String(this._getSelfSignalId() || '')
@@ -1536,19 +1640,27 @@
                 }
             }
             const pc = this._createPeerConnection(remoteId, { keepPendingCandidates: true })
-            await pc.setRemoteDescription(new RTCSessionDescription(sdpOffer))
+            await pc.setRemoteDescription(new RTCSessionDescription(verifiedOffer))
             await this._drainPendingCandidates(remoteId, pc)
             const answer = await pc.createAnswer()
             await pc.setLocalDescription(answer)
+            const answerContext = {
+                nonce: sdpAuth.context.nonce,
+                offerHash: await this.hashPeerDescription(sdpAuth)
+            }
+            const signedAnswer = await this.signPeerDescription(remoteId, 'data-answer', pc.localDescription || answer, answerContext)
 
             if (this.ws && this.ws.readyState === WebSocket.OPEN) {
                 this.ws.send(JSON.stringify({
                     data: {
                         target: remoteId,
                         from: this._getSelfSignalId(),
-                        answerSdp: pc.localDescription || answer
+                        answerSdp: pc.localDescription || answer,
+                        sdpAuth: signedAnswer
                     }
                 }))
+            } else {
+                throw new Error('Signaling connection closed before the signed answer could be sent.')
             }
         }
 
