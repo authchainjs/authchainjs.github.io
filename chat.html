@@ -2949,8 +2949,13 @@
               video.addEventListener('webkitendfullscreen', () => {
                 video.controls = false;
               }, { once: true });
+              const playPromise = video.play();
+              if (playPromise && typeof playPromise.catch === 'function') {
+                playPromise.catch(() => {});
+              }
               const opened = await enterVideoFullscreen(video);
               if (!opened) {
+                video.pause();
                 video.controls = false;
                 document.removeEventListener('fullscreenchange', onFullscreenChange);
               }
