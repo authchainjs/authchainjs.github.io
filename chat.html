@@ -2953,14 +2953,12 @@
               }
             });
 
-            const videoMeta = document.createElement('div');
-            videoMeta.className = 'wa-video-meta';
-
             const sizeLabel = document.createElement('span');
             sizeLabel.className = 'wa-video-size';
             sizeLabel.textContent = formatVideoFileSize(
               m.blob instanceof Blob ? m.blob.size : estimateDataUrlSize(m.dataUrl)
             );
+            meta.appendChild(sizeLabel);
 
             if (!(m.blob instanceof Blob) && !m.dataUrl) {
               fetch(safeVideoUrl).then(response => {
@@ -2972,8 +2970,7 @@
             }
 
             videoWrap.appendChild(video);
-            videoMeta.appendChild(sizeLabel);
-            bubble.append(videoWrap, videoMeta);
+            bubble.appendChild(videoWrap);
           } else {
             appendBlockedMediaNotice(bubble, safeName);
           }
