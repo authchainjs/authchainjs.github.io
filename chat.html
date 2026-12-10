@@ -2929,7 +2929,7 @@
             video.controls = false;
             video.src = safeVideoUrl;
             video.style.maxWidth = '100%';
-            video.style.maxHeight = '240px';
+            video.style.maxHeight = '260px';
             video.style.borderRadius = '8px';
             video.style.display = 'block';
             video.style.cursor = 'pointer';
@@ -2959,7 +2959,7 @@
             sizeLabel.textContent = formatVideoFileSize(
               m.blob instanceof Blob ? m.blob.size : estimateDataUrlSize(m.dataUrl)
             );
-            meta.appendChild(sizeLabel);
+            meta.insertBefore(sizeLabel, meta.firstChild);
 
             if (!(m.blob instanceof Blob) && !m.dataUrl) {
               fetch(safeVideoUrl).then(response => {
