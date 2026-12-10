@@ -473,7 +473,14 @@ function makeTable(track, samples, offsets, description) {
       if (last && last.value === val) last.count++;
       else cr.push({ count: 1, value: val });
     }
-    ctts = fullBox('ctts', 1, 0, u32(cr.length), ...cr.map((x) => cat(u32(x.count), u32(x.value >>> 0))));
+    const cttsVersion = samples.some((x) => (x.cto || 0) < 0) ? 1 : 0;
+    ctts = fullBox(
+      'ctts',
+      cttsVersion,
+      0,
+      u32(cr.length),
+      ...cr.map((x) => cat(u32(x.count), u32(cttsVersion === 1 ? (x.value >>> 0) : x.value)))
+    );
   }
 
   const stsc = fullBox('stsc', 0, 0, u32(samples.length ? 1 : 0), ...(samples.length ? [cat(u32(1), u32(1), u32(1))] : []));
@@ -496,20 +503,67 @@ function makeTable(track, samples, offsets, description) {
       if (samples[i].sync) syncIndexes.push(u32(i + 1));
     }
   }
-  const stss = track.handler === 'vide'
+  const stss = track.handler === 'vide' && syncIndexes.length > 0
     ? fullBox('stss', 0, 0, u32(syncIndexes.length), ...syncIndexes)
     : new Uint8Array(0);
 
   return box('stbl', stsd, stts, ...(hasCto ? [ctts] : []), stsc, stsz, stco, ...(stss.length ? [stss] : []));
 }
 
-function makeTrack(track, samples, offsets, entry, width, height, customEdts) {
-  const tk = track.tkhd.slice();
+function setFullBoxDuration(boxBytes, durationOffsetV0, durationOffsetV1, duration) {
+  const out = boxBytes.slice();
+  if (out.length < 12) return out;
+  const version = out[8];
+  const v = new DataView(out.buffer, out.byteOffset, out.byteLength);
+  if (version === 0 && out.length >= durationOffsetV0 + 4) {
+    v.setUint32(durationOffsetV0, Math.min(0xffffffff, Math.max(0, Math.round(duration))) >>> 0, false);
+  } else if (version === 1 && out.length >= durationOffsetV1 + 8) {
+    const val = Math.max(0, Math.round(duration));
+    const hi = Math.floor(val / 4294967296);
+    const lo = val >>> 0;
+    v.setUint32(durationOffsetV1, hi >>> 0, false);
+    v.setUint32(durationOffsetV1 + 4, lo, false);
+  }
+  return out;
+}
+
+function buildAvc1SampleEntry(sourceEntry, encoderConfig, outW, outH) {
+  const srcView = new DataView(sourceEntry.buffer, sourceEntry.byteOffset, sourceEntry.byteLength);
+  const dataRefIndex = sourceEntry.length >= 16 ? (srcView.getUint16(14, false) || 1) : 1;
+
+  const header = new Uint8Array(78);
+  const hv = new DataView(header.buffer);
+  hv.setUint16(6, dataRefIndex, false);
+  hv.setUint16(24, outW, false);
+  hv.setUint16(26, outH, false);
+  hv.setUint32(28, 0x00480000, false);
+  hv.setUint32(32, 0x00480000, false);
+  hv.setUint16(40, 1, false);
+  hv.setUint16(74, 0x0018, false);
+  hv.setInt16(76, -1, false);
+
+  const entryBoxes = readBoxes(sourceEntry, 86, sourceEntry.length);
+  const pasp = entryBoxes.find((x) => x.type === 'pasp' && x.size === 16);
+  const children = [box('avcC', encoderConfig)];
+  if (pasp) children.push(pasp.bytes);
+
+  return box('avc1', header, ...children);
+}
+
+function makeTrack(track, samples, offsets, entry, width, height, customEdts, movieTimescale) {
+  const trackDurationTicks = samples.reduce((n, s) => n + s.duration, 0);
+  const movieDurationTicks = movieTimescale
+    ? Math.max(1, Math.round((trackDurationTicks * movieTimescale) / track.timescale))
+    : null;
+  const tk = movieDurationTicks !== null
+    ? setFullBoxDuration(track.tkhd, 28, 36, movieDurationTicks)
+    : track.tkhd.slice();
   if (track.handler === 'vide' && tk.length >= 8) {
     const v = new DataView(tk.buffer, tk.byteOffset, tk.byteLength);
     v.setUint32(tk.length - 8, width * 65536, false);
     v.setUint32(tk.length - 4, height * 65536, false);
   }
+  const md = setFullBoxDuration(track.mdhd, 24, 32, trackDurationTicks);
   const edtsBox = customEdts !== undefined ? customEdts : track.edts;
   const vm = track.handler === 'vide'
     ? box('vmhd', new Uint8Array([0, 0, 0, 1]), new Uint8Array(8))
@@ -519,7 +573,7 @@ function makeTrack(track, samples, offsets, entry, width, height, customEdts) {
     'trak',
     tk,
     ...(edtsBox ? [edtsBox] : []),
-    box('mdia', track.mdhd, track.hdlr, box('minf', vm, dinf, makeTable(track, samples, offsets, entry)))
+    box('mdia', md, track.hdlr, box('minf', vm, dinf, makeTable(track, samples, offsets, entry)))
   );
 }
 
@@ -891,15 +945,10 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
       movieTimescale
     );
 
-    const avcEntry = video.entry.slice();
-    const entryBoxes = readBoxes(avcEntry, 86, avcEntry.length);
+    const entryBoxes = readBoxes(video.entry, 86, video.entry.length);
     const oldAvc = entryBoxes.find((x) => x.type === 'avcC');
     if (!oldAvc) throw Error('AVC sample entry invalid');
-    const newAvc = box('avcC', encoderConfig);
-    const replacement = cat(avcEntry.subarray(0, oldAvc.start), newAvc, avcEntry.subarray(oldAvc.end));
-    const wv = new DataView(replacement.buffer, replacement.byteOffset, replacement.byteLength);
-    wv.setUint16(32, outW, false);
-    wv.setUint16(34, outH, false);
+    const replacement = buildAvc1SampleEntry(video.entry, encoderConfig, outW, outH);
 
     const tracks = [{ track: video, samples: outVideo, entry: replacement, width: outW, height: outH, edts: videoEdts }];
     for (const a of audio) {
@@ -913,13 +962,20 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
     }
     progress(75);
 
+    const maxMovieDuration = tracks.reduce((maxDur, t) => {
+      const trackDur = t.samples.reduce((n, s) => n + s.duration, 0);
+      const inMovieScale = Math.round((trackDur * movieTimescale) / t.track.timescale);
+      return Math.max(maxDur, inMovieScale);
+    }, 1);
+    const mvhdOut = setFullBoxDuration(mvhd.bytes, 24, 32, maxMovieDuration);
+
     const ftyp = ftypBytes;
     const placeholderTracks = [];
     for (const t of tracks) {
       const zeros = t.samples.map(() => 0);
-      placeholderTracks.push(makeTrack(t.track, t.samples, zeros, t.entry, t.width, t.height, t.edts));
+      placeholderTracks.push(makeTrack(t.track, t.samples, zeros, t.entry, t.width, t.height, t.edts, movieTimescale));
     }
-    const moovPlaceholder = box('moov', mvhd.bytes, ...placeholderTracks);
+    const moovPlaceholder = box('moov', mvhdOut, ...placeholderTracks);
     let cursor = ftyp.length + moovPlaceholder.length + 8;
 
     const payload = [];
@@ -934,9 +990,9 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
     const builtTracks = [];
     for (const t of tracks) {
       const os = t.samples.map((s) => s._offset);
-      builtTracks.push(makeTrack(t.track, t.samples, os, t.entry, t.width, t.height, t.edts));
+      builtTracks.push(makeTrack(t.track, t.samples, os, t.entry, t.width, t.height, t.edts, movieTimescale));
     }
-    let moovOut = box('moov', mvhd.bytes, ...builtTracks);
+    let moovOut = box('moov', mvhdOut, ...builtTracks);
 
     // If switching from stco to co64 changed moov size, recompute sample offsets once
     if (moovOut.length !== moovPlaceholder.length) {
@@ -948,9 +1004,9 @@ async function processVideo(file, targetHeight, progress, diagnostics) {
         }
       }
       const rebuiltTracks = tracks.map((t) =>
-        makeTrack(t.track, t.samples, t.samples.map((s) => s._offset), t.entry, t.width, t.height, t.edts)
+        makeTrack(t.track, t.samples, t.samples.map((s) => s._offset), t.entry, t.width, t.height, t.edts, movieTimescale)
       );
-      moovOut = box('moov', mvhd.bytes, ...rebuiltTracks);
+      moovOut = box('moov', mvhdOut, ...rebuiltTracks);
     }
 
     const payloadSize = payload.reduce((n, x) => n + (x instanceof Blob ? x.size : x.byteLength), 0);
