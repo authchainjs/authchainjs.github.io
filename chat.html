@@ -152,6 +152,11 @@
             <h2 class="wa-peer-name" id="activePeerTitle">Your messages</h2>
             <div class="wa-peer-status" id="activePeerMeta">Choose or start a conversation</div>
           </div>
+          <button type="button" id="btnVoiceCall" class="wa-icon-btn wa-call-trigger" title="Start voice call" aria-label="Start voice call" disabled>
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path>
+            </svg>
+          </button>
         </div>
       </div>
 
@@ -229,6 +234,30 @@
     </section>
   </main>
 
+  <section id="voiceCallOverlay" class="wa-voice-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="voiceCallName">
+    <audio id="voiceRemoteAudio" autoplay playsinline></audio>
+    <div class="wa-voice-panel">
+      <div class="wa-voice-state" id="voiceCallStatus">Calling…</div>
+      <div class="wa-voice-avatar" id="voiceCallAvatar">AC</div>
+      <h2 class="wa-voice-name" id="voiceCallName">Contact</h2>
+      <div class="wa-voice-duration" id="voiceCallDuration"></div>
+      <div class="wa-voice-actions">
+        <button type="button" id="btnVoiceMute" class="wa-voice-control hidden" aria-label="Mute microphone" title="Mute microphone">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"></path></svg>
+        </button>
+        <button type="button" id="btnVoiceAccept" class="wa-voice-control accept hidden" aria-label="Accept call" title="Accept call">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg>
+        </button>
+        <button type="button" id="btnVoiceEnd" class="wa-voice-control end" aria-label="End call" title="End call">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16.2c5.9-5.3 14.1-5.3 20 0l-2.6 3.1a1.5 1.5 0 0 1-1.8.4l-3.2-1.5a1.5 1.5 0 0 1-.8-1.3v-1.2a12 12 0 0 0-7.2 0v1.2a1.5 1.5 0 0 1-.8 1.3l-3.2 1.5a1.5 1.5 0 0 1-1.8-.4L2 16.2z"></path></svg>
+        </button>
+        <button type="button" id="btnVoiceReject" class="wa-voice-control end hidden" aria-label="Reject call" title="Reject call">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16.2c5.9-5.3 14.1-5.3 20 0l-2.6 3.1a1.5 1.5 0 0 1-1.8.4l-3.2-1.5a1.5 1.5 0 0 1-.8-1.3v-1.2a12 12 0 0 0-7.2 0v1.2a1.5 1.5 0 0 1-.8 1.3l-3.2 1.5a1.5 1.5 0 0 1-1.8-.4L2 16.2z"></path></svg>
+        </button>
+      </div>
+      <div class="wa-voice-hint" id="voiceCallHint">Audio is peer-to-peer.</div>
+    </div>
+  </section>
 
   <script src="./sdk/authchain.js"></script>
   <script src="./wallet-store.js"></script>
@@ -285,6 +314,9 @@
     const tempTrustedKeys = new Map();
 
     const processedInboundIds = new Set();
+    let voiceCall = null;
+    let voiceCallTimer = null;
+    let voiceCallStartedAt = 0;
     const finalizingInboundMedia = new Set();
     const lastCallAttemptAt = new Map();
     const pendingDialTimers = new Map();
@@ -3155,10 +3187,14 @@
     function selectPeer(id) {
       if (!WalletStore.isValidHexId(id)) return;
       const nextPeerId = id.toLowerCase();
+      if (voiceCall && voiceCall.peerId !== nextPeerId) {
+        document.getElementById('btnVoiceCall').disabled = true;
+      }
       if (localTypingPeerId && localTypingPeerId !== nextPeerId) {
         stopLocalTyping(localTypingPeerId);
       }
       activePeerId = nextPeerId;
+      document.getElementById('btnVoiceCall').disabled = !activePeerId || Boolean(voiceCall);
       document.getElementById('chatWorkspace').setAttribute('data-mobile-view', 'thread');
       renderContactsSidebar();
       renderThread();
@@ -3770,6 +3806,15 @@
           const existingContact = findContact(normPeer);
           if (existingContact && existingContact.status === 'blocked') return;
 
+          if (msg.type === 'voice-call') {
+            try {
+              await handleVoiceSignal(normPeer, msg);
+            } catch (error) {
+              finishVoiceCall({ notify: true, message: error && error.message ? error.message : 'Voice call failed' });
+            }
+            return;
+          }
+
           if (msg.type === 'typing') {
             setPeerTyping(normPeer, Boolean(msg.active));
             return;
@@ -4018,6 +4063,7 @@
       });
 
       syncSelfStatusUI();
+      document.getElementById('btnVoiceCall').disabled = !activePeerId;
       try {
         await connectSignalingClient();
       } catch (_) {
@@ -4400,6 +4446,225 @@
     });
     window.addEventListener('focus', handleReturnToForeground);
     window.addEventListener('online', handleReturnToForeground);
+
+
+    function getVoiceContact(peerId) {
+      const contact = findContact(peerId);
+      return contact || { id: peerId, nickname: `Contact ${peerId.slice(0, 6)}`, avatar: '' };
+    }
+
+    function updateVoiceCallUI(status, { incoming = false, active = false } = {}) {
+      if (!voiceCall) return;
+      const contact = getVoiceContact(voiceCall.peerId);
+      document.getElementById('voiceCallName').textContent = contact.nickname || 'Contact';
+      setAvatarContent(document.getElementById('voiceCallAvatar'), contact.avatar || '', contact.nickname || 'AC');
+      document.getElementById('voiceCallStatus').textContent = status;
+      document.getElementById('voiceCallHint').textContent = active ? 'Peer-to-peer encrypted audio' : 'Audio is peer-to-peer.';
+      document.getElementById('btnVoiceAccept').classList.toggle('hidden', !incoming);
+      document.getElementById('btnVoiceReject').classList.toggle('hidden', !incoming);
+      document.getElementById('btnVoiceMute').classList.toggle('hidden', !active);
+      document.getElementById('btnVoiceEnd').classList.toggle('hidden', incoming);
+      document.getElementById('voiceCallOverlay').classList.remove('hidden');
+    }
+
+    function stopVoiceCallUI() {
+      if (voiceCallTimer) clearInterval(voiceCallTimer);
+      voiceCallTimer = null;
+      voiceCallStartedAt = 0;
+      const audio = document.getElementById('voiceRemoteAudio');
+      audio.pause();
+      audio.srcObject = null;
+      document.getElementById('voiceCallOverlay').classList.add('hidden');
+      document.getElementById('voiceCallDuration').textContent = '';
+      document.getElementById('btnVoiceMute').classList.remove('muted');
+    }
+
+    function finishVoiceCall({ notify = true, message = 'Call ended' } = {}) {
+      if (!voiceCall) return;
+      const call = voiceCall;
+      voiceCall = null;
+      if (call.timeout) clearTimeout(call.timeout);
+      if (notify && client && client.isPeerOpen(call.peerId)) {
+        try { client.sendData(call.peerId, { type: 'voice-call', action: 'end' }); } catch (_) {}
+      }
+      if (call.localStream) call.localStream.getTracks().forEach(track => track.stop());
+      const pc = client && client.peers.get(call.peerId);
+      if (pc) {
+        pc.getSenders().forEach(sender => {
+          if (sender.track && sender.track.kind === 'audio') {
+            try { pc.removeTrack(sender); } catch (_) {}
+          }
+        });
+      }
+      stopVoiceCallUI();
+      if (message) setToast(message);
+      if (message) setTimeout(() => setToast(''), 2200);
+    }
+
+    async function waitForVoiceDataChannel(peerId) {
+      if (client && client.isPeerOpen(peerId)) return;
+      if (!client || !client.isConnected()) throw new Error('Signaling is not connected.');
+      await maybeConnectToPeer(peerId, { force: true });
+      const deadline = Date.now() + 20000;
+      while (Date.now() < deadline) {
+        if (!client || !client.isConnected()) throw new Error('Signaling connection was lost.');
+        if (client.isPeerOpen(peerId)) return;
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      throw new Error('The peer data channel is not available.');
+    }
+
+    function attachVoicePeerHandlers(peerId) {
+      const pc = client && client.peers.get(peerId);
+      if (!pc) throw new Error('Peer connection is not available.');
+      pc.ontrack = (event) => {
+        if (!voiceCall || voiceCall.peerId !== peerId) return;
+        const audio = document.getElementById('voiceRemoteAudio');
+        let stream = event.streams && event.streams[0];
+        if (!stream) {
+          stream = audio.srcObject instanceof MediaStream ? audio.srcObject : new MediaStream();
+          if (!stream.getTracks().some(track => track.id === event.track.id)) stream.addTrack(event.track);
+        }
+        audio.srcObject = stream;
+        audio.play().catch(() => {});
+        voiceCall.status = 'active';
+        updateVoiceCallUI('Connected', { active: true });
+        if (!voiceCallStartedAt) {
+          voiceCallStartedAt = Date.now();
+          voiceCallTimer = setInterval(() => {
+            if (!voiceCallStartedAt) return;
+            const seconds = Math.floor((Date.now() - voiceCallStartedAt) / 1000);
+            document.getElementById('voiceCallDuration').textContent =
+              `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+          }, 1000);
+        }
+      };
+    }
+
+    async function addVoiceTracks(peerId) {
+      const pc = client && client.peers.get(peerId);
+      if (!pc || !voiceCall || !voiceCall.localStream) throw new Error('Voice session is not ready.');
+      attachVoicePeerHandlers(peerId);
+      const existing = new Set(pc.getSenders().filter(sender => sender.track).map(sender => sender.track.id));
+      voiceCall.localStream.getAudioTracks().forEach(track => {
+        if (!existing.has(track.id)) pc.addTrack(track, voiceCall.localStream);
+      });
+      return pc;
+    }
+
+    async function beginVoiceOffer(peerId) {
+      const pc = await addVoiceTracks(peerId);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      client.sendData(peerId, { type: 'voice-call', action: 'offer', description: pc.localDescription });
+      updateVoiceCallUI('Connecting…');
+    }
+
+    async function handleVoiceSignal(peerId, message) {
+      const action = message.action;
+      if (action === 'invite') {
+        if (voiceCall) {
+          try { client.sendData(peerId, { type: 'voice-call', action: 'reject', reason: 'busy' }); } catch (_) {}
+          return;
+        }
+        const contact = getVoiceContact(peerId);
+        voiceCall = { peerId, role: 'callee', status: 'incoming', localStream: null };
+        updateVoiceCallUI('Incoming voice call', { incoming: true });
+        voiceCall.timeout = setTimeout(() => finishVoiceCall({ notify: true, message: 'Missed call' }), 45000);
+        return;
+      }
+      if (!voiceCall || voiceCall.peerId !== peerId) return;
+      if (action === 'accept' && voiceCall.role === 'caller') {
+        if (voiceCall.timeout) clearTimeout(voiceCall.timeout);
+        await beginVoiceOffer(peerId);
+        return;
+      }
+      if (action === 'reject') {
+        finishVoiceCall({ notify: false, message: 'Call declined' });
+        return;
+      }
+      if (action === 'offer' && voiceCall.role === 'callee') {
+        const pc = await addVoiceTracks(peerId);
+        await pc.setRemoteDescription(new RTCSessionDescription(message.description));
+        await client._drainPendingCandidates(peerId, pc);
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        client.sendData(peerId, { type: 'voice-call', action: 'answer', description: pc.localDescription });
+        updateVoiceCallUI('Connecting…');
+        return;
+      }
+      if (action === 'answer' && voiceCall.role === 'caller') {
+        const pc = client.peers.get(peerId);
+        if (!pc) throw new Error('Peer connection was closed.');
+        await pc.setRemoteDescription(new RTCSessionDescription(message.description));
+        await client._drainPendingCandidates(peerId, pc);
+        updateVoiceCallUI('Connecting…');
+        return;
+      }
+      if (action === 'end') {
+        finishVoiceCall({ notify: false, message: 'Call ended' });
+      }
+    }
+
+    async function startVoiceCall() {
+      if (!activePeerId || !client || voiceCall) return;
+      const peerId = activePeerId;
+      const contact = findContact(peerId);
+      if (!contact || contact.status !== 'accepted') {
+        setToast('Voice calls are available for accepted contacts.');
+        setTimeout(() => setToast(''), 2500);
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setToast('Microphone access is not available in this browser.');
+        setTimeout(() => setToast(''), 2500);
+        return;
+      }
+      try {
+        const localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        await waitForVoiceDataChannel(peerId);
+        voiceCall = { peerId, role: 'caller', status: 'calling', localStream };
+        attachVoicePeerHandlers(peerId);
+        client.sendData(peerId, { type: 'voice-call', action: 'invite' });
+        updateVoiceCallUI('Calling…');
+        voiceCall.timeout = setTimeout(() => finishVoiceCall({ notify: true, message: 'No answer' }), 45000);
+      } catch (error) {
+        if (voiceCall && voiceCall.localStream) voiceCall.localStream.getTracks().forEach(track => track.stop());
+        voiceCall = null;
+        stopVoiceCallUI();
+        setToast(error && error.message ? error.message : 'Could not start the voice call.');
+        setTimeout(() => setToast(''), 3000);
+      }
+    }
+
+    async function acceptVoiceCall() {
+      if (!voiceCall || voiceCall.role !== 'callee') return;
+      try {
+        if (voiceCall.timeout) clearTimeout(voiceCall.timeout);
+        voiceCall.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        attachVoicePeerHandlers(voiceCall.peerId);
+        client.sendData(voiceCall.peerId, { type: 'voice-call', action: 'accept' });
+        voiceCall.status = 'connecting';
+        updateVoiceCallUI('Connecting…');
+      } catch (error) {
+        finishVoiceCall({ notify: true, message: 'Microphone access was denied' });
+      }
+    }
+
+    document.getElementById('btnVoiceCall').onclick = startVoiceCall;
+    document.getElementById('btnVoiceAccept').onclick = acceptVoiceCall;
+    document.getElementById('btnVoiceReject').onclick = () => finishVoiceCall({ notify: true, message: 'Call declined' });
+    document.getElementById('btnVoiceEnd').onclick = () => finishVoiceCall({ notify: true, message: 'Call ended' });
+    document.getElementById('btnVoiceMute').onclick = () => {
+      if (!voiceCall || !voiceCall.localStream) return;
+      const tracks = voiceCall.localStream.getAudioTracks();
+      if (!tracks.length) return;
+      const enabled = !tracks[0].enabled;
+      tracks.forEach(track => { track.enabled = enabled; });
+      document.getElementById('btnVoiceMute').classList.toggle('muted', !enabled);
+      document.getElementById('btnVoiceMute').setAttribute('aria-label', enabled ? 'Mute microphone' : 'Unmute microphone');
+      document.getElementById('btnVoiceMute').title = enabled ? 'Mute microphone' : 'Unmute microphone';
+    };
 
     document.getElementById('btnToggleNewChat').onclick = () => {
       openNewConversationModal();
