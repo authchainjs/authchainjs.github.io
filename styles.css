@@ -1131,6 +1131,31 @@ body {
       color: #111b21;
     }
 
+    .wa-message-row {
+      width: 100%;
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .wa-message-row.theirs {
+      justify-content: flex-start;
+    }
+
+    .wa-message-row.mine {
+      justify-content: flex-end;
+    }
+
+    .wa-message-row .wa-video-size {
+      flex: 0 0 auto;
+      margin-bottom: 6px;
+      font-size: 11px;
+      line-height: 1.2;
+      color: var(--text-soft, #64748b);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
     .wa-bubble {
       max-width: min(74%, 540px);
       padding: 8px 12px 6px;
