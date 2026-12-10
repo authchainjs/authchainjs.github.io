@@ -2801,7 +2801,6 @@
 
       const query = filterQuery.trim().toLowerCase();
       const contacts = (wallet.contacts || [])
-        .filter(c => c.status !== 'blocked')
         .filter(c => !query || (c.nickname || '').toLowerCase().includes(query) || c.id.includes(query))
         .sort((a, b) => {
           const ta = (lastMsgByPeer.get(a.id) && lastMsgByPeer.get(a.id).createdAt) || 0;
@@ -2859,7 +2858,9 @@
         const isOpen = client && client.isPeerOpen(c.id);
         const isOnline = peerPresence.get(c.id);
         const typingInfo = peerTypingState.get(c.id);
-        if (isOpen && typingInfo && typingInfo.active) {
+        if (c.status === 'blocked') {
+          preview.textContent = 'Contact blocked';
+        } else if (isOpen && typingInfo && typingInfo.active) {
           preview.classList.add('typing');
           preview.textContent = 'digitando...';
         } else {
