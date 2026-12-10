@@ -1959,11 +1959,6 @@
       if (box) box.remove();
     }
 
-    function closeVideoDiagnostics() {
-      const popup = document.getElementById('waVideoDiagnostics');
-      if (popup) popup.remove();
-    }
-
     async function enterVideoFullscreen(video) {
       if (!video) return;
       try {
@@ -1981,230 +1976,39 @@
       }
     }
 
-    function readMp4VideoInfo(bytes) {
-      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      const readType = (offset) => {
-        if (offset + 4 > view.byteLength) return '';
-        return String.fromCharCode(view.getUint8(offset), view.getUint8(offset + 1), view.getUint8(offset + 2), view.getUint8(offset + 3));
-      };
-      const findBoxes = (start, end, wanted) => {
-        const found = [];
-        let offset = start;
-        while (offset + 8 <= end) {
-          let size = view.getUint32(offset);
-          const type = readType(offset + 4);
-          let header = 8;
-          if (size === 1 && offset + 16 <= end) {
-            const large = view.getBigUint64(offset + 8);
-            if (large > BigInt(Number.MAX_SAFE_INTEGER)) break;
-            size = Number(large);
-            header = 16;
-          } else if (size === 0) {
-            size = end - offset;
-          }
-          if (size < header || offset + size > end) break;
-          if (wanted.includes(type)) found.push({ type, start: offset + header, end: offset + size, boxStart: offset });
-          offset += size;
-        }
-        return found;
-      };
-      const top = findBoxes(0, view.byteLength, ['ftyp', 'moov']);
-      const ftyp = top.find(box => box.type === 'ftyp');
-      const moov = top.find(box => box.type === 'moov');
-      if (!ftyp) return null;
-      const result = { container: 'MP4', videoCodec: 'Não disponível', audioCodec: 'Não disponível' };
-      if (moov) {
-        const tracks = findBoxes(moov.start, moov.end, ['trak']);
-        for (const track of tracks) {
-          const mdia = findBoxes(track.start, track.end, ['mdia'])[0];
-          if (!mdia) continue;
-          const hdlr = findBoxes(mdia.start, mdia.end, ['hdlr'])[0];
-          const minf = findBoxes(mdia.start, mdia.end, ['minf'])[0];
-          if (!hdlr || !minf || hdlr.start + 12 > hdlr.end) continue;
-          const handler = readType(hdlr.start + 8);
-          const stbl = findBoxes(minf.start, minf.end, ['stbl'])[0];
-          if (!stbl) continue;
-          const stsd = findBoxes(stbl.start, stbl.end, ['stsd'])[0];
-          if (!stsd || stsd.start + 8 > stsd.end) continue;
-          const entryStart = stsd.start + 8;
-          const entryType = readType(entryStart + 4);
-          if (handler === 'vide') {
-            result.videoCodec = entryType || 'Não disponível';
-            const entrySize = view.getUint32(entryStart);
-            if (entryType === 'avc1' || entryType === 'avc3') {
-              const childStart = entryStart + 78;
-              const childBoxes = findBoxes(childStart, Math.min(entryStart + entrySize, stsd.end), ['avcC']);
-              if (childBoxes.length && childBoxes[0].start + 4 <= childBoxes[0].end) {
-                const p = childBoxes[0].start;
-                result.videoCodec = entryType + '.' +
-                  [view.getUint8(p + 1), view.getUint8(p + 2), view.getUint8(p + 3)]
-                    .map(value => value.toString(16).padStart(2, '0')).join('');
-              }
-            }
-          } else if (handler === 'soun') {
-            result.audioCodec = entryType || 'Não disponível';
-          }
-        }
-      }
-      return result;
+    function formatVideoFileSize(bytes) {
+      if (!Number.isFinite(bytes) || bytes < 0) return '—';
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / 1048576).toFixed(2) + ' MB';
     }
 
-    async function getVideoDiagnosticData(message, video) {
-      const unavailable = 'Não disponível';
-      const sourceMessage = { ...(message || {}) };
-
-      // Always hydrate from IndexedDB: rendered outgoing rows can be summaries
-      // without the original Blob, MIME type, or complete file metadata.
-      if (sourceMessage.msgId && WalletStore.messages && WalletStore.messages.get) {
-        try {
-          const storedMessage = await WalletStore.messages.get(sourceMessage.msgId);
-          if (storedMessage) {
-            Object.assign(sourceMessage, storedMessage, {
-              blob: sourceMessage.blob instanceof Blob ? sourceMessage.blob : storedMessage.blob,
-              dataUrl: sourceMessage.dataUrl || storedMessage.dataUrl || '',
-              fileName: sourceMessage.fileName || storedMessage.fileName || '',
-              mimeType: sourceMessage.mimeType || storedMessage.mimeType || ''
-            });
-          }
-        } catch (_) {}
-      }
-
-      let fileBlob = sourceMessage.blob instanceof Blob ? sourceMessage.blob : null;
-      if (!fileBlob && typeof sourceMessage.dataUrl === 'string') {
-        try {
-          const response = await fetch(sourceMessage.dataUrl);
-          if (response.ok) fileBlob = await response.blob();
-        } catch (_) {}
-      }
-      // The media element is the final fallback for either sent or received videos.
-      if (!fileBlob && video && (video.currentSrc || video.src)) {
-        try {
-          const response = await fetch(video.currentSrc || video.src);
-          if (response.ok) fileBlob = await response.blob();
-        } catch (_) {}
-      }
-
-      if (video && video.readyState < 1) {
-        await new Promise(resolve => {
-          const finish = () => resolve();
-          video.addEventListener('loadedmetadata', finish, { once: true });
-          video.addEventListener('error', finish, { once: true });
-          setTimeout(finish, 2500);
-        });
-      }
-
-      const actualBlobMime = fileBlob ? (fileBlob.type || '(vazio)') : unavailable;
-      const fields = [
-        ['Nome do arquivo', sourceMessage.fileName || unavailable],
-        ['MIME registrado na mensagem', sourceMessage.mimeType || (fileBlob && fileBlob.type) || unavailable],
-        ['MIME do Blob', actualBlobMime || (sourceMessage.blob instanceof Blob ? '(vazio)' : unavailable)],
-        ['Tamanho', fileBlob ? fileBlob.size.toLocaleString('pt-BR') + ' bytes (' + (fileBlob.size / 1048576).toFixed(2) + ' MB)' : unavailable],
-        ['Contêiner', unavailable],
-        ['Codec de vídeo', unavailable],
-        ['Codec de áudio', unavailable],
-        ['Resolução', video && video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth + ' × ' + video.videoHeight : unavailable],
-        ['Duração', video && Number.isFinite(video.duration) && video.duration >= 0
-          ? (Math.floor(video.duration / 60) + ':' + String(Math.floor(video.duration % 60)).padStart(2, '0') + (Number.isFinite(video.duration) ? '.' + String(Math.floor((video.duration % 1) * 10)) : ''))
-          : unavailable]
-      ];
-      if (fileBlob) {
-        try {
-          const bytes = new Uint8Array(await fileBlob.slice(0, Math.min(fileBlob.size, 32 * 1024 * 1024)).arrayBuffer());
-          const mp4 = readMp4VideoInfo(bytes);
-          if (mp4) {
-            fields[4][1] = mp4.container;
-            fields[5][1] = mp4.videoCodec;
-            fields[6][1] = mp4.audioCodec;
-          } else if (bytes.length >= 4 && bytes[0] === 0x1A && bytes[1] === 0x45 && bytes[2] === 0xDF && bytes[3] === 0xA3) {
-            fields[4][1] = 'WebM / Matroska (EBML)';
-          } else if (bytes.length >= 4 && bytes[0] === 0x4F && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) {
-            fields[4][1] = 'Ogg';
-          }
-        } catch (_) {}
-      }
-      return fields;
+    function formatVideoDuration(seconds) {
+      if (!Number.isFinite(seconds) || seconds < 0) return '—';
+      const total = Math.floor(seconds);
+      const hours = Math.floor(total / 3600);
+      const minutes = Math.floor((total % 3600) / 60);
+      const secs = total % 60;
+      return hours > 0
+        ? String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0') + ':' + String(secs).padStart(2, '0')
+        : String(minutes).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
     }
 
-    async function openVideoDiagnostics(message, video) {
-      closeVideoDiagnostics();
-      const popup = document.createElement('div');
-      popup.id = 'waVideoDiagnostics';
-      popup.className = 'wa-video-diagnostics-overlay';
-      popup.setAttribute('role', 'dialog');
-      popup.setAttribute('aria-modal', 'true');
-      popup.setAttribute('aria-label', 'Informações técnicas do vídeo');
-
-      const panel = document.createElement('section');
-      panel.className = 'wa-video-diagnostics-panel';
-      const header = document.createElement('header');
-      header.className = 'wa-video-diagnostics-header';
-      const heading = document.createElement('strong');
-      heading.textContent = 'Informações técnicas do vídeo';
-      const actions = document.createElement('div');
-      actions.className = 'wa-video-diagnostics-actions';
-
-      const copyBtn = document.createElement('button');
-      copyBtn.type = 'button';
-      copyBtn.className = 'wa-video-diagnostics-action';
-      copyBtn.title = 'Copiar informações';
-      copyBtn.setAttribute('aria-label', 'Copiar todas as informações');
-      copyBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg>';
-      const closeBtn = document.createElement('button');
-      closeBtn.type = 'button';
-      closeBtn.className = 'wa-video-diagnostics-action';
-      closeBtn.title = 'Fechar';
-      closeBtn.setAttribute('aria-label', 'Fechar');
-      closeBtn.textContent = '✕';
-      closeBtn.onclick = closeVideoDiagnostics;
-      actions.append(copyBtn, closeBtn);
-      header.append(heading, actions);
-
-      const status = document.createElement('p');
-      status.className = 'wa-video-diagnostics-status';
-      status.textContent = 'Lendo os dados do arquivo…';
-      const list = document.createElement('dl');
-      list.className = 'wa-video-diagnostics-list';
-      panel.append(header, status, list);
-      popup.appendChild(panel);
-      popup.addEventListener('click', event => {
-        if (event.target === popup) closeVideoDiagnostics();
-      });
-      document.body.appendChild(popup);
-
-      const fields = await getVideoDiagnosticData(message, video);
-      list.replaceChildren();
-      for (const [label, value] of fields) {
-        const row = document.createElement('div');
-        row.className = 'wa-video-diagnostics-row';
-        const term = document.createElement('dt');
-        term.textContent = label;
-        const detail = document.createElement('dd');
-        detail.textContent = value;
-        row.append(term, detail);
-        list.appendChild(row);
+    function estimateDataUrlSize(dataUrl) {
+      if (typeof dataUrl !== 'string') return 0;
+      const comma = dataUrl.indexOf(',');
+      if (comma < 0) return 0;
+      const header = dataUrl.slice(0, comma);
+      const payload = dataUrl.slice(comma + 1);
+      if (/;base64/i.test(header)) {
+        const padding = payload.endsWith('==') ? 2 : payload.endsWith('=') ? 1 : 0;
+        return Math.max(0, Math.floor(payload.length * 3 / 4) - padding);
       }
-      status.textContent = '';
-      copyBtn.onclick = async () => {
-        const text = fields.map(([label, value]) => label + ': ' + value).join('\n');
-        try {
-          await navigator.clipboard.writeText(text);
-          status.textContent = 'Informações copiadas.';
-        } catch (_) {
-          const temp = document.createElement('textarea');
-          temp.value = text;
-          temp.style.position = 'fixed';
-          temp.style.opacity = '0';
-          document.body.appendChild(temp);
-          temp.select();
-          try {
-            document.execCommand('copy');
-            status.textContent = 'Informações copiadas.';
-          } catch (_) {
-            status.textContent = 'Não foi possível copiar as informações.';
-          }
-          temp.remove();
-        }
-      };
+      try {
+        return new TextEncoder().encode(decodeURIComponent(payload)).length;
+      } catch (_) {
+        return 0;
+      }
     }
 
     function openImageViewer(src, title = 'Imagem') {
@@ -3148,23 +2952,38 @@
               enterVideoFullscreen(video);
             });
 
-            const infoBtn = document.createElement('button');
-            infoBtn.type = 'button';
-            infoBtn.className = 'wa-video-info-btn';
-            infoBtn.textContent = '!';
-            infoBtn.title = 'Informações técnicas do vídeo';
-            infoBtn.setAttribute('aria-label', 'Informações técnicas do vídeo');
-            infoBtn.addEventListener('pointerdown', event => event.stopPropagation());
-            infoBtn.addEventListener('click', event => {
-              event.preventDefault();
-              event.stopPropagation();
-              openVideoDiagnostics(m, video);
-            });
+            const videoMeta = document.createElement('div');
+            videoMeta.className = 'wa-video-meta';
+
+            const sizeLabel = document.createElement('span');
+            sizeLabel.className = 'wa-video-size';
+            sizeLabel.textContent = formatVideoFileSize(
+              m.blob instanceof Blob ? m.blob.size : estimateDataUrlSize(m.dataUrl)
+            );
+
+            const durationLabel = document.createElement('span');
+            durationLabel.className = 'wa-video-duration';
+            durationLabel.textContent = '—';
+
+            const updateVideoDuration = () => {
+              durationLabel.textContent = formatVideoDuration(video.duration);
+            };
+            video.addEventListener('loadedmetadata', updateVideoDuration);
+            video.addEventListener('durationchange', updateVideoDuration);
+
+            if (!(m.blob instanceof Blob) && !m.dataUrl) {
+              fetch(safeVideoUrl).then(response => {
+                if (!response.ok) throw new Error('Video size unavailable');
+                return response.blob();
+              }).then(blob => {
+                sizeLabel.textContent = formatVideoFileSize(blob.size);
+              }).catch(() => {});
+            }
 
             videoWrap.appendChild(video);
             videoWrap.appendChild(fullscreenBtn);
-            videoWrap.appendChild(infoBtn);
-            bubble.appendChild(videoWrap);
+            videoMeta.append(sizeLabel, durationLabel);
+            bubble.append(videoWrap, videoMeta);
           } else {
             appendBlockedMediaNotice(bubble, safeName);
           }
