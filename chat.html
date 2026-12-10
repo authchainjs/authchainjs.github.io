@@ -12,7 +12,7 @@
   <link rel="icon" href="./authchainjs.ico" sizes="any" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AuthChainJS — Messenger</title>
-  <link rel="stylesheet" href="./styles.css?v=20261210-call-icon-fix" />
+  <link rel="stylesheet" href="./styles.css?v=20261210-call-history" />
 </head>
 <body class="chat-page">
   <!-- UNLOCK SCREEN (ONLY IF NO ACTIVE SESSION IN THIS BROWSER) -->
@@ -1967,7 +1967,11 @@
         fileName: msg.fileName || '',
         createdAt: msg.createdAt || 0,
         acked: Boolean(msg.acked),
-        read: Boolean(msg.read)
+        read: Boolean(msg.read),
+        callStatus: msg.callStatus || '',
+        durationSeconds: Number.isFinite(msg.durationSeconds) ? msg.durationSeconds : 0,
+        callStartedAt: Number.isFinite(msg.callStartedAt) ? msg.callStartedAt : 0,
+        connectedAt: Number.isFinite(msg.connectedAt) ? msg.connectedAt : 0
       };
     }
 
@@ -2215,6 +2219,62 @@
       if (!prev || (msg.createdAt || 0) >= (prev.createdAt || 0) || prev.msgId === msg.msgId) {
         lastMsgByPeer.set(msg.peerId, toSummaryMsg(msg));
       }
+    }
+
+    function formatCallDuration(totalSeconds) {
+      const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+      const hours = Math.floor(safe / 3600);
+      const minutes = Math.floor((safe % 3600) / 60);
+      const seconds = safe % 60;
+      const mm = String(minutes).padStart(2, '0');
+      const ss = String(seconds).padStart(2, '0');
+      return hours > 0
+        ? String(hours).padStart(2, '0') + ':' + mm + ':' + ss
+        : mm + ':' + ss;
+    }
+
+    async function saveVoiceCallHistory(peerId, callId, direction, status, details = {}) {
+      if (!WalletStore.isValidHexId(peerId) || typeof callId !== 'string' || !callId || callId.length > 128) return null;
+      await getPeerMessages(peerId).catch(() => {});
+      const msgId = 'call_' + callId;
+      const existing = await WalletStore.messages.get(msgId).catch(() => null);
+      const startedAt = Number.isFinite(details.startedAt) && details.startedAt > 0
+        ? details.startedAt
+        : (existing && existing.callStartedAt) || Date.now();
+      const connectedAt = Number.isFinite(details.connectedAt) && details.connectedAt > 0
+        ? details.connectedAt
+        : (existing && existing.connectedAt) || 0;
+      const endedAt = Number.isFinite(details.endedAt) && details.endedAt > 0
+        ? details.endedAt
+        : (existing && existing.endedAt) || 0;
+      const durationSeconds = Number.isFinite(details.durationSeconds)
+        ? Math.max(0, Math.floor(details.durationSeconds))
+        : (connectedAt && endedAt
+          ? Math.max(0, Math.floor((endedAt - connectedAt) / 1000))
+          : (existing && existing.durationSeconds) || 0);
+      const record = {
+        ...(existing || {}),
+        msgId,
+        peerId,
+        direction: (existing && existing.direction) || direction,
+        kind: 'call',
+        text: '',
+        callId,
+        callStatus: status || (existing && existing.callStatus) || 'initiated',
+        callStartedAt: startedAt,
+        connectedAt,
+        endedAt,
+        durationSeconds,
+        createdAt: (existing && existing.createdAt) || startedAt,
+        acked: true,
+        read: true
+      };
+      await WalletStore.messages.save(record);
+      recordMessageInCache(record);
+      broadcastSyncEvent({ type: 'storage-sync', peerId });
+      await renderContactsSidebar().catch(() => {});
+      if (activePeerId === peerId) await renderThread().catch(() => {});
+      return record;
     }
 
     function syncActivePeerMetaUI() {
@@ -2639,7 +2699,13 @@
       if (!msg) return 'Tap to chat';
       if (msg.kind === 'audio') return 'Audio';
       if (msg.kind === 'video') return 'Video';
-      if (msg.kind === 'file') return msg.fileName ? `File: ${msg.fileName}` : 'File';
+      if (msg.kind === 'file') return msg.fileName ? 'File: ' + msg.fileName : 'File';
+      if (msg.kind === 'call') {
+        if (msg.callStatus === 'rejected') return 'Call declined';
+        if (msg.callStatus === 'completed') return 'Voice call · ' + formatCallDuration(msg.durationSeconds);
+        if (msg.callStatus === 'no-answer' && msg.direction === 'in') return 'Missed call';
+        return msg.direction === 'out' ? 'Outgoing call' : 'Incoming call';
+      }
       return msg.text || '';
     }
 
@@ -2921,7 +2987,7 @@
         timeSpan.textContent = formatShortTime(m.createdAt || Date.now());
         meta.appendChild(timeSpan);
 
-        if (m.direction === 'out') {
+        if (m.direction === 'out' && m.kind !== 'call') {
           const tick = document.createElement('span');
           setTickState(tick, !!m.acked, !!m.read);
           meta.appendChild(tick);
@@ -3015,6 +3081,38 @@
           } else {
             appendBlockedMediaNotice(bubble, safeName);
           }
+        } else if (m.kind === 'call') {
+          bubble.classList.add('wa-bubble-call');
+          const card = document.createElement('div');
+          card.className = 'wa-call-history-card';
+          const icon = document.createElement('span');
+          icon.className = 'wa-call-history-icon';
+          icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg>';
+          const content = document.createElement('div');
+          content.className = 'wa-call-history-content';
+          const title = document.createElement('div');
+          title.className = 'wa-call-history-title';
+          title.textContent = m.direction === 'out' ? 'Outgoing call' : 'Incoming call';
+          content.appendChild(title);
+          if (m.callStatus === 'rejected') {
+            const detail = document.createElement('div');
+            detail.className = 'wa-call-history-detail';
+            detail.textContent = 'Call declined';
+            content.appendChild(detail);
+          } else if (m.callStatus === 'completed') {
+            const detail = document.createElement('div');
+            detail.className = 'wa-call-history-detail';
+            detail.textContent = 'Duration ' + formatCallDuration(m.durationSeconds);
+            content.appendChild(detail);
+          } else if (m.callStatus === 'no-answer' && m.direction === 'in') {
+            const detail = document.createElement('div');
+            detail.className = 'wa-call-history-detail';
+            detail.textContent = 'Missed call';
+            content.appendChild(detail);
+          }
+          card.appendChild(icon);
+          card.appendChild(content);
+          bubble.appendChild(card);
         } else if (m.kind === 'file') {
           const safeFileUrl = getMessageMediaUrl(m, 'file');
           const mime = String(m.mimeType || (m.blob && m.blob.type) || '').toLowerCase();
@@ -3123,7 +3221,20 @@
       threadMsgs.forEach(m => {
         const existing = renderedBubbles.get(m.msgId);
         if (existing) {
-          if (m.direction === 'out' && (existing.acked !== !!m.acked || existing.read !== !!m.read)) {
+          if (m.kind === 'call' && (
+            existing.callStatus !== (m.callStatus || '') ||
+            existing.durationSeconds !== (Number.isFinite(m.durationSeconds) ? m.durationSeconds : 0)
+          )) {
+            const updatedEl = buildBubble(m);
+            existing.el.replaceWith(updatedEl);
+            renderedBubbles.set(m.msgId, {
+              ...existing,
+              el: updatedEl,
+              callStatus: m.callStatus || '',
+              durationSeconds: Number.isFinite(m.durationSeconds) ? m.durationSeconds : 0
+            });
+          }
+          if (m.direction === 'out' && m.kind !== 'call' && (existing.acked !== !!m.acked || existing.read !== !!m.read)) {
             const tick = existing.el.querySelector('.wa-tick');
             if (tick) setTickState(tick, !!m.acked, !!m.read);
             existing.acked = !!m.acked;
@@ -3133,7 +3244,14 @@
         }
         const el = buildBubble(m);
         const created = Number.isFinite(m.createdAt) ? m.createdAt : 0;
-        renderedBubbles.set(m.msgId, { el, acked: !!m.acked, read: !!m.read, createdAt: created });
+        renderedBubbles.set(m.msgId, {
+          el,
+          acked: !!m.acked,
+          read: !!m.read,
+          createdAt: created,
+          callStatus: m.callStatus || '',
+          durationSeconds: Number.isFinite(m.durationSeconds) ? m.durationSeconds : 0
+        });
         if (!openingThread && firstRenderedEl && created <= firstRenderedCreatedAt) {
           prependFrag.appendChild(el);
           prependedCount++;
@@ -4541,17 +4659,50 @@
       notify = true,
       message = 'Call ended',
       tone = 'auto',
-      signalAction = 'end'
+      signalAction = 'end',
+      historyStatus = '',
+      historyDetails = null
     } = {}) {
       if (!voiceCall) return;
       const call = voiceCall;
       const wasEstablished = call.status === 'connecting' || call.status === 'active';
-      if (tone === 'auto') tone = wasEstablished ? 'ended' : 'none';
+      const remote = historyDetails && typeof historyDetails === 'object' ? historyDetails : {};
+      const connectedAt = Number.isFinite(remote.connectedAt) && remote.connectedAt > 0
+        ? remote.connectedAt
+        : (call.connectedAt || 0);
+      const endedAt = Number.isFinite(remote.endedAt) && remote.endedAt > 0
+        ? remote.endedAt
+        : Date.now();
+      const durationSeconds = Number.isFinite(remote.durationSeconds)
+        ? Math.max(0, Math.floor(remote.durationSeconds))
+        : (connectedAt ? Math.max(0, Math.floor((endedAt - connectedAt) / 1000)) : 0);
+      const finalStatus = historyStatus ||
+        (signalAction === 'reject' ? 'rejected' : (signalAction === 'end' && connectedAt ? 'completed' : (connectedAt ? 'completed' : 'cancelled')));
+      if (tone === 'auto') tone = connectedAt || wasEstablished ? 'ended' : 'none';
       stopVoiceRingtone();
       voiceCall = null;
       if (call.timeout) clearTimeout(call.timeout);
+      const historyPayload = {
+        callId: call.callId || '',
+        historyStatus: finalStatus,
+        startedAt: call.startedAt || 0,
+        connectedAt,
+        endedAt,
+        durationSeconds
+      };
       if (notify && client && client.isPeerOpen(call.peerId)) {
-        try { client.sendData(call.peerId, { type: 'voice-call', action: signalAction }); } catch (_) {}
+        try {
+          client.sendData(call.peerId, { type: 'voice-call', action: signalAction, ...historyPayload });
+        } catch (_) {}
+      }
+      if (call.callId) {
+        await saveVoiceCallHistory(
+          call.peerId,
+          call.callId,
+          call.role === 'caller' ? 'out' : 'in',
+          finalStatus,
+          historyPayload
+        ).catch(() => {});
       }
       if (call.localStream) call.localStream.getTracks().forEach(track => track.stop());
       const pc = client && client.peers.get(call.peerId);
@@ -4599,10 +4750,28 @@
         audio.srcObject = stream;
         audio.play().catch(() => {});
         stopVoiceRingtone();
+        if (!voiceCall.connectedAt) {
+          voiceCall.connectedAt = Date.now();
+          try {
+            client.sendData(peerId, {
+              type: 'voice-call',
+              action: 'connected',
+              callId: voiceCall.callId || '',
+              connectedAt: voiceCall.connectedAt
+            });
+          } catch (_) {}
+        }
         voiceCall.status = 'active';
+        saveVoiceCallHistory(
+          peerId,
+          voiceCall.callId,
+          voiceCall.role === 'caller' ? 'out' : 'in',
+          'active',
+          { startedAt: voiceCall.startedAt, connectedAt: voiceCall.connectedAt }
+        ).catch(() => {});
         updateVoiceCallUI('Connected', { active: true });
         if (!voiceCallStartedAt) {
-          voiceCallStartedAt = Date.now();
+          voiceCallStartedAt = voiceCall.connectedAt || Date.now();
           voiceCallTimer = setInterval(() => {
             if (!voiceCallStartedAt) return;
             const seconds = Math.floor((Date.now() - voiceCallStartedAt) / 1000);
@@ -4635,31 +4804,82 @@
     async function handleVoiceSignal(peerId, message) {
       const action = message.action;
       if (action === 'invite') {
+        const callId = typeof message.callId === 'string' && message.callId.length > 0 && message.callId.length <= 128
+          ? message.callId
+          : generateMsgId();
+        const startedAt = Number.isFinite(message.startedAt) && message.startedAt > 0
+          ? message.startedAt
+          : Date.now();
         if (voiceCall) {
-          try { client.sendData(peerId, { type: 'voice-call', action: 'reject', reason: 'busy' }); } catch (_) {}
+          await saveVoiceCallHistory(peerId, callId, 'in', 'rejected', { startedAt });
+          try {
+            client.sendData(peerId, {
+              type: 'voice-call',
+              action: 'reject',
+              callId,
+              historyStatus: 'rejected',
+              startedAt
+            });
+          } catch (_) {}
           return;
         }
-        const contact = getVoiceContact(peerId);
-        voiceCall = { peerId, role: 'callee', status: 'incoming', localStream: null };
+        voiceCall = {
+          peerId,
+          role: 'callee',
+          status: 'incoming',
+          localStream: null,
+          callId,
+          startedAt,
+          connectedAt: 0
+        };
+        await saveVoiceCallHistory(peerId, callId, 'in', 'incoming', { startedAt });
         updateVoiceCallUI('Incoming voice call', { incoming: true });
         playVoiceRingtone('incoming');
-        voiceCall.timeout = setTimeout(() => finishVoiceCall({ notify: true, message: 'Missed call', tone: 'none', signalAction: 'cancel' }), 45000);
+        voiceCall.timeout = setTimeout(() => finishVoiceCall({
+          notify: true,
+          message: '',
+          tone: 'none',
+          signalAction: 'cancel',
+          historyStatus: 'no-answer'
+        }), 45000);
         return;
       }
       if (!voiceCall || voiceCall.peerId !== peerId) return;
+      if (voiceCall.callId && message.callId && voiceCall.callId !== message.callId) return;
       if (action === 'accept' && voiceCall.role === 'caller') {
         stopVoiceRingtone();
         if (voiceCall.timeout) clearTimeout(voiceCall.timeout);
         voiceCall.status = 'connecting';
+        await saveVoiceCallHistory(peerId, voiceCall.callId, 'out', 'connecting', {
+          startedAt: voiceCall.startedAt
+        });
         await beginVoiceOffer(peerId);
         return;
       }
-      if (action === 'reject') {
-        if (voiceCall.role === 'caller') {
-          await finishVoiceCall({ notify: false, message: 'Call declined', tone: 'rejected' });
-        } else {
-          await finishVoiceCall({ notify: false, message: 'Call declined', tone: 'none' });
+      if (action === 'connected') {
+        if (!voiceCall.connectedAt) {
+          voiceCall.connectedAt = Number.isFinite(message.connectedAt) && message.connectedAt > 0
+            ? message.connectedAt
+            : Date.now();
         }
+        voiceCall.status = 'active';
+        await saveVoiceCallHistory(
+          peerId,
+          voiceCall.callId,
+          voiceCall.role === 'caller' ? 'out' : 'in',
+          'active',
+          { startedAt: voiceCall.startedAt, connectedAt: voiceCall.connectedAt }
+        );
+        return;
+      }
+      if (action === 'reject') {
+        await finishVoiceCall({
+          notify: false,
+          message: voiceCall.role === 'caller' ? 'Call declined' : '',
+          tone: voiceCall.role === 'caller' ? 'rejected' : 'none',
+          historyStatus: 'rejected',
+          historyDetails: message
+        });
         return;
       }
       if (action === 'offer' && voiceCall.role === 'callee') {
@@ -4682,11 +4902,23 @@
         return;
       }
       if (action === 'cancel') {
-        finishVoiceCall({ notify: false, message: '', tone: 'none' });
+        await finishVoiceCall({
+          notify: false,
+          message: '',
+          tone: 'none',
+          historyStatus: message.historyStatus === 'no-answer' ? 'no-answer' : 'cancelled',
+          historyDetails: message
+        });
         return;
       }
       if (action === 'end') {
-        finishVoiceCall({ notify: false, message: 'Call ended', tone: 'ended' });
+        await finishVoiceCall({
+          notify: false,
+          message: 'Call ended',
+          tone: 'ended',
+          historyStatus: 'completed',
+          historyDetails: message
+        });
       }
     }
 
@@ -4707,9 +4939,26 @@
       }
 
       callButton.disabled = true;
-      voiceCall = { peerId, role: 'caller', status: 'preparing', localStream: null };
+      const callId = generateMsgId();
+      const startedAt = Date.now();
+      voiceCall = {
+        peerId,
+        role: 'caller',
+        status: 'preparing',
+        localStream: null,
+        callId,
+        startedAt,
+        connectedAt: 0
+      };
+      await saveVoiceCallHistory(peerId, callId, 'out', 'initiated', { startedAt });
       updateVoiceCallUI('Preparing call…');
-      voiceCall.timeout = setTimeout(() => finishVoiceCall({ notify: true, message: 'No answer', tone: 'none', signalAction: 'cancel' }), 45000);
+      voiceCall.timeout = setTimeout(() => finishVoiceCall({
+        notify: true,
+        message: 'No answer',
+        tone: 'none',
+        signalAction: 'cancel',
+        historyStatus: 'no-answer'
+      }), 45000);
 
       try {
         voiceCall.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
@@ -4718,7 +4967,12 @@
         await waitForVoiceDataChannel(peerId);
         if (!voiceCall || voiceCall.peerId !== peerId) return;
         attachVoicePeerHandlers(peerId);
-        client.sendData(peerId, { type: 'voice-call', action: 'invite' });
+        client.sendData(peerId, {
+          type: 'voice-call',
+          action: 'invite',
+          callId: voiceCall.callId,
+          startedAt: voiceCall.startedAt
+        });
         voiceCall.status = 'calling';
         playVoiceRingtone('outgoing');
       } catch (error) {
@@ -4738,8 +4992,19 @@
         if (voiceCall.timeout) clearTimeout(voiceCall.timeout);
         voiceCall.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
         attachVoicePeerHandlers(voiceCall.peerId);
-        client.sendData(voiceCall.peerId, { type: 'voice-call', action: 'accept' });
+        client.sendData(voiceCall.peerId, {
+          type: 'voice-call',
+          action: 'accept',
+          callId: voiceCall.callId
+        });
         voiceCall.status = 'connecting';
+        await saveVoiceCallHistory(
+          voiceCall.peerId,
+          voiceCall.callId,
+          'in',
+          'connecting',
+          { startedAt: voiceCall.startedAt }
+        );
         updateVoiceCallUI('Connecting…');
       } catch (error) {
         finishVoiceCall({ notify: true, message: 'Microphone access was denied' });
@@ -4752,7 +5017,8 @@
       notify: true,
       message: 'Call declined',
       tone: 'none',
-      signalAction: 'reject'
+      signalAction: 'reject',
+      historyStatus: 'rejected'
     });
     document.getElementById('btnVoiceEnd').onclick = () => {
       if (!voiceCall) return;
@@ -4761,7 +5027,8 @@
         notify: true,
         message: pending ? 'Call cancelled' : 'Call ended',
         tone: pending ? 'none' : 'ended',
-        signalAction: pending ? 'cancel' : 'end'
+        signalAction: pending ? 'cancel' : 'end',
+        historyStatus: pending ? 'cancelled' : 'completed'
       });
     };
     document.getElementById('btnVoiceMute').onclick = () => {
