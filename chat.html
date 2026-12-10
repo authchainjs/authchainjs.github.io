@@ -271,6 +271,8 @@
     }
 
     const MAX_MEDIA_BYTES = 12 * 1024 * 1024;
+    const MAX_TRANSFER_BYTES = 1024 * 1024 * 1024;
+    const MEDIA_CRYPTO_BLOCK_BYTES = 256 * 1024;
     const MAX_RAW_IMAGE_BYTES = 30 * 1024 * 1024;
     const THREAD_PAGE_SIZE = 50;
     let wallet = WalletStore.loadWallet();
@@ -3075,6 +3077,50 @@
 
      */
 
+    /**
+     * Encrypt and transmit a large media Blob as independently authenticated blocks.
+     * Only one plaintext/ciphertext block is held in memory at a time.
+     */
+    async function sendLargeMediaBlocks(peerId, msgRec, onProgress) {
+      const blob = msgRec && msgRec.blob;
+      if (!(blob instanceof Blob) || blob.size <= MAX_MEDIA_BYTES || blob.size > MAX_TRANSFER_BYTES) {
+        throw new Error('Invalid large media payload.')
+      }
+      const peerPubKey = await resolvePeerPublicKey(peerId);
+      const total = Math.ceil(blob.size / MEDIA_CRYPTO_BLOCK_BYTES);
+      for (let index = 0; index < total; index++) {
+        if (!client || !client.isPeerOpen(peerId)) {
+          throw new Error('DataChannel closed during large media transfer.')
+        }
+        const start = index * MEDIA_CRYPTO_BLOCK_BYTES;
+        const end = Math.min(blob.size, start + MEDIA_CRYPTO_BLOCK_BYTES);
+        const plainBytes = new Uint8Array(await blob.slice(start, end).arrayBuffer());
+        const encrypted = await AuthChainClient.encryptE2EEBinaryBlock({
+          myPrivateKeyJwk: keyBundle.privateKeyJwk,
+          mySigningKey: keyBundle.signingKey,
+          peerPublicKey: peerPubKey,
+          data: plainBytes,
+          index,
+          total
+        });
+        const meta = {
+          type: 'e2ee-media-block',
+          msgId: msgRec.msgId,
+          from: wallet.identity.id,
+          kind: msgRec.kind,
+          fileName: msgRec.fileName || '',
+          mimeType: msgRec.mimeType || blob.type || '',
+          createdAt: msgRec.createdAt || Date.now(),
+          index,
+          total,
+          iv: encrypted.iv,
+          signature: encrypted.signature
+        };
+        await client.sendBinaryEnvelope(peerId, meta, encrypted.cipherBytes);
+        if (onProgress) onProgress((index + 1) / total);
+      }
+    }
+
     async function flushOutboxForPeer(peerId) {
       if (!client || !client.isPeerOpen(peerId) || flushingPeers.has(peerId)) return;
       flushingPeers.add(peerId);
@@ -3095,6 +3141,11 @@
                 const msgRec = await WalletStore.messages.get(item.msgId);
                 if (!msgRec || !(msgRec.blob instanceof Blob)) {
                   await WalletStore.outbox.remove(item.msgId).catch(() => {});
+                  continue;
+                }
+                if (msgRec.blob.size > MAX_MEDIA_BYTES) {
+                  await sendLargeMediaBlocks(peerId, msgRec, onProgress);
+                  ephemeralEncryptedMedia.delete(item.msgId);
                   continue;
                 }
                 const peerPubKey = await resolvePeerPublicKey(peerId);
@@ -3186,7 +3237,7 @@
           createdAt,
           isBinaryRef: true
         };
-        if (client && client.isPeerOpen(activePeerId)) {
+        if (client && client.isPeerOpen(activePeerId) && payloadFields.blob.size <= MAX_MEDIA_BYTES) {
           const plainBytes = new Uint8Array(await payloadFields.blob.arrayBuffer());
           const encrypted = await AuthChainClient.encryptE2EEBinary({
             myPrivateKeyJwk: keyBundle.privateKeyJwk,
@@ -3648,6 +3699,84 @@
                 if (activePeerId === normPeer) renderThread();
               }
             } catch (_) {}
+            return;
+          }
+
+          if (msg.type === 'e2ee-media-block' && msg.cipherBytes && msg.iv && msg.signature
+            && typeof msg.msgId === 'string' && msg.msgId.length > 0 && msg.msgId.length <= 128
+            && Number.isInteger(msg.index) && Number.isInteger(msg.total)
+            && msg.total > 0 && msg.total <= 4096 && msg.index >= 0 && msg.index < msg.total) {
+            const scopedMsgId = `in_${normPeer}_${msg.msgId}`;
+            if (processedInboundIds.has(scopedMsgId)) return;
+            try {
+              const peerPub = await resolvePeerPublicKey(normPeer);
+              const plainBytes = await AuthChainClient.decryptE2EEBinaryBlock({
+                myPrivateKeyJwk: keyBundle.privateKeyJwk,
+                peerPublicKey: peerPub,
+                index: msg.index,
+                total: msg.total,
+                iv: msg.iv,
+                cipherBytes: msg.cipherBytes,
+                signature: msg.signature
+              });
+              const transferId = `${normPeer}_${msg.msgId}`;
+              const chunkId = `${transferId}_${msg.index}`;
+              await WalletStore.mediaChunks.save({
+                chunkId,
+                transferId,
+                peerId: normPeer,
+                index: msg.index,
+                total: msg.total,
+                blob: new Blob([plainBytes])
+              });
+              const chunks = await WalletStore.mediaChunks.list(transferId);
+              if (chunks.length !== msg.total) return;
+              for (let i = 0; i < msg.total; i++) {
+                if (!chunks[i] || chunks[i].index !== i || chunks[i].total !== msg.total) return;
+              }
+              const allowedKinds = new Set(['audio', 'video', 'file']);
+              const kind = allowedKinds.has(msg.kind) ? msg.kind : 'file';
+              const safeMime = WalletStore.sanitizeMediaMime(msg.mimeType || '', kind);
+              const safeFileName = WalletStore.sanitizeFileName(msg.fileName || '', 'arquivo');
+              const blob = safeMime ? new Blob(chunks.map(chunk => chunk.blob), { type: safeMime }) : null;
+              if (!blob) throw new Error('Unsupported media type in completed transfer.');
+              await WalletStore.mediaChunks.clear(transferId);
+              const isVisibleNow = isConversationActivelyViewed(normPeer);
+              processedInboundIds.add(scopedMsgId);
+              setPeerTyping(normPeer, false);
+              ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
+              const inboundRecord = {
+                msgId: scopedMsgId,
+                peerId: normPeer,
+                direction: 'in',
+                kind,
+                text: '',
+                blob,
+                mimeType: safeMime,
+                fileName: safeFileName,
+                createdAt: Number.isFinite(msg.createdAt) ? msg.createdAt : Date.now(),
+                acked: true,
+                read: isVisibleNow
+              };
+              await getPeerMessages(normPeer).catch(() => {});
+              await WalletStore.messages.save(inboundRecord);
+              recordMessageInCache(inboundRecord);
+              if (!isVisibleNow) {
+                unreadCountByPeer.set(normPeer, (unreadCountByPeer.get(normPeer) || 0) + 1);
+                notifyHostUnreadCount();
+              }
+              broadcastSyncEvent({ type: 'storage-sync', peerId: normPeer });
+              if (client.isPeerOpen(normPeer)) {
+                client.sendData(normPeer, { type: 'ack', msgId: msg.msgId });
+                if (isVisibleNow) client.sendData(normPeer, { type: 'read', msgIds: [msg.msgId] });
+              }
+              await renderContactsSidebar();
+              if (!activePeerId && (!isExplicitEmbed || isWidgetHostVisible)) selectPeer(normPeer);
+              else if (activePeerId === normPeer) renderThread();
+            } catch (_) {
+              setToast('Could not verify or store an incoming media block.');
+              setTimeout(() => setToast(''), 3000);
+            }
             return;
           }
 
@@ -4307,8 +4436,8 @@
         }
       }
 
-      if (finalBlob.size > MAX_MEDIA_BYTES) {
-        setToast('File is too large (max 12 MB).');
+      if (finalBlob.size > MAX_TRANSFER_BYTES) {
+        setToast('File is too large (max 1 GB).');
         setTimeout(() => setToast(''), 2500);
         return;
       }
