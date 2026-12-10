@@ -4395,6 +4395,45 @@
       }
     });
 
+    /**
+     * Re-encode supported MP4/H.264 videos in a dedicated worker.
+     * Any unsupported input or processing error returns the original file.
+     */
+    async function compressVideoForTransfer(file) {
+      if (!(file instanceof Blob) || !/^video\\/mp4(?:;|$)/i.test(file.type)) return file;
+      if (typeof Worker === 'undefined' || typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined') return file;
+      const targetHeight = file.size > MAX_MEDIA_BYTES ? 480 : 720;
+      const worker = new Worker('./media/video-compressor.worker.js');
+      const id = `video_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      try {
+        const buffer = await file.arrayBuffer();
+        const result = await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error('Video processing timed out.')), 15 * 60 * 1000);
+          worker.onmessage = (event) => {
+            const data = event.data || {};
+            if (data.id !== id) return;
+            if (typeof data.progress === 'number') {
+              setToast(`Otimizando vídeo... ${Math.round(data.progress)}%`);
+              return;
+            }
+            clearTimeout(timeout);
+            if (data.ok && data.buffer instanceof ArrayBuffer) resolve(new Blob([data.buffer], { type: 'video/mp4' }));
+            else reject(new Error(data.error || 'Video compression failed.'));
+          };
+          worker.onerror = (event) => {
+            clearTimeout(timeout);
+            reject(new Error(event.message || 'Video worker failed.'));
+          };
+          worker.postMessage({ id, buffer, targetHeight }, [buffer]);
+        });
+        return result.size > 0 && result.size < file.size ? result : file;
+      } catch (_) {
+        return file;
+      } finally {
+        worker.terminate();
+      }
+    }
+
     document.getElementById('mediaFileInput').onchange = async (e) => {
       const file = e.target.files[0];
       e.target.value = '';
@@ -4410,6 +4449,21 @@
       let finalBlob = file;
       let finalMime = safeMime;
       let finalName = WalletStore.sanitizeFileName(file.name, 'arquivo');
+
+      if (kind === 'video') {
+        setToast('Preparando vídeo...');
+        const compressed = await compressVideoForTransfer(file);
+        if (compressed !== file) {
+          finalBlob = compressed;
+          finalMime = 'video/mp4';
+          finalName = finalName.replace(/\\.[^.]+$/, '') + '.mp4';
+          const pct = Math.round((1 - compressed.size / file.size) * 100);
+          setToast(`Vídeo otimizado (-${pct}%)`);
+          setTimeout(() => setToast(''), 2500);
+        } else {
+          setToast('');
+        }
+      }
 
       if (kind === 'file' && safeMime.startsWith('image/') && safeMime !== 'image/gif') {
         if (file.size > MAX_RAW_IMAGE_BYTES) {
