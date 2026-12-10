@@ -2160,33 +2160,50 @@
 
       const blob = payload.blob instanceof Blob ? payload.blob : null;
       delete payload.blob;
+      if (blob && blob.size > MAX_TRANSFER_BYTES) {
+        throw new Error('Attachment exceeds the supported local storage size.');
+      }
+      const totalChunks = blob ? Math.max(1, Math.ceil(blob.size / MEDIA_CRYPTO_BLOCK_BYTES)) : 0;
       payload.hasBlob = Boolean(blob);
-      if (blob) payload.blobType = blob.type || payload.mimeType || '';
-
-      const headerBytes = new TextEncoder().encode(JSON.stringify(payload));
-      const blobBytes = blob ? new Uint8Array(await blob.arrayBuffer()) : new Uint8Array(0);
-      const packed = new Uint8Array(4 + headerBytes.length + blobBytes.length);
-      new DataView(packed.buffer).setUint32(0, headerBytes.length, false);
-      packed.set(headerBytes, 4);
-      packed.set(blobBytes, 4 + headerBytes.length);
+      payload.blobType = blob ? (blob.type || payload.mimeType || '') : '';
+      payload.blobSize = blob ? blob.size : 0;
+      payload.blobChunkCount = totalChunks;
 
       const peerPublicKey = await resolvePeerPublicKey(message.peerId);
       const aesKey = await AuthChainClient.deriveSharedAesKey(keyBundle.privateKeyJwk, peerPublicKey);
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const aad = new TextEncoder().encode(JSON.stringify([
+      const baseAad = [
         message.msgId, message.peerId, message.direction, message.kind, message.createdAt
-      ]));
-      const ciphertext = await crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv, additionalData: aad },
+      ];
+      const headerIv = crypto.getRandomValues(new Uint8Array(12));
+      const headerAad = new TextEncoder().encode(JSON.stringify([...baseAad, 'header']));
+      const headerBytes = new TextEncoder().encode(JSON.stringify(payload));
+      const headerCiphertext = await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv: headerIv, additionalData: headerAad },
         aesKey,
-        packed
+        headerBytes
       );
+
+      const storageBlobChunks = [];
+      for (let index = 0; index < totalChunks; index++) {
+        const start = index * MEDIA_CRYPTO_BLOCK_BYTES;
+        const end = Math.min(blob.size, start + MEDIA_CRYPTO_BLOCK_BYTES);
+        const plainBytes = new Uint8Array(await blob.slice(start, end).arrayBuffer());
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const aad = new TextEncoder().encode(JSON.stringify([...baseAad, 'blob', index, totalChunks]));
+        const ciphertext = await crypto.subtle.encrypt(
+          { name: 'AES-GCM', iv, additionalData: aad },
+          aesKey,
+          plainBytes
+        );
+        storageBlobChunks.push({ iv, ciphertext });
+      }
 
       return {
         ...record,
         storageVersion: 1,
-        storageIv: iv,
-        storageCiphertext: ciphertext
+        storageIv: headerIv,
+        storageCiphertext: headerCiphertext,
+        storageBlobChunks
       };
     }
 
@@ -2203,31 +2220,54 @@
       const targetPeerId = peerId || message.peerId;
       const peerPublicKey = await resolvePeerPublicKey(targetPeerId);
       const aesKey = await AuthChainClient.deriveSharedAesKey(keyBundle.privateKeyJwk, peerPublicKey);
-      const aad = new TextEncoder().encode(JSON.stringify([
+      const baseAad = [
         message.msgId, message.peerId, message.direction, message.kind, message.createdAt
-      ]));
-      const plainBuffer = await crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv: message.storageIv, additionalData: aad },
+      ];
+      const headerAad = new TextEncoder().encode(JSON.stringify([...baseAad, 'header']));
+      const headerBuffer = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: message.storageIv, additionalData: headerAad },
         aesKey,
         message.storageCiphertext
       );
-      const packed = new Uint8Array(plainBuffer);
-      if (packed.length < 4) throw new Error('Invalid encrypted message record.');
-      const headerLength = new DataView(packed.buffer, packed.byteOffset, packed.byteLength).getUint32(0, false);
-      if (headerLength > packed.length - 4) throw new Error('Invalid encrypted message payload.');
-      const payload = JSON.parse(new TextDecoder().decode(packed.subarray(4, 4 + headerLength)));
+      const payload = JSON.parse(new TextDecoder().decode(headerBuffer));
       const result = { ...message, ...payload };
+
       if (payload.hasBlob) {
-        result.blob = new Blob(
-          [packed.subarray(4 + headerLength)],
-          { type: payload.blobType || payload.mimeType || '' }
-        );
+        const encryptedChunks = Array.isArray(message.storageBlobChunks) ? message.storageBlobChunks : [];
+        const totalChunks = payload.blobChunkCount;
+        if (!Number.isInteger(totalChunks) || totalChunks < 1 || totalChunks > 4096 || encryptedChunks.length !== totalChunks) {
+          throw new Error('Invalid encrypted attachment record.');
+        }
+        const plainParts = [];
+        let plainSize = 0;
+        for (let index = 0; index < totalChunks; index++) {
+          const chunk = encryptedChunks[index];
+          if (!chunk || !chunk.iv || !chunk.ciphertext) {
+            throw new Error('Incomplete encrypted attachment block.');
+          }
+          const aad = new TextEncoder().encode(JSON.stringify([...baseAad, 'blob', index, totalChunks]));
+          const plainBuffer = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: chunk.iv, additionalData: aad },
+            aesKey,
+            chunk.ciphertext
+          );
+          const plainBytes = new Uint8Array(plainBuffer);
+          plainSize += plainBytes.byteLength;
+          plainParts.push(plainBytes);
+        }
+        if (plainSize !== payload.blobSize) {
+          throw new Error('Encrypted attachment size mismatch.');
+        }
+        result.blob = new Blob(plainParts, { type: payload.blobType || payload.mimeType || '' });
       }
       delete result.hasBlob;
       delete result.blobType;
+      delete result.blobSize;
+      delete result.blobChunkCount;
       delete result.storageVersion;
       delete result.storageIv;
       delete result.storageCiphertext;
+      delete result.storageBlobChunks;
       return result;
     }
 
