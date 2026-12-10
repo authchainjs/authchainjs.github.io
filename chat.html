@@ -4400,7 +4400,7 @@
      * Any unsupported input or processing error returns the original file.
      */
     async function compressVideoForTransfer(file) {
-      if (!(file instanceof Blob) || !/^video\\/mp4(?:;|$)/i.test(file.type)) return file;
+      if (!(file instanceof Blob) || !/^video\/mp4(?:;|$)/i.test(file.type)) return file;
       if (typeof Worker === 'undefined' || typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined') return file;
       const targetHeight = file.size > MAX_MEDIA_BYTES ? 480 : 720;
       const worker = new Worker('./media/video-compressor.worker.js');
