@@ -1153,6 +1153,10 @@ body {
       border-top-right-radius: 4px;
     }
 
+    .wa-bubble.wa-bubble-video {
+      padding: 10px 15px 8px;
+    }
+
     .wa-bubble img.wa-media-img {
       max-width: 100%;
       max-height: 260px;
