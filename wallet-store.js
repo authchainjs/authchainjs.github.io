@@ -1077,7 +1077,10 @@
             callStatus: msg.callStatus || '',
             durationSeconds: Number.isFinite(msg.durationSeconds) ? msg.durationSeconds : 0,
             callStartedAt: Number.isFinite(msg.callStartedAt) ? msg.callStartedAt : 0,
-            connectedAt: Number.isFinite(msg.connectedAt) ? msg.connectedAt : 0
+            connectedAt: Number.isFinite(msg.connectedAt) ? msg.connectedAt : 0,
+            contactId: msg.contactId || '',
+            contactName: msg.contactName || '',
+            contactAvatar: msg.contactAvatar || ''
         }
     }
 
