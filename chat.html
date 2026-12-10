@@ -12,7 +12,7 @@
   <link rel="icon" href="./authchainjs.ico" sizes="any" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AuthChainJS — Messenger</title>
-  <link rel="stylesheet" href="./styles.css?v=20261210-call-history" />
+  <link rel="stylesheet" href="./styles.css?v=20261210-contact-share" />
 </head>
 <body class="chat-page">
   <!-- UNLOCK SCREEN (ONLY IF NO ACTIVE SESSION IN THIS BROWSER) -->
@@ -2594,6 +2594,16 @@
       iconRow.appendChild(shareBtn);
       card.appendChild(iconRow);
 
+      const shareChatBtn = document.createElement('button');
+      shareChatBtn.type = 'button';
+      shareChatBtn.className = 'wa-modal-btn';
+      shareChatBtn.textContent = 'Share contact in conversation';
+      shareChatBtn.onclick = () => {
+        closeOverlay();
+        openShareContactPicker(peerId);
+      };
+      card.appendChild(shareChatBtn);
+
       const blockBtn = document.createElement('button');
       blockBtn.type = 'button';
       blockBtn.className = 'wa-modal-btn danger';
@@ -2622,6 +2632,63 @@
      * Display the available actions for a message.
 
      */
+
+    function openShareContactPicker(sharedPeerId) {
+      if (!WalletStore.isValidHexId(sharedPeerId)) return;
+      const sharedContact = findContact(sharedPeerId);
+      const sharedName = (sharedContact && sharedContact.nickname) ||
+        ('Contact ' + sharedPeerId.slice(0, 6));
+      const sharedAvatar = WalletStore.sanitizeAvatarUrl((sharedContact && sharedContact.avatar) || '');
+      const recipients = (wallet.contacts || []).filter(contact =>
+        contact.id !== sharedPeerId && contact.status === 'accepted'
+      );
+
+      const card = document.createElement('div');
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'wa-modal-close';
+      close.setAttribute('aria-label', 'Close');
+      close.textContent = '✕';
+      close.onclick = closeOverlay;
+      card.appendChild(close);
+
+      const title = document.createElement('h3');
+      title.className = 'wa-info-name';
+      title.textContent = 'Share contact with';
+      card.appendChild(title);
+
+      if (!recipients.length) {
+        const empty = document.createElement('div');
+        empty.className = 'wa-info-label';
+        empty.textContent = 'There are no other accepted contacts to share with.';
+        card.appendChild(empty);
+      }
+
+      recipients.forEach(recipient => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'wa-modal-btn wa-share-recipient';
+        button.textContent = recipient.nickname || ('Contact ' + recipient.id.slice(0, 6));
+        button.onclick = async () => {
+          closeOverlay();
+          selectPeer(recipient.id);
+          await queueAndSendMessage('contact', {
+            contactId: sharedPeerId,
+            contactName: sharedName,
+            contactAvatar: sharedAvatar
+          });
+        };
+        card.appendChild(button);
+      });
+
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'wa-modal-btn';
+      cancel.textContent = 'Cancel';
+      cancel.onclick = closeOverlay;
+      card.appendChild(cancel);
+      openOverlay(card);
+    }
 
     function openMessageMenu(m) {
       const card = document.createElement('div');
@@ -2712,6 +2779,7 @@
         if (msg.callStatus === 'no-answer' && msg.direction === 'in') return 'Missed call';
         return msg.direction === 'out' ? 'Outgoing call' : 'Incoming call';
       }
+      if (msg.kind === 'contact') return 'Contact shared: ' + (msg.contactName || 'Contact');
       return msg.text || '';
     }
 
@@ -3119,6 +3187,57 @@
           card.appendChild(icon);
           card.appendChild(content);
           bubble.appendChild(card);
+        } else if (m.kind === 'contact') {
+          bubble.classList.add('wa-bubble-contact');
+          const contactCard = document.createElement('div');
+          contactCard.className = 'wa-shared-contact-card';
+
+          const profile = document.createElement('div');
+          profile.className = 'wa-shared-contact-profile';
+          const avatar = document.createElement('div');
+          avatar.className = 'wa-shared-contact-avatar';
+          const sharedAvatar = WalletStore.sanitizeAvatarUrl(m.contactAvatar || '');
+          if (sharedAvatar) {
+            const image = document.createElement('img');
+            image.src = sharedAvatar;
+            image.alt = '';
+            image.loading = 'lazy';
+            avatar.appendChild(image);
+          } else {
+            avatar.textContent = (m.contactName || 'C').trim().charAt(0).toUpperCase();
+          }
+
+          const name = document.createElement('div');
+          name.className = 'wa-shared-contact-name';
+          name.textContent = WalletStore.cleanText(m.contactName || '', 80) || 'Contact';
+          profile.appendChild(avatar);
+          profile.appendChild(name);
+          contactCard.appendChild(profile);
+
+          const divider = document.createElement('div');
+          divider.className = 'wa-shared-contact-divider';
+          contactCard.appendChild(divider);
+
+          const actions = document.createElement('div');
+          actions.className = 'wa-shared-contact-actions';
+          const chatAction = document.createElement('button');
+          chatAction.type = 'button';
+          chatAction.textContent = 'Conversar';
+          chatAction.onclick = event => {
+            event.stopPropagation();
+            openSharedContact(m.contactId, m.contactName, m.contactAvatar, false);
+          };
+          const callAction = document.createElement('button');
+          callAction.type = 'button';
+          callAction.textContent = 'Ligar';
+          callAction.onclick = event => {
+            event.stopPropagation();
+            openSharedContact(m.contactId, m.contactName, m.contactAvatar, true);
+          };
+          actions.appendChild(chatAction);
+          actions.appendChild(callAction);
+          contactCard.appendChild(actions);
+          bubble.appendChild(contactCard);
         } else if (m.kind === 'file') {
           const safeFileUrl = getMessageMediaUrl(m, 'file');
           const mime = String(m.mimeType || (m.blob && m.blob.type) || '').toLowerCase();
@@ -3289,6 +3408,33 @@
       }
       updateJumpButton();
       markThreadAsRead(renderPeerSnapshot);
+    }
+
+    function openSharedContact(contactId, contactName, contactAvatar, shouldCall) {
+      if (!WalletStore.isValidHexId(contactId)) {
+        setToast('Invalid shared contact.');
+        setTimeout(() => setToast(''), 2500);
+        return;
+      }
+      const normId = contactId.toLowerCase();
+      const existing = findContact(normId);
+      if (existing && existing.status === 'blocked') {
+        setToast('This contact is blocked. Unblock it before continuing.');
+        setTimeout(() => setToast(''), 3000);
+        return;
+      }
+      const safeName = WalletStore.cleanText(contactName || '', 80);
+      const safeAvatar = WalletStore.sanitizeAvatarUrl(contactAvatar || '');
+      ensureContactInWallet(normId, { nickname: safeName, avatar: safeAvatar });
+      wallet = WalletStore.loadWallet();
+      const savedContact = wallet.contacts.find(contact => contact.id === normId);
+      if (savedContact) {
+        if (!savedContact.nickname && safeName) savedContact.nickname = safeName;
+        if (!savedContact.avatar && safeAvatar) savedContact.avatar = safeAvatar;
+        WalletStore.saveWallet(wallet);
+      }
+      selectPeer(normId);
+      if (shouldCall) startVoiceCall(normId).catch(() => {});
     }
 
     function leaveActiveConversation() {
@@ -3542,6 +3688,9 @@
           text: payloadFields.text || '',
           dataUrl: payloadFields.dataUrl || '',
           fileName: payloadFields.fileName || '',
+          contactId: payloadFields.contactId || '',
+          contactName: payloadFields.contactName || '',
+          contactAvatar: payloadFields.contactAvatar || '',
           createdAt,
           acked: false,
           read: false
@@ -4144,10 +4293,20 @@
               const clear = JSON.parse(plainText);
               if (!clear || typeof clear !== 'object') return;
 
-              const allowedKinds = new Set(['text', 'audio', 'video', 'file']);
+              const allowedKinds = new Set(['text', 'audio', 'video', 'file', 'contact']);
               const kind = allowedKinds.has(clear.kind) ? clear.kind : 'text';
               const safeDataUrl = kind === 'text' ? '' : WalletStore.sanitizeMediaDataUrl(clear.dataUrl || '', kind);
               const safeFileName = WalletStore.sanitizeFileName(clear.fileName || '', 'arquivo');
+              const sharedContactId = kind === 'contact' && WalletStore.isValidHexId(clear.contactId)
+                ? clear.contactId.toLowerCase()
+                : '';
+              if (kind === 'contact' && !sharedContactId) return;
+              const sharedContactName = kind === 'contact'
+                ? (WalletStore.cleanText(clear.contactName || '', 80) || ('Contact ' + sharedContactId.slice(0, 6)))
+                : '';
+              const sharedContactAvatar = kind === 'contact'
+                ? WalletStore.sanitizeAvatarUrl(clear.contactAvatar || '')
+                : '';
               const isVisibleNow = isConversationActivelyViewed(normPeer);
 
               processedInboundIds.add(scopedMsgId);
@@ -4161,6 +4320,9 @@
                 text: typeof clear.text === 'string' ? clear.text.slice(0, 16000) : '',
                 dataUrl: safeDataUrl,
                 fileName: safeFileName,
+                contactId: sharedContactId,
+                contactName: sharedContactName,
+                contactAvatar: sharedContactAvatar,
                 createdAt: Number.isFinite(clear.createdAt) ? clear.createdAt : Date.now(),
                 acked: true,
                 read: isVisibleNow
@@ -4930,10 +5092,12 @@
       }
     }
 
-    async function startVoiceCall() {
-      if (!activePeerId || !client || voiceCall) return;
+    async function startVoiceCall(peerIdOverride = '') {
+      const peerId = WalletStore.isValidHexId(peerIdOverride)
+        ? peerIdOverride.toLowerCase()
+        : activePeerId;
+      if (!peerId || !client || voiceCall) return;
       const callButton = document.getElementById('btnVoiceCall');
-      const peerId = activePeerId;
       const contact = findContact(peerId);
       if (!contact || contact.status !== 'accepted') {
         setToast('Voice calls are available for accepted contacts.');
