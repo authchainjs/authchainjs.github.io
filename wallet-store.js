@@ -1080,7 +1080,10 @@
             connectedAt: Number.isFinite(msg.connectedAt) ? msg.connectedAt : 0,
             contactId: msg.contactId || '',
             contactName: msg.contactName || '',
-            contactAvatar: msg.contactAvatar || ''
+            contactAvatar: msg.contactAvatar || '',
+            storageVersion: msg.storageVersion || 0,
+            storageIv: msg.storageIv || null,
+            storageCiphertext: msg.storageCiphertext || null
         }
     }
 
