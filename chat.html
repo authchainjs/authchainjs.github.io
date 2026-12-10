@@ -4461,6 +4461,30 @@
     };
     const voiceRingtoneAudio = new Audio();
     voiceRingtoneAudio.preload = 'auto';
+    let voiceAudioUnlocked = false;
+
+    function unlockVoiceCallAudio() {
+      if (voiceAudioUnlocked) return;
+      voiceRingtoneAudio.src = VOICE_CALL_TONES.incoming;
+      voiceRingtoneAudio.muted = true;
+      const playback = voiceRingtoneAudio.play();
+      if (playback && typeof playback.then === 'function') {
+        playback.then(() => {
+          voiceRingtoneAudio.pause();
+          voiceRingtoneAudio.currentTime = 0;
+          voiceRingtoneAudio.muted = false;
+          voiceAudioUnlocked = true;
+        }).catch(() => {
+          voiceRingtoneAudio.muted = false;
+        });
+      } else {
+        voiceRingtoneAudio.muted = false;
+      }
+    }
+
+    document.addEventListener('pointerdown', unlockVoiceCallAudio, { once: true });
+    document.addEventListener('touchstart', unlockVoiceCallAudio, { once: true });
+    document.addEventListener('click', unlockVoiceCallAudio, { once: true });
     const voiceEndAudio = new Audio(VOICE_CALL_TONES.ended);
     voiceEndAudio.preload = 'auto';
     const voiceRejectedAudio = new Audio(VOICE_CALL_TONES.rejected);
@@ -4537,11 +4561,13 @@
     async function finishVoiceCall({
       notify = true,
       message = 'Call ended',
-      tone = 'ended',
+      tone = 'auto',
       signalAction = 'end'
     } = {}) {
       if (!voiceCall) return;
       const call = voiceCall;
+      const wasEstablished = call.status === 'connecting' || call.status === 'active';
+      if (tone === 'auto') tone = wasEstablished ? 'ended' : 'none';
       voiceCall = null;
       if (call.timeout) clearTimeout(call.timeout);
       if (notify && client && client.isPeerOpen(call.peerId)) {
@@ -4637,7 +4663,7 @@
         voiceCall = { peerId, role: 'callee', status: 'incoming', localStream: null };
         updateVoiceCallUI('Incoming voice call', { incoming: true });
         playVoiceRingtone('incoming');
-        voiceCall.timeout = setTimeout(() => finishVoiceCall({ notify: true, message: 'Missed call' }), 45000);
+        voiceCall.timeout = setTimeout(() => finishVoiceCall({ notify: true, message: 'Missed call', tone: 'none', signalAction: 'cancel' }), 45000);
         return;
       }
       if (!voiceCall || voiceCall.peerId !== peerId) return;
@@ -4674,8 +4700,12 @@
         updateVoiceCallUI('Connecting…');
         return;
       }
+      if (action === 'cancel') {
+        finishVoiceCall({ notify: false, message: '', tone: 'none' });
+        return;
+      }
       if (action === 'end') {
-        finishVoiceCall({ notify: false, message: 'Call ended' });
+        finishVoiceCall({ notify: false, message: 'Call ended', tone: 'ended' });
       }
     }
 
@@ -4698,7 +4728,7 @@
       callButton.disabled = true;
       voiceCall = { peerId, role: 'caller', status: 'preparing', localStream: null };
       updateVoiceCallUI('Preparing call…');
-      voiceCall.timeout = setTimeout(() => finishVoiceCall({ notify: true, message: 'No answer' }), 45000);
+      voiceCall.timeout = setTimeout(() => finishVoiceCall({ notify: true, message: 'No answer', tone: 'none', signalAction: 'cancel' }), 45000);
 
       try {
         voiceCall.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
@@ -4743,7 +4773,16 @@
       tone: 'none',
       signalAction: 'reject'
     });
-    document.getElementById('btnVoiceEnd').onclick = () => finishVoiceCall({ notify: true, message: 'Call ended' });
+    document.getElementById('btnVoiceEnd').onclick = () => {
+      if (!voiceCall) return;
+      const pending = voiceCall.status === 'preparing' || voiceCall.status === 'calling' || voiceCall.status === 'incoming';
+      finishVoiceCall({
+        notify: true,
+        message: pending ? 'Call cancelled' : 'Call ended',
+        tone: pending ? 'none' : 'ended',
+        signalAction: pending ? 'cancel' : 'end'
+      });
+    };
     document.getElementById('btnVoiceMute').onclick = () => {
       if (!voiceCall || !voiceCall.localStream) return;
       const tracks = voiceCall.localStream.getAudioTracks();
