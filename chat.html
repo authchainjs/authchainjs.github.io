@@ -2961,7 +2961,7 @@
             sizeLabel.textContent = formatVideoFileSize(
               m.blob instanceof Blob ? m.blob.size : estimateDataUrlSize(m.dataUrl)
             );
-            messageRow.appendChild(sizeLabel);
+            meta.insertBefore(sizeLabel, meta.firstChild);
 
             if (!(m.blob instanceof Blob) && !m.dataUrl) {
               fetch(safeVideoUrl).then(response => {
