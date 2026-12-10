@@ -2877,6 +2877,8 @@
       }
 
       const buildBubble = (m) => {
+        const messageRow = document.createElement('div');
+        messageRow.className = `wa-message-row ${m.direction === 'out' ? 'mine' : 'theirs'}`;
         const bubble = document.createElement('div');
         bubble.className = `wa-bubble ${m.direction === 'out' ? 'mine' : ''}`;
         const safeName = WalletStore.sanitizeFileName(m.fileName, m.kind === 'audio' ? 'audio' : 'arquivo');
@@ -2959,7 +2961,7 @@
             sizeLabel.textContent = formatVideoFileSize(
               m.blob instanceof Blob ? m.blob.size : estimateDataUrlSize(m.dataUrl)
             );
-            meta.insertBefore(sizeLabel, meta.firstChild);
+            messageRow.appendChild(sizeLabel);
 
             if (!(m.blob instanceof Blob) && !m.dataUrl) {
               fetch(safeVideoUrl).then(response => {
@@ -3012,7 +3014,8 @@
         }
 
         if (!meta.parentNode) bubble.appendChild(meta);
-        return bubble;
+        messageRow.appendChild(bubble);
+        return messageRow;
       };
 
       const openingThread = renderedPeerId !== activePeerId;
