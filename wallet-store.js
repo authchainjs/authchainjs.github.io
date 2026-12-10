@@ -9,7 +9,7 @@
     const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
     const WALLET_KEY = 'authchain_wallet_v1'
     const DB_NAME = 'authchain_messenger_db'
-    const DB_VERSION = 1
+    const DB_VERSION = 2
     const SESSION_KEY_ID = 'active_session'
     const SESSION_TTL_MS = 12 * 60 * 60 * 1000
     let customLocalStorage = null
@@ -939,6 +939,11 @@
                 }
                 if (!db.objectStoreNames.contains('wallet_qr')) {
                     db.createObjectStore('wallet_qr', { keyPath: 'identityId' })
+                }
+                if (!db.objectStoreNames.contains('media_chunks')) {
+                    const chunks = db.createObjectStore('media_chunks', { keyPath: 'chunkId' })
+                    chunks.createIndex('transferId', 'transferId', { unique: false })
+                    chunks.createIndex('peerId', 'peerId', { unique: false })
                 }
             }
             req.onsuccess = () => {
@@ -1880,6 +1885,11 @@
          * @property {(msgId: string) => Promise<void>} remove - Delete a message by ID.
          * @property {(peerId: string) => Promise<void>} clearPeer - Delete every stored message belonging to a peer.
          */
+        mediaChunks: {
+            save: (record) => dbPut('media_chunks', record),
+            list: async (transferId) => (await dbGetByIndex('media_chunks', 'transferId', transferId)).sort((a, b) => a.index - b.index),
+            clear: (transferId) => dbDeleteByIndex('media_chunks', 'transferId', transferId)
+        },
         messages: {
             save: (msg) => dbPut('messages', msg),
             get: (msgId) => dbGet('messages', msgId),
