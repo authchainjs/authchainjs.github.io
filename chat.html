@@ -3955,6 +3955,7 @@
       client = new AuthChainClient({
         serverUrl: activeNodeUrl,
         wsUrl,
+        signingKey: keyBundle.signingKey,
         onPresenceUpdate: async ({ id, online }) => {
           if (!WalletStore.isValidHexId(id)) return;
           const normId = id.toLowerCase();
@@ -4969,7 +4970,20 @@
       const pc = await addVoiceTracks(peerId);
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      client.sendData(peerId, { type: 'voice-call', action: 'offer', description: pc.localDescription });
+      const nonceBytes = new Uint8Array(32);
+      crypto.getRandomValues(nonceBytes);
+      const nonce = Array.from(nonceBytes, byte => byte.toString(16).padStart(2, '0')).join('');
+      voiceCall.negotiationNonce = nonce;
+      voiceCall.signedOffer = await client.signPeerDescription(peerId, 'voice-offer', pc.localDescription, {
+        callId: voiceCall.callId,
+        nonce
+      });
+      client.sendData(peerId, {
+        type: 'voice-call',
+        action: 'offer',
+        callId: voiceCall.callId,
+        signedDescription: voiceCall.signedOffer
+      });
       updateVoiceCallUI('Connecting…');
     }
 
@@ -5057,19 +5071,45 @@
       if (action === 'offer' && voiceCall.role === 'callee') {
         const pc = client.peers.get(peerId);
         if (!pc) throw new Error('Peer connection was closed.');
+        if (!message.signedDescription || message.callId !== voiceCall.callId) {
+          throw new Error('The voice offer is missing its authenticated negotiation data.');
+        }
+        const nonce = message.signedDescription.context && message.signedDescription.context.nonce;
+        const offerContext = { callId: voiceCall.callId, nonce };
+        const verifiedOffer = await client.verifyPeerDescription(peerId, 'voice-offer', message.signedDescription, offerContext);
         attachVoicePeerHandlers(peerId);
-        await client.setPeerRemoteDescription(peerId, message.description);
+        await client.setPeerRemoteDescription(peerId, verifiedOffer);
         await addVoiceTracks(peerId);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
-        client.sendData(peerId, { type: 'voice-call', action: 'answer', description: pc.localDescription });
+        const answerContext = {
+          callId: voiceCall.callId,
+          nonce,
+          offerHash: await client.hashPeerDescription(message.signedDescription)
+        };
+        const signedAnswer = await client.signPeerDescription(peerId, 'voice-answer', pc.localDescription, answerContext);
+        client.sendData(peerId, {
+          type: 'voice-call',
+          action: 'answer',
+          callId: voiceCall.callId,
+          signedDescription: signedAnswer
+        });
         updateVoiceCallUI('Connecting…');
         return;
       }
       if (action === 'answer' && voiceCall.role === 'caller') {
         const pc = client.peers.get(peerId);
         if (!pc) throw new Error('Peer connection was closed.');
-        await client.setPeerRemoteDescription(peerId, message.description);
+        if (!message.signedDescription || message.callId !== voiceCall.callId || !voiceCall.signedOffer) {
+          throw new Error('The voice answer is missing its authenticated negotiation data.');
+        }
+        const expectedContext = {
+          callId: voiceCall.callId,
+          nonce: voiceCall.negotiationNonce,
+          offerHash: await client.hashPeerDescription(voiceCall.signedOffer)
+        };
+        const verifiedAnswer = await client.verifyPeerDescription(peerId, 'voice-answer', message.signedDescription, expectedContext);
+        await client.setPeerRemoteDescription(peerId, verifiedAnswer);
         updateVoiceCallUI('Connecting…');
         return;
       }
