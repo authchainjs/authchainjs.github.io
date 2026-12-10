@@ -4453,6 +4453,35 @@
     window.addEventListener('online', handleReturnToForeground);
 
 
+    const VOICE_CALL_TONES = {
+      incoming: 'https://cdn.jsdelivr.net/gh/subversivo58/subversivo58.github.io@main/assets/media/audio/filling-your-inbox.mp3',
+      outgoing: 'https://cdn.jsdelivr.net/gh/subversivo58/subversivo58.github.io@main/assets/media/audio/short-notice.mp3',
+      ended: 'https://cdn.jsdelivr.net/gh/subversivo58/subversivo58.github.io@main/assets/media/audio/coins.mp3'
+    };
+    const voiceRingtoneAudio = new Audio();
+    voiceRingtoneAudio.preload = 'auto';
+    const voiceEndAudio = new Audio(VOICE_CALL_TONES.ended);
+    voiceEndAudio.preload = 'auto';
+
+    function stopVoiceRingtone() {
+      voiceRingtoneAudio.pause();
+      voiceRingtoneAudio.currentTime = 0;
+      voiceRingtoneAudio.loop = false;
+    }
+
+    function playVoiceRingtone(type) {
+      stopVoiceRingtone();
+      voiceRingtoneAudio.src = VOICE_CALL_TONES[type];
+      voiceRingtoneAudio.loop = true;
+      voiceRingtoneAudio.play().catch(() => {});
+    }
+
+    function playVoiceCallEndTone() {
+      stopVoiceRingtone();
+      voiceEndAudio.currentTime = 0;
+      voiceEndAudio.play().catch(() => {});
+    }
+
     function getVoiceContact(peerId) {
       const contact = findContact(peerId);
       return contact || { id: peerId, nickname: `Contact ${peerId.slice(0, 6)}`, avatar: '' };
@@ -4491,6 +4520,7 @@
       if (!voiceCall) return;
       const call = voiceCall;
       voiceCall = null;
+      playVoiceCallEndTone();
       if (call.timeout) clearTimeout(call.timeout);
       if (notify && client && client.isPeerOpen(call.peerId)) {
         try { client.sendData(call.peerId, { type: 'voice-call', action: 'end' }); } catch (_) {}
@@ -4535,6 +4565,7 @@
         }
         audio.srcObject = stream;
         audio.play().catch(() => {});
+        stopVoiceRingtone();
         voiceCall.status = 'active';
         updateVoiceCallUI('Connected', { active: true });
         if (!voiceCallStartedAt) {
@@ -4578,11 +4609,13 @@
         const contact = getVoiceContact(peerId);
         voiceCall = { peerId, role: 'callee', status: 'incoming', localStream: null };
         updateVoiceCallUI('Incoming voice call', { incoming: true });
+        playVoiceRingtone('incoming');
         voiceCall.timeout = setTimeout(() => finishVoiceCall({ notify: true, message: 'Missed call' }), 45000);
         return;
       }
       if (!voiceCall || voiceCall.peerId !== peerId) return;
       if (action === 'accept' && voiceCall.role === 'caller') {
+        stopVoiceRingtone();
         if (voiceCall.timeout) clearTimeout(voiceCall.timeout);
         await beginVoiceOffer(peerId);
         return;
@@ -4645,6 +4678,7 @@
         attachVoicePeerHandlers(peerId);
         client.sendData(peerId, { type: 'voice-call', action: 'invite' });
         voiceCall.status = 'calling';
+        playVoiceRingtone('outgoing');
       } catch (error) {
         if (voiceCall && voiceCall.peerId === peerId) {
           finishVoiceCall({
@@ -4657,6 +4691,7 @@
 
     async function acceptVoiceCall() {
       if (!voiceCall || voiceCall.role !== 'callee') return;
+      stopVoiceRingtone();
       try {
         if (voiceCall.timeout) clearTimeout(voiceCall.timeout);
         voiceCall.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
