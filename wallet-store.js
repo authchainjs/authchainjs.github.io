@@ -1073,7 +1073,11 @@
             fileName: msg.fileName || '',
             createdAt: Number.isFinite(msg.createdAt) ? msg.createdAt : 0,
             acked: Boolean(msg.acked),
-            read: Boolean(msg.read)
+            read: Boolean(msg.read),
+            callStatus: msg.callStatus || '',
+            durationSeconds: Number.isFinite(msg.durationSeconds) ? msg.durationSeconds : 0,
+            callStartedAt: Number.isFinite(msg.callStartedAt) ? msg.callStartedAt : 0,
+            connectedAt: Number.isFinite(msg.connectedAt) ? msg.connectedAt : 0
         }
     }
 
