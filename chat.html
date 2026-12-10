@@ -3089,6 +3089,8 @@
       }
       const peerPubKey = await resolvePeerPublicKey(peerId);
       const total = Math.ceil(blob.size / MEDIA_CRYPTO_BLOCK_BYTES);
+      const fileName = msgRec.fileName || '';
+      const mimeType = msgRec.mimeType || blob.type || '';
       for (let index = 0; index < total; index++) {
         if (!client || !client.isPeerOpen(peerId)) {
           throw new Error('DataChannel closed during large media transfer.')
@@ -3102,15 +3104,19 @@
           peerPublicKey: peerPubKey,
           data: plainBytes,
           index,
-          total
+          total,
+          msgId: msgRec.msgId,
+          kind: msgRec.kind,
+          mimeType,
+          fileName
         });
         const meta = {
           type: 'e2ee-media-block',
           msgId: msgRec.msgId,
           from: wallet.identity.id,
           kind: msgRec.kind,
-          fileName: msgRec.fileName || '',
-          mimeType: msgRec.mimeType || blob.type || '',
+          fileName,
+          mimeType,
           createdAt: msgRec.createdAt || Date.now(),
           index,
           total,
@@ -3718,7 +3724,11 @@
                 total: msg.total,
                 iv: msg.iv,
                 cipherBytes: msg.cipherBytes,
-                signature: msg.signature
+                signature: msg.signature,
+                msgId: msg.msgId,
+                kind: msg.kind || '',
+                mimeType: msg.mimeType || '',
+                fileName: msg.fileName || ''
               });
               const transferId = `${normPeer}_${msg.msgId}`;
               const chunkId = `${transferId}_${msg.index}`;
