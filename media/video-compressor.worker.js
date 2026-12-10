@@ -695,35 +695,42 @@ async function processVideo(file, targetHeight, progress) {
     // Keep encoder emission (decoding/DTS) order so B-frames, if any, stay valid.
     const sortedByPts = output.slice().sort((a, b) => a.timestamp - b.timestamp);
     const firstPtsUs = sortedByPts[0].timestamp;
-    const lastPtsSample = sortedByPts[sortedByPts.length - 1];
-    const lastPtsDurUs = lastPtsSample.duration || Math.round(1e6 / sourceFps);
     const sortedPtsTicks = sortedByPts.map((x) =>
       Math.round(((x.timestamp - firstPtsUs) * video.timescale) / 1e6)
     );
-    const dtsTickDurations = sortedPtsTicks.map((ticks, i) => {
+    const frameTiming = new Map();
+    for (let i = 0; i < sortedByPts.length; i++) {
+      const sample = sortedByPts[i];
+      let durationTicks;
       if (i + 1 < sortedPtsTicks.length) {
-        return Math.max(1, sortedPtsTicks[i + 1] - ticks);
+        durationTicks = Math.max(1, sortedPtsTicks[i + 1] - sortedPtsTicks[i]);
+      } else {
+        const lastDurUs = sample.duration || Math.round(1e6 / sourceFps);
+        durationTicks = Math.max(1, Math.round((lastDurUs * video.timescale) / 1e6));
       }
-      return Math.max(1, Math.round((lastPtsDurUs * video.timescale) / 1e6));
-    });
+      frameTiming.set(sample, {
+        ptsRelTicks: sortedPtsTicks[i],
+        durationTicks
+      });
+    }
 
     let runningDtsTicks = 0;
     const dtsTicksAt = [];
+    const sampleDurations = [];
     for (let i = 0; i < output.length; i++) {
+      const timing = frameTiming.get(output[i]);
       dtsTicksAt.push(runningDtsTicks);
-      runningDtsTicks += dtsTickDurations[i];
+      sampleDurations.push(timing.durationTicks);
+      runningDtsTicks += timing.durationTicks;
     }
 
-    const rawCtoTicks = output.map((x, i) => {
-      const ptsRelTicks = Math.round(((x.timestamp - firstPtsUs) * video.timescale) / 1e6);
-      return ptsRelTicks - dtsTicksAt[i];
-    });
+    const rawCtoTicks = output.map((x, i) => frameTiming.get(x).ptsRelTicks - dtsTicksAt[i]);
     const minCtoTicks = Math.min(0, ...rawCtoTicks);
     const shiftTicks = minCtoTicks < 0 ? -minCtoTicks : 0;
 
     const outVideo = output.map((x, i) => ({
       data: x.data,
-      duration: dtsTickDurations[i],
+      duration: sampleDurations[i],
       sync: x.sync,
       cto: rawCtoTicks[i] + shiftTicks
     }));
