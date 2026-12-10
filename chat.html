@@ -284,6 +284,7 @@
     const tempTrustedKeys = new Map();
 
     const processedInboundIds = new Set();
+    const finalizingInboundMedia = new Set();
     const lastCallAttemptAt = new Map();
     const pendingDialTimers = new Map();
     const flushingPeers = new Set();
@@ -3734,15 +3735,15 @@
               for (let i = 0; i < msg.total; i++) {
                 if (!chunks[i] || chunks[i].index !== i || chunks[i].total !== msg.total) return;
               }
+              if (finalizingInboundMedia.has(scopedMsgId)) return;
+              finalizingInboundMedia.add(scopedMsgId);
               const allowedKinds = new Set(['audio', 'video', 'file']);
               const kind = allowedKinds.has(msg.kind) ? msg.kind : 'file';
               const safeMime = WalletStore.sanitizeMediaMime(msg.mimeType || '', kind);
               const safeFileName = WalletStore.sanitizeFileName(msg.fileName || '', 'arquivo');
               const blob = safeMime ? new Blob(chunks.map(chunk => chunk.blob), { type: safeMime }) : null;
               if (!blob) throw new Error('Unsupported media type in completed transfer.');
-              await WalletStore.mediaChunks.clear(transferId);
               const isVisibleNow = isConversationActivelyViewed(normPeer);
-              processedInboundIds.add(scopedMsgId);
               setPeerTyping(normPeer, false);
               ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
               const inboundRecord = {
@@ -3760,6 +3761,9 @@
               };
               await getPeerMessages(normPeer).catch(() => {});
               await WalletStore.messages.save(inboundRecord);
+              processedInboundIds.add(scopedMsgId);
+              finalizingInboundMedia.delete(scopedMsgId);
+              await WalletStore.mediaChunks.clear(transferId);
               recordMessageInCache(inboundRecord);
               if (!isVisibleNow) {
                 unreadCountByPeer.set(normPeer, (unreadCountByPeer.get(normPeer) || 0) + 1);
@@ -3774,6 +3778,7 @@
               if (!activePeerId && (!isExplicitEmbed || isWidgetHostVisible)) selectPeer(normPeer);
               else if (activePeerId === normPeer) renderThread();
             } catch (_) {
+              finalizingInboundMedia.delete(scopedMsgId);
               setToast('Could not verify or store an incoming media block.');
               setTimeout(() => setToast(''), 3000);
             }
