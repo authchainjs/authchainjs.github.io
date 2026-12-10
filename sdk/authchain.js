@@ -2358,6 +2358,24 @@
                     }
 
                     if (msg.type === 'AUTHCHAIN_ACTION_SIGNED' && mode === 'sign') {
+                        const signedIdentityId = msg.result?.id
+                        const sessionIdentityId = state.session?.id
+
+                        if (
+                            typeof signedIdentityId === 'string' &&
+                            typeof sessionIdentityId === 'string' &&
+                            signedIdentityId !== sessionIdentityId
+                        ) {
+                            saveSession(null)
+                            settled = true
+                            cleanup()
+                            try { popup.close() } catch (_) {}
+                            reject(new Error(
+                                'The active wallet identity has changed. Please sign in again before continuing.'
+                            ))
+                            return
+                        }
+
                         settled = true
                         cleanup()
                         try { popup.close() } catch (_) {}
