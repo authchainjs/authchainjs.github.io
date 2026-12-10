@@ -1865,3 +1865,69 @@ body {
     .popup-wrap { max-width: 430px; margin: 0 auto; }
     .scope-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
     .scope-item:last-child { border-bottom: none; }
+
+
+/* Peer-to-peer voice calling */
+.wa-call-trigger { flex: 0 0 42px; color: var(--wa-accent-dark); }
+.wa-call-trigger:disabled { opacity: .35; cursor: not-allowed; }
+.wa-voice-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 35%, #244c50 0%, #142b32 48%, #0b141a 100%);
+  color: #f8fafc;
+}
+.wa-voice-panel {
+  width: min(100%, 420px);
+  min-height: min(620px, 82vh);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 18px;
+}
+.wa-voice-state { color: #cbd5e1; font-size: 14px; letter-spacing: .02em; }
+.wa-voice-avatar {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #64748b;
+  color: #fff;
+  font-size: 42px;
+  font-weight: 600;
+  box-shadow: 0 12px 42px rgba(0,0,0,.24);
+}
+.wa-voice-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.wa-voice-name { margin: 4px 0 0; font-size: 26px; font-weight: 600; }
+.wa-voice-duration { min-height: 20px; color: #cbd5e1; font-variant-numeric: tabular-nums; }
+.wa-voice-actions { display: flex; align-items: center; justify-content: center; gap: 28px; margin-top: 34px; }
+.wa-voice-control {
+  width: 62px;
+  height: 62px;
+  border: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: #334155;
+  cursor: pointer;
+}
+.wa-voice-control svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wa-voice-control.accept { background: #16a34a; }
+.wa-voice-control.end { background: #dc2626; transform: rotate(135deg); }
+.wa-voice-control.muted { background: #64748b; }
+.wa-voice-hint { color: #94a3b8; font-size: 12px; margin-top: 4px; }
+@media (max-width: 820px) {
+  .wa-voice-panel { min-height: 78vh; }
+  .wa-voice-avatar { width: 118px; height: 118px; }
+}
