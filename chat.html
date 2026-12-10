@@ -245,7 +245,7 @@
     <div class="wa-voice-panel">
       <div class="wa-voice-state" id="voiceCallStatus">Calling…</div>
       <div class="wa-voice-video-stage hidden" id="voiceVideoStage">
-        <video id="voiceRemoteVideo" autoplay playsinline></video>
+        <video id="voiceRemoteVideo" autoplay playsinline muted></video>
         <video id="voiceLocalVideo" autoplay playsinline muted></video>
       </div>
       <div class="wa-voice-avatar" id="voiceCallAvatar">AC</div>
@@ -5038,7 +5038,7 @@
       const localVideo = document.getElementById('voiceLocalVideo');
       audio.pause();
       audio.srcObject = null;
-      if (remoteVideo) { remoteVideo.pause(); remoteVideo.srcObject = null; }
+      if (remoteVideo) { remoteVideo.pause(); remoteVideo.srcObject = null; remoteVideo.classList.add('hidden'); }
       if (localVideo) { localVideo.pause(); localVideo.srcObject = null; }
       document.getElementById('voiceVideoStage').classList.add('hidden');
       document.getElementById('voiceCallAvatar').classList.remove('hidden');
