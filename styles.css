@@ -1213,6 +1213,12 @@ body {
       white-space: nowrap;
     }
 
+    .wa-bubble-meta-video {
+      width: 100%;
+      box-sizing: border-box;
+      justify-content: space-between;
+    }
+
     .wa-tick {
       font-size: 12px;
       line-height: 1;
