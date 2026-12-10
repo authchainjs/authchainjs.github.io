@@ -1529,6 +1529,128 @@ body {
     .wa-skin-main { border: 0; background: transparent; font-size: 34px; line-height: 1.2; cursor: pointer; padding: 4px 10px; display: flex; gap: 2px; align-items: center; }
     .wa-skin-main:disabled { cursor: default; }
     .wa-skin-ghost { filter: grayscale(1) opacity(0.45); }
+    .wa-video-wrap {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+      line-height: 0;
+    }
+
+    .wa-video-info-btn {
+      position: absolute;
+      top: 9px;
+      right: 9px;
+      z-index: 2;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.78);
+      color: #fff;
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 28px;
+      text-align: center;
+      cursor: pointer;
+      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+    }
+
+    .wa-video-diagnostics-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1300;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(11, 20, 26, 0.72);
+    }
+
+    .wa-video-diagnostics-panel {
+      width: min(100%, 480px);
+      max-height: min(85vh, 680px);
+      overflow: auto;
+      border-radius: 14px;
+      background: var(--card, #fff);
+      color: var(--text, #17212b);
+      box-shadow: 0 18px 60px rgba(0, 0, 0, 0.3);
+    }
+
+    .wa-video-diagnostics-header {
+      position: sticky;
+      top: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-bottom: 1px solid rgba(127, 127, 127, 0.22);
+      background: inherit;
+    }
+
+    .wa-video-diagnostics-header strong {
+      font-size: 15px;
+      line-height: 1.35;
+    }
+
+    .wa-video-diagnostics-actions {
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .wa-video-diagnostics-action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border: 0;
+      border-radius: 50%;
+      background: rgba(127, 127, 127, 0.14);
+      color: inherit;
+      cursor: pointer;
+    }
+
+    .wa-video-diagnostics-status {
+      min-height: 18px;
+      margin: 8px 16px 0;
+      font-size: 12px;
+      color: var(--text-soft, #64748b);
+    }
+
+    .wa-video-diagnostics-list {
+      margin: 0;
+      padding: 4px 16px 16px;
+    }
+
+    .wa-video-diagnostics-row {
+      display: grid;
+      grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(127, 127, 127, 0.16);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .wa-video-diagnostics-row:last-child {
+      border-bottom: 0;
+    }
+
+    .wa-video-diagnostics-row dt {
+      color: var(--text-soft, #64748b);
+      font-weight: 600;
+    }
+
+    .wa-video-diagnostics-row dd {
+      min-width: 0;
+      margin: 0;
+      overflow-wrap: anywhere;
+      text-align: right;
+    }
+
     .wa-lightbox-overlay {
       position: fixed;
       inset: 0;
