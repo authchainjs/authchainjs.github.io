@@ -4618,38 +4618,40 @@
     async function startVoiceCall() {
       if (!activePeerId || !client || voiceCall) return;
       const callButton = document.getElementById('btnVoiceCall');
-      callButton.disabled = true;
-      let localStream = null;
       const peerId = activePeerId;
       const contact = findContact(peerId);
       if (!contact || contact.status !== 'accepted') {
-        callButton.disabled = false;
         setToast('Voice calls are available for accepted contacts.');
         setTimeout(() => setToast(''), 2500);
         return;
       }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        callButton.disabled = false;
         setToast('Microphone access is not available in this browser.');
         setTimeout(() => setToast(''), 2500);
         return;
       }
+
+      callButton.disabled = true;
+      voiceCall = { peerId, role: 'caller', status: 'preparing', localStream: null };
+      updateVoiceCallUI('Preparing call…');
+      voiceCall.timeout = setTimeout(() => finishVoiceCall({ notify: true, message: 'No answer' }), 45000);
+
       try {
-        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        voiceCall.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        if (!voiceCall || voiceCall.peerId !== peerId) return;
+        updateVoiceCallUI('Calling…');
         await waitForVoiceDataChannel(peerId);
-        voiceCall = { peerId, role: 'caller', status: 'calling', localStream };
+        if (!voiceCall || voiceCall.peerId !== peerId) return;
         attachVoicePeerHandlers(peerId);
         client.sendData(peerId, { type: 'voice-call', action: 'invite' });
-        updateVoiceCallUI('Calling…');
-        voiceCall.timeout = setTimeout(() => finishVoiceCall({ notify: true, message: 'No answer' }), 45000);
+        voiceCall.status = 'calling';
       } catch (error) {
-        if (voiceCall && voiceCall.localStream) voiceCall.localStream.getTracks().forEach(track => track.stop());
-        else if (localStream) localStream.getTracks().forEach(track => track.stop());
-        voiceCall = null;
-        stopVoiceCallUI();
-        callButton.disabled = !activePeerId || !findContact(activePeerId) || findContact(activePeerId).status !== 'accepted';
-        setToast(error && error.message ? error.message : 'Could not start the voice call.');
-        setTimeout(() => setToast(''), 3000);
+        if (voiceCall && voiceCall.peerId === peerId) {
+          finishVoiceCall({
+            notify: false,
+            message: error && error.message ? error.message : 'Could not start the voice call.'
+          });
+        }
       }
     }
 
