@@ -1326,7 +1326,23 @@ body {
     }
 
     .wa-share-recipient {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 58px;
+      padding: 8px 12px;
       text-align: left;
+    }
+
+    .wa-share-recipient-avatar {
+      width: 38px;
+      height: 38px;
+      font-size: 15px;
+    }
+
+    .wa-share-recipient-name {
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     .wa-bubble img.wa-media-img {
