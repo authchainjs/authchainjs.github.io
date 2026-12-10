@@ -5003,6 +5003,9 @@
       const isVideo = voiceCall.mediaType === 'video';
       const localVideoTrack = voiceCall.localStream && voiceCall.localStream.getVideoTracks()[0];
       const cameraReady = Boolean(localVideoTrack);
+      const remoteVideoElement = document.getElementById('voiceRemoteVideo');
+      const remoteStream = remoteVideoElement.srcObject;
+      const hasRemoteVideo = remoteStream instanceof MediaStream && remoteStream.getVideoTracks().length > 0;
       document.getElementById('voiceCallName').textContent = contact.nickname || 'Contact';
       setAvatarContent(document.getElementById('voiceCallAvatar'), contact.avatar || '', contact.nickname || 'AC');
       document.getElementById('voiceCallStatus').textContent = status;
@@ -5019,8 +5022,8 @@
       document.getElementById('btnVoiceCameraChoice').setAttribute('aria-pressed', String(Boolean(voiceCall.cameraStream)));
       document.getElementById('voiceCameraChoice').classList.toggle('hidden', !incoming || !isVideo);
       document.getElementById('btnVoiceEnd').classList.toggle('hidden', incoming);
-      document.getElementById('voiceCallAvatar').classList.toggle('hidden', isVideo && active);
-      document.getElementById('voiceVideoStage').classList.toggle('hidden', !isVideo || (!active && !voiceCall.cameraStream && !voiceCall.localStream));
+      document.getElementById('voiceCallAvatar').classList.toggle('hidden', isVideo && hasRemoteVideo);
+      document.getElementById('voiceVideoStage').classList.toggle('hidden', !isVideo || (!hasRemoteVideo && !cameraReady && !voiceCall.cameraStream));
       document.getElementById('voiceCallOverlay').classList.remove('hidden');
       syncCallButtons();
     }
@@ -5146,6 +5149,7 @@
         audio.play().catch(() => {});
         if (voiceCall.mediaType === 'video') {
           video.srcObject = stream;
+          video.classList.toggle('hidden', !stream.getVideoTracks().length);
           video.play().catch(() => {});
           document.getElementById('voiceVideoStage').classList.remove('hidden');
         }
@@ -5517,6 +5521,7 @@
           audio: false, video: { facingMode: { exact: nextFacing } }
         });
         const replacementTrack = replacementStream.getVideoTracks()[0];
+        replacementTrack.enabled = currentTrack.enabled;
         const pc = client.peers.get(voiceCall.peerId);
         const sender = pc && pc.getSenders().find(item => item.track && item.track.kind === 'video');
         if (!sender) throw new Error('Video sender is not available.');
