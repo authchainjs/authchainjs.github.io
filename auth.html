@@ -770,9 +770,15 @@
             ? hostAuthorization.scopes
             : [];
           const sharedProfile = {};
-          if (allowedScopes.includes('nickname') && typeof w.profile?.nickname === 'string') {
-            sharedProfile.nickname = w.profile.nickname;
-          }
+          ['nickname', 'avatar', 'publicEmail', 'links'].forEach(scope => {
+            if (
+              allowedScopes.includes(scope) &&
+              w.profile &&
+              Object.prototype.hasOwnProperty.call(w.profile, scope)
+            ) {
+              sharedProfile[scope] = w.profile[scope];
+            }
+          });
           replyToOpener({
             type: 'AUTHCHAIN_SIGN_CONTEXT',
             id: w.identity.id,
