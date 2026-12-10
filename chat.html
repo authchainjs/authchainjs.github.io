@@ -2820,10 +2820,36 @@
       }
 
       recipients.forEach(recipient => {
+        const recipientName = recipient.nickname || ('Contact ' + recipient.id.slice(0, 6));
+        const recipientAvatar = WalletStore.sanitizeAvatarUrl(recipient.avatar || '');
+
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'wa-modal-btn wa-share-recipient';
-        button.textContent = recipient.nickname || ('Contact ' + recipient.id.slice(0, 6));
+
+        const avatar = document.createElement('div');
+        avatar.className = 'wa-avatar wa-share-recipient-avatar';
+        avatar.setAttribute('aria-hidden', 'true');
+        if (recipientAvatar) {
+          const image = document.createElement('img');
+          image.src = recipientAvatar;
+          image.alt = '';
+          image.referrerPolicy = 'no-referrer';
+          image.onerror = () => {
+            image.remove();
+            avatar.textContent = recipientName.trim().charAt(0).toUpperCase() || '?';
+          };
+          avatar.appendChild(image);
+        } else {
+          avatar.textContent = recipientName.trim().charAt(0).toUpperCase() || '?';
+        }
+
+        const name = document.createElement('span');
+        name.className = 'wa-share-recipient-name';
+        name.textContent = recipientName;
+
+        button.appendChild(avatar);
+        button.appendChild(name);
         button.onclick = async () => {
           closeOverlay();
           selectPeer(recipient.id);
