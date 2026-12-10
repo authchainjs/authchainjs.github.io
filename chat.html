@@ -3789,6 +3789,9 @@
         },
         onDataChannelClose: (peerId) => {
           if (peerId) setPeerTyping(peerId.toLowerCase(), false);
+          if (voiceCall && voiceCall.peerId === String(peerId || '').toLowerCase()) {
+            finishVoiceCall({ notify: false, message: 'Connection closed' });
+          }
           renderContactsSidebar();
           syncActivePeerMetaUI();
         },
