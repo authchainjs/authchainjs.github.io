@@ -576,6 +576,72 @@
         }
 
         /**
+         * Encrypt one independently authenticated binary block for large-file transfers.
+         * Block coordinates are authenticated by AES-GCM and the existing ECDSA signing key.
+         */
+        static async encryptE2EEBinaryBlock({ myPrivateKeyJwk, mySigningKey, peerPublicKey, data, index, total }) {
+            if (!Number.isInteger(index) || index < 0 || !Number.isInteger(total) || total < 1 || index >= total) {
+                throw new Error('Invalid binary block coordinates.')
+            }
+            const crypto = getCrypto()
+            const aesKey = await AuthChainClient.deriveSharedAesKey(myPrivateKeyJwk, peerPublicKey)
+            const ivBytes = crypto.getRandomValues(new Uint8Array(12))
+            const plainBytes = data instanceof Uint8Array ? data : new Uint8Array(data)
+            const coordinates = new Uint8Array(8)
+            const view = new DataView(coordinates.buffer)
+            view.setUint32(0, index, false)
+            view.setUint32(4, total, false)
+            const cipherBuf = await crypto.subtle.encrypt(
+                { name: 'AES-GCM', iv: ivBytes, additionalData: coordinates },
+                aesKey,
+                plainBytes
+            )
+            const cipherBytes = new Uint8Array(cipherBuf)
+            const signedPayload = concatUint8Arrays(coordinates, ivBytes, cipherBytes)
+            const signature = await crypto.subtle.sign(
+                { name: 'ECDSA', hash: { name: 'SHA-256' } },
+                mySigningKey,
+                signedPayload
+            )
+            return {
+                alg: 'ECDH-P256-AES256GCM+ECDSA-BLOCK',
+                index,
+                total,
+                iv: arrayBufferToBase64Url(ivBytes),
+                cipherBytes,
+                signature: arrayBufferToBase64Url(signature)
+            }
+        }
+
+        /**
+         * Verify and decrypt one independently authenticated large-file binary block.
+         */
+        static async decryptE2EEBinaryBlock({ myPrivateKeyJwk, peerPublicKey, index, total, iv, cipherBytes, signature }) {
+            if (!Number.isInteger(index) || index < 0 || !Number.isInteger(total) || total < 1 || index >= total || !iv || !cipherBytes || !signature) {
+                throw new Error('Incomplete or invalid binary block envelope.')
+            }
+            const ivBytes = iv instanceof Uint8Array ? iv : base64UrlToUint8Array(iv)
+            const rawCipher = cipherBytes instanceof Uint8Array ? cipherBytes : new Uint8Array(cipherBytes)
+            const coordinates = new Uint8Array(8)
+            const view = new DataView(coordinates.buffer)
+            view.setUint32(0, index, false)
+            view.setUint32(4, total, false)
+            const signedPayload = concatUint8Arrays(coordinates, ivBytes, rawCipher)
+            const authentic = await AuthChainClient.verifyPayload(peerPublicKey, signedPayload, signature)
+            if (!authentic) {
+                throw new Error('Invalid E2EE block signature — sender could not be verified.')
+            }
+            const crypto = getCrypto()
+            const aesKey = await AuthChainClient.deriveSharedAesKey(myPrivateKeyJwk, peerPublicKey)
+            const plainBuf = await crypto.subtle.decrypt(
+                { name: 'AES-GCM', iv: ivBytes, additionalData: coordinates },
+                aesKey,
+                rawCipher
+            )
+            return new Uint8Array(plainBuf)
+        }
+
+        /**
      * Verify and decrypt an E2EE envelope, returning UTF-8 text or raw bytes.
           * @param {object} options - Decryption inputs.
      * @param {JsonWebKey} options.myPrivateKeyJwk - Local private key material used for ECDH.
