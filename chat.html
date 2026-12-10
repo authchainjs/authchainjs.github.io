@@ -229,6 +229,21 @@
     </section>
   </main>
 
+
+  <!-- TEMPORARY VIDEO DIAGNOSTICS -->
+  <div id="videoDiagnosticsPopup" class="hidden" role="dialog" aria-modal="true" aria-labelledby="videoDiagnosticsTitle" style="position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.78);padding:16px;display:none;align-items:center;justify-content:center;">
+    <section style="width:min(760px,100%);max-height:90vh;display:flex;flex-direction:column;background:#111827;color:#f8fafc;border:1px solid #475569;border-radius:14px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.5);">
+      <h2 id="videoDiagnosticsTitle" style="margin:0 0 8px;font-size:18px;">Diagnóstico temporário do vídeo</h2>
+      <p style="margin:0 0 10px;color:#cbd5e1;font-size:13px;">Informações do arquivo que será criptografado e enviado.</p>
+      <textarea id="videoDiagnosticsText" readonly spellcheck="false" style="width:100%;min-height:220px;flex:1;resize:vertical;background:#020617;color:#e2e8f0;border:1px solid #475569;border-radius:8px;padding:10px;font:12px/1.45 monospace;"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+        <button type="button" id="btnCopyVideoDiagnostics" class="btn btn-primary">Copiar diagnóstico</button>
+        <button type="button" id="btnContinueVideoDiagnostics" class="btn btn-secondary">Continuar envio</button>
+      </div>
+      <div id="videoDiagnosticsCopyStatus" role="status" style="min-height:18px;margin-top:6px;color:#86efac;font-size:12px;"></div>
+    </section>
+  </div>
+
   <script src="./sdk/authchain.js"></script>
   <script src="./wallet-store.js"></script>
   <script>
@@ -4621,6 +4636,195 @@
       }
     });
 
+
+    /**
+     * TEMPORARY: inspect MP4 container metadata only; never copies media payloads.
+     */
+    async function readVideoDiagnostics(blob, originalFile, wasCompressed, compressionNote) {
+      const report = {
+        generatedAt: new Date().toISOString(),
+        browser: navigator.userAgent,
+        compression: {
+          result: wasCompressed ? 'compressed output' : 'original file retained',
+          note: compressionNote,
+          original: { name: originalFile.name || '', type: originalFile.type || '', sizeBytes: originalFile.size },
+          outgoing: { type: blob.type || '', sizeBytes: blob.size },
+          webCodecs: {
+            VideoDecoder: typeof VideoDecoder !== 'undefined',
+            VideoEncoder: typeof VideoEncoder !== 'undefined',
+            OffscreenCanvas: typeof OffscreenCanvas !== 'undefined',
+            Worker: typeof Worker !== 'undefined'
+          }
+        },
+        mp4: {}
+      };
+      const fmt = (n) => Number.isFinite(n) ? Number(n.toFixed(4)) : null;
+      try {
+        const buffer = await blob.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        const view = new DataView(buffer);
+        const fourcc = (p) => String.fromCharCode(bytes[p], bytes[p + 1], bytes[p + 2], bytes[p + 3]);
+        const boxes = (start, end) => {
+          const out = [];
+          let p = start;
+          while (p + 8 <= end) {
+            let size = view.getUint32(p, false);
+            const type = fourcc(p + 4);
+            let header = 8;
+            if (size === 1) {
+              if (p + 16 > end) break;
+              size = view.getUint32(p + 8, false) * 4294967296 + view.getUint32(p + 12, false);
+              header = 16;
+            } else if (size === 0) size = end - p;
+            if (!Number.isSafeInteger(size) || size < header || p + size > end) break;
+            out.push({ type, start: p, data: p + header, end: p + size, size });
+            p += size;
+          }
+          return out;
+        };
+        const child = (parent, type) => parent && boxes(parent.data, parent.end).find((b) => b.type === type);
+        const duration = (b) => {
+          if (!b) return null;
+          const version = bytes[b.data];
+          const tsOff = b.data + (version === 1 ? 20 : 12);
+          const durOff = b.data + (version === 1 ? 24 : 16);
+          if (durOff + (version === 1 ? 8 : 4) > b.end) return null;
+          const ts = view.getUint32(tsOff, false);
+          const dur = version === 1
+            ? view.getUint32(durOff, false) * 4294967296 + view.getUint32(durOff + 4, false)
+            : view.getUint32(durOff, false);
+          return { version, timescale: ts, durationTicks: dur, durationSeconds: ts ? fmt(dur / ts) : null };
+        };
+        const top = boxes(0, bytes.length);
+        const moov = top.find((b) => b.type === 'moov');
+        report.mp4.topLevelBoxes = top.map((b) => ({ type: b.type, sizeBytes: b.size }));
+        report.mp4.hasFtyp = top.some((b) => b.type === 'ftyp');
+        report.mp4.hasMdat = top.some((b) => b.type === 'mdat');
+        if (!moov) throw new Error('MP4 moov box not found');
+        report.mp4.movieHeader = duration(child(moov, 'mvhd'));
+        report.mp4.tracks = [];
+        for (const trak of boxes(moov.data, moov.end).filter((b) => b.type === 'trak')) {
+          const mdia = child(trak, 'mdia');
+          const hdlr = child(mdia, 'hdlr');
+          const minf = child(mdia, 'minf');
+          const stbl = child(minf, 'stbl');
+          const track = {
+            handler: hdlr && hdlr.data + 12 <= hdlr.end ? fourcc(hdlr.data + 8) : 'unknown',
+            mediaHeader: duration(child(mdia, 'mdhd')),
+            sampleTables: {}
+          };
+          const tkhd = child(trak, 'tkhd');
+          if (tkhd && tkhd.end >= 8) {
+            track.trackWidth = fmt(view.getUint32(tkhd.end - 8, false) / 65536);
+            track.trackHeight = fmt(view.getUint32(tkhd.end - 4, false) / 65536);
+          }
+          if (stbl) {
+            const list = boxes(stbl.data, stbl.end);
+            const stsd = list.find((b) => b.type === 'stsd');
+            if (stsd) {
+              const entry = boxes(stsd.data + 8, stsd.end)[0];
+              if (entry) {
+                track.sampleEntry = fourcc(entry.start + 4);
+                if (track.sampleEntry === 'avc1' || track.sampleEntry === 'avc3') {
+                  const avcC = boxes(entry.data + 78, entry.end).find((b) => b.type === 'avcC');
+                  if (avcC && avcC.data + 6 <= avcC.end) {
+                    const profile = bytes[avcC.data + 1].toString(16).padStart(2, '0');
+                    const compat = bytes[avcC.data + 2].toString(16).padStart(2, '0');
+                    const level = bytes[avcC.data + 3].toString(16).padStart(2, '0');
+                    track.h264 = {
+                      codec: 'avc1.' + profile + compat + level,
+                      profileIdc: '0x' + profile,
+                      profileCompatibility: '0x' + compat,
+                      levelIdc: '0x' + level,
+                      avcCVersion: bytes[avcC.data],
+                      nalLengthSize: (bytes[avcC.data + 4] & 3) + 1,
+                      spsCount: bytes[avcC.data + 5] & 31
+                    };
+                  }
+                }
+              }
+            }
+            for (const name of ['stts', 'ctts', 'stss', 'stsz', 'stsc', 'stco', 'co64']) {
+              const b = list.find((x) => x.type === name);
+              if (!b || b.data + 8 > b.end) continue;
+              const info = {
+                version: bytes[b.data],
+                flags: (bytes[b.data + 1] << 16) | (bytes[b.data + 2] << 8) | bytes[b.data + 3],
+                entryCount: view.getUint32(b.data + 4, false)
+              };
+              if (name === 'stts' || name === 'ctts') {
+                info.runs = [];
+                info.totalSamples = 0;
+                info.totalDurationTicks = 0;
+                info.minCompositionOffset = null;
+                info.maxCompositionOffset = null;
+                let p = b.data + 8;
+                for (let i = 0; i < info.entryCount && p + 8 <= b.end; i++, p += 8) {
+                  const count = view.getUint32(p, false);
+                  const raw = view.getUint32(p + 4, false);
+                  const value = name === 'ctts' && info.version === 1 ? raw | 0 : raw;
+                  info.totalSamples += count;
+                  if (name === 'stts') info.totalDurationTicks += count * value;
+                  else {
+                    info.minCompositionOffset = info.minCompositionOffset === null ? value : Math.min(info.minCompositionOffset, value);
+                    info.maxCompositionOffset = info.maxCompositionOffset === null ? value : Math.max(info.maxCompositionOffset, value);
+                  }
+                  if (info.runs.length < 80) info.runs.push({ sampleCount: count, value });
+                }
+                if (info.entryCount > 80) info.truncatedRuns = info.entryCount - 80;
+              } else if (name === 'stss') {
+                info.syncSampleNumbers = [];
+                let p = b.data + 8;
+                for (let i = 0; i < info.entryCount && p + 4 <= b.end && i < 100; i++, p += 4) {
+                  info.syncSampleNumbers.push(view.getUint32(p, false));
+                }
+                if (info.entryCount > 100) info.truncatedEntries = info.entryCount - 100;
+              }
+              track.sampleTables[name] = info;
+            }
+          }
+          report.mp4.tracks.push(track);
+        }
+        report.mp4.parseStatus = 'parsed';
+      } catch (error) {
+        report.mp4.parseStatus = 'failed';
+        report.mp4.parseError = String(error && error.message || error);
+      }
+      return JSON.stringify(report, null, 2);
+    }
+
+    function showVideoDiagnostics(text) {
+      return new Promise((resolve) => {
+        const popup = document.getElementById('videoDiagnosticsPopup');
+        const textarea = document.getElementById('videoDiagnosticsText');
+        const status = document.getElementById('videoDiagnosticsCopyStatus');
+        const copy = document.getElementById('btnCopyVideoDiagnostics');
+        const proceed = document.getElementById('btnContinueVideoDiagnostics');
+        textarea.value = text;
+        status.textContent = '';
+        popup.style.display = 'flex';
+        const finish = () => {
+          popup.style.display = 'none';
+          copy.onclick = null;
+          proceed.onclick = null;
+          resolve();
+        };
+        copy.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(textarea.value);
+            status.textContent = 'Diagnóstico copiado.';
+          } catch (_) {
+            textarea.focus();
+            textarea.select();
+            let ok = false;
+            try { ok = document.execCommand('copy'); } catch (_) {}
+            status.textContent = ok ? 'Diagnóstico copiado.' : 'Selecione e copie o texto.';
+          }
+        };
+        proceed.onclick = finish;
+      });
+    }
+
     /**
      * Re-encode supported MP4/H.264 videos in a dedicated worker.
      * Any unsupported input or processing error returns the original file.
@@ -4681,6 +4885,7 @@
       let finalBlob = file;
       let finalMime = safeMime;
       let finalName = WalletStore.sanitizeFileName(file.name, 'arquivo');
+      let videoCompressionNote = 'Compression not attempted.';
 
       if (kind === 'video') {
         setToast('Preparando vídeo...');
@@ -4689,10 +4894,14 @@
           finalBlob = compressed;
           finalMime = 'video/mp4';
           finalName = finalName.replace(/\.[^.]+$/, '') + '.mp4';
+          videoCompressionNote = 'Worker returned a smaller MP4.';
           const pct = Math.round((1 - compressed.size / file.size) * 100);
           setToast(`Vídeo otimizado (-${pct}%)`);
           setTimeout(() => setToast(''), 2500);
         } else {
+          videoCompressionNote = /^video\/mp4(?:;|$)/i.test(file.type)
+            ? 'Original retained: compressor unavailable, unsupported input, processing error, or output was not smaller.'
+            : 'Original retained: input is not video/mp4, so compression was skipped.';
           setToast('');
         }
       }
@@ -4732,6 +4941,16 @@
         setToast(kind === 'video' ? 'Video is too large (max 1 GB).' : 'File is too large (max 12 MB).');
         setTimeout(() => setToast(''), 2500);
         return;
+      }
+
+      if (kind === 'video') {
+        const diagnosticText = await readVideoDiagnostics(
+          finalBlob,
+          file,
+          finalBlob !== file,
+          videoCompressionNote
+        );
+        await showVideoDiagnostics(diagnosticText);
       }
 
       await queueAndSendMessage(kind, {
