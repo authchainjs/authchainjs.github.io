@@ -2252,6 +2252,12 @@
         : (connectedAt && endedAt
           ? Math.max(0, Math.floor((endedAt - connectedAt) / 1000))
           : (existing && existing.durationSeconds) || 0);
+      const terminalStatuses = ['rejected', 'completed', 'no-answer', 'cancelled'];
+      const requestedStatus = status || (existing && existing.callStatus) || 'initiated';
+      const resolvedStatus = existing && terminalStatuses.includes(existing.callStatus) &&
+        !terminalStatuses.includes(requestedStatus)
+        ? existing.callStatus
+        : requestedStatus;
       const record = {
         ...(existing || {}),
         msgId,
@@ -2260,7 +2266,7 @@
         kind: 'call',
         text: '',
         callId,
-        callStatus: status || (existing && existing.callStatus) || 'initiated',
+        callStatus: resolvedStatus,
         callStartedAt: startedAt,
         connectedAt,
         endedAt,
