@@ -2919,6 +2919,7 @@
             appendBlockedMediaNotice(bubble, safeName);
           }
         } else if (m.kind === 'video') {
+          bubble.classList.add('wa-bubble-video');
           const safeVideoUrl = getMessageMediaUrl(m, 'video');
           if (safeVideoUrl) {
             const videoWrap = document.createElement('div');
