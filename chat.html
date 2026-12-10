@@ -4595,8 +4595,7 @@
         const pc = client.peers.get(peerId);
         if (!pc) throw new Error('Peer connection was closed.');
         attachVoicePeerHandlers(peerId);
-        await pc.setRemoteDescription(new RTCSessionDescription(message.description));
-        await client._drainPendingCandidates(peerId, pc);
+        await client.setPeerRemoteDescription(peerId, message.description);
         await addVoiceTracks(peerId);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
@@ -4607,8 +4606,7 @@
       if (action === 'answer' && voiceCall.role === 'caller') {
         const pc = client.peers.get(peerId);
         if (!pc) throw new Error('Peer connection was closed.');
-        await pc.setRemoteDescription(new RTCSessionDescription(message.description));
-        await client._drainPendingCandidates(peerId, pc);
+        await client.setPeerRemoteDescription(peerId, message.description);
         updateVoiceCallUI('Connecting…');
         return;
       }
