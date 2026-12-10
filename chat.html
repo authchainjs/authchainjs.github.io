@@ -4462,28 +4462,18 @@
     voiceRingtoneAudio.preload = 'auto';
     const voiceEndAudio = new Audio(VOICE_CALL_TONES.ended);
     voiceEndAudio.preload = 'auto';
-    let voiceRingtoneRestartTimer = null;
 
     function stopVoiceRingtone() {
-      if (voiceRingtoneRestartTimer) clearTimeout(voiceRingtoneRestartTimer);
-      voiceRingtoneRestartTimer = null;
       voiceRingtoneAudio.pause();
       voiceRingtoneAudio.currentTime = 0;
       voiceRingtoneAudio.loop = false;
-      voiceRingtoneAudio.onended = null;
     }
 
     function playVoiceRingtone(type) {
       stopVoiceRingtone();
       voiceRingtoneAudio.src = VOICE_CALL_TONES[type];
-      voiceRingtoneAudio.onended = () => {
-        voiceRingtoneRestartTimer = setTimeout(() => {
-          voiceRingtoneRestartTimer = null;
-          if (voiceRingtoneAudio.src && !voiceRingtoneAudio.paused) return;
-          voiceRingtoneAudio.currentTime = 0;
-          voiceRingtoneAudio.play().catch(() => {});
-        }, 800);
-      };
+      voiceRingtoneAudio.playbackRate = 0.5;
+      voiceRingtoneAudio.loop = true;
       voiceRingtoneAudio.play().catch(() => {});
     }
 
