@@ -15,7 +15,7 @@ import {
   openMessageMenu,
   openNewConversationModal,
   openSharedContact
-} from './modals.js?v=20261211-self-profile-clear';
+} from './modals.js?v=20261211-og-preview';
 import {
   enterMessengerWithBundle,
   flushOutboxForPeer,
