@@ -301,7 +301,7 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     h3.textContent = 'No conversation open';
     const p = document.createElement('p');
     p.style.margin = '0 0 12px';
-    p.textContent = 'Select a conversation from the list or paste a contact ID to start chatting.';
+    p.textContent = 'Select a conversation from the list, including Your messages, or paste a contact ID to start chatting.';
     const startBtn = document.createElement('button');
     startBtn.type = 'button';
     startBtn.className = 'btn btn-sm btn-primary';
