@@ -93,6 +93,7 @@ export async function renderContactsSidebar() {
     el.appendChild(selfBtn);
   }
   const contacts = (state.wallet.contacts || [])
+    .filter(c => c.id !== ownId)
     .filter(c => !query || (c.nickname || '').toLowerCase().includes(query) || c.id.includes(query))
     .sort((a, b) => {
       const ap = a.pinned === true ? 1 : 0;
