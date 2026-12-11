@@ -1,5 +1,5 @@
 /**
- * @file chat/calls.js
+ * @file chat/calls.js?v=20261211-message-features-4
  * @description Authenticated WebRTC voice/video calling, ICE recovery, mid-call upgrades, ringtones, device switching, and mini-bar.
  */
 
@@ -14,7 +14,7 @@ import {
   state,
   syncCallButtons
 } from './state.js?v=20261211-message-features-4';
-import { saveVoiceCallHistory } from './storage.js?v=20261211-message-features-3';
+import { saveVoiceCallHistory } from './storage.js?v=20261211-message-features-4';
 
 const VOICE_CALL_TONES = {
   incoming: 'https://cdn.jsdelivr.net/gh/authchainjs/authchainjs.github.io@master/assets/audio/incoming-call.mp3',
