@@ -304,6 +304,7 @@ function updateMessageSearchStatus(message) {
 }
 
 export async function searchConversationMessages(query) {
+  const runId = ++messageSearchRunId;
   const peerId = state.activePeerId;
   const term = String(query || '').trim().toLocaleLowerCase();
   if (!peerId || !term) {
@@ -313,7 +314,6 @@ export async function searchConversationMessages(query) {
     return;
   }
 
-  const runId = ++messageSearchRunId;
   messageSearchPeerId = peerId;
   messageSearchResults = [];
   messageSearchIndex = -1;
@@ -419,6 +419,8 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
   if (backBtn) backBtn.hidden = !hasTarget;
 
   msgInput.disabled = !hasTarget;
+  const searchButton = document.getElementById('btnSearchMessages');
+  if (searchButton) searchButton.disabled = !hasTarget;
   msgInput.placeholder = hasTarget
     ? 'Type a message'
     : 'Select or start a conversation to type...';
