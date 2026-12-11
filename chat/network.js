@@ -918,6 +918,9 @@ export async function enterMessengerWithBundle(bundle) {
       }
 
       if (msg.type === 'ack' && typeof msg.msgId === 'string' && msg.msgId.length <= 128) {
+        const queued = await WalletStore.outbox.listByPeer(normPeer);
+        const pending = queued.find(item => item.msgId === msg.msgId);
+        if (!pending) return;
         const list = await getPeerMessages(normPeer);
         const found = list.find(m => m.msgId === msg.msgId && m.direction === 'out');
         await WalletStore.outbox.remove(msg.msgId);
