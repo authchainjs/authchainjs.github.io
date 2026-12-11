@@ -471,20 +471,25 @@ async function isDuplicateInbound(peerId, scopedMsgId, wireMsgId) {
 }
 
 async function applyIncomingMessageUpdate(peerId, update) {
-  if (!['reaction', 'reaction-remove', 'pin'].includes(update.action)) return false;
-  const list = await getPeerMessages(peerId);
-  let target = list.find(item => item.msgId === update.targetMsgId || item.wireMsgId === update.targetMsgId);
+  if (!['reaction', 'reaction-remove', 'pin'].includes(update.action) ||
+      typeof update.targetMsgId !== 'string' || !update.targetMsgId || update.targetMsgId.length > 160) return false;
+  const normalizedPeerId = String(peerId || '').toLowerCase();
+  const targetMsgId = update.targetMsgId;
+  const matchesTarget = item => item &&
+    (item.msgId === targetMsgId || item.wireMsgId === targetMsgId);
+  const list = await getPeerMessages(normalizedPeerId);
+  let target = list.find(matchesTarget);
   if (!target) {
-    const rawMessages = await WalletStore.messages.listHeadersByPeer(peerId);
+    const rawMessages = await WalletStore.messages.listHeadersByPeer(normalizedPeerId);
     for (const raw of rawMessages) {
-      const metadata = await decryptMessageFromStorage(raw, peerId, { metadataOnly: true });
-      if (metadata && (metadata.msgId === update.targetMsgId || metadata.wireMsgId === update.targetMsgId)) {
-        target = await restoreMessageFromStorage(raw, peerId);
+      const metadata = await decryptMessageFromStorage(raw, normalizedPeerId, { metadataOnly: true });
+      if (matchesTarget(metadata)) {
+        target = await restoreMessageFromStorage(raw, normalizedPeerId);
         break;
       }
     }
   }
-  if (!target || target.peerId !== peerId || target.kind === 'call') return false;
+  if (!target || String(target.peerId || '').toLowerCase() !== normalizedPeerId || target.kind === 'call') return false;
   if (update.action === 'reaction' || update.action === 'reaction-remove') {
     const reactions = Array.isArray(target.reactions) ? target.reactions.slice() : [];
     const index = reactions.findIndex(item => item && item.peerId === peerId);
@@ -500,7 +505,7 @@ async function applyIncomingMessageUpdate(peerId, update) {
   if (update.action === 'pin') pinnedMessagesByPeer.delete(peerId);
   await saveMessageToStorage(target);
   recordMessageInCache(target);
-  if (state.activePeerId === peerId) await renderThread();
+  if (state.activePeerId === normalizedPeerId) await renderThread();
   return true;
 }
 
@@ -540,9 +545,19 @@ export async function setMessageReaction(message, emoji) {
   await saveMessageToStorage(target);
   recordMessageInCache(target);
   if (state.activePeerId === peerId) await renderThread();
-  if (!isSelfConversation(peerId)) await sendMessageUpdate(peerId, {
-    action: remove ? 'reaction-remove' : 'reaction', targetMsgId: target.wireMsgId || target.msgId, emoji
-  }).catch(() => {});
+  if (!isSelfConversation(peerId)) {
+    try {
+      await sendMessageUpdate(peerId, {
+        action: remove ? 'reaction-remove' : 'reaction',
+        targetMsgId: target.wireMsgId || target.msgId,
+        emoji
+      });
+    } catch (error) {
+      setToast('Reaction saved here, but could not be sent to the other device.');
+      setTimeout(() => setToast(''), 3500);
+      throw error;
+    }
+  }
 }
 
 export async function setMessagePinned(message, pinned) {
@@ -906,9 +921,15 @@ export async function enterMessengerWithBundle(bundle) {
           const update = JSON.parse(plain);
           if (update && typeof update === 'object' && typeof update.targetMsgId === 'string') {
             const applied = await applyIncomingMessageUpdate(normPeer, update);
-            if (applied) acknowledgeInbound(normPeer, msg.msgId);
+            if (applied) {
+              acknowledgeInbound(normPeer, msg.msgId);
+            } else {
+              console.warn('[AuthChain] Message update target was not found or was rejected.');
+            }
           }
-        } catch (_) {}
+        } catch (error) {
+          console.warn('[AuthChain] Could not process an incoming message update:', error);
+        }
         return;
       }
 
