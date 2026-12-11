@@ -27,8 +27,7 @@ import {
   threadHasMoreByPeer,
   threadMessagesCache,
   toSummaryMsg,
-  unreadCountByPeer,
-  isSelfConversation
+  unreadCountByPeer
 } from './state.js';
 
 /**
