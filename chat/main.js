@@ -3,19 +3,19 @@
  * @description Messenger entrypoint: registers module actions, Storage Access bootstrap, tab sync, and event wiring.
  */
 
-import { closeVoicePopovers, finishVoiceCall, handleVoiceSignal, startVoiceCall, wireCallControls } from './calls.js?v=20261211-message-features-4';
+import { closeVoicePopovers, finishVoiceCall, handleVoiceSignal, startVoiceCall, wireCallControls } from './calls.js?v=20261211-inbound-fixes-1';
 import {
   autoSizeComposer,
   renderEmojiPopup,
   setEmojiPopupOpen
-} from './emoji-picker.js?v=20261211-message-features-4';
-import { closeImageViewer, stopActiveRecording, wireMediaAndRecorderHandlers } from './media.js?v=20261211-message-features-4';
+} from './emoji-picker.js?v=20261211-inbound-fixes-1';
+import { closeImageViewer, stopActiveRecording, wireMediaAndRecorderHandlers } from './media.js?v=20261211-inbound-fixes-1';
 import {
   openContactInfo,
   openMessageMenu,
   openNewConversationModal,
   openSharedContact
-} from './modals.js?v=20261211-message-features-4';
+} from './modals.js?v=20261211-inbound-fixes-1';
 import {
   enterMessengerWithBundle,
   flushOutboxForPeer,
@@ -26,7 +26,7 @@ import {
   reclaimSessionInThisTab,
   scheduleReconnect,
   syncContactsPresence
-} from './network.js?v=20261211-message-features-4';
+} from './network.js?v=20261211-inbound-fixes-1';
 import {
   TAB_ID,
   actions,
@@ -58,14 +58,14 @@ import {
   threadMessagesCache,
   unreadCountByPeer,
   validatedHostOrigin
-} from './state.js?v=20261211-message-features-4';
+} from './state.js?v=20261211-inbound-fixes-1';
 import {
   encryptMessageForStorage,
   markThreadAsRead,
   notifyLocalTypingActivity,
   resolveDecryptedLastMsg,
   stopLocalTyping
-} from './storage.js?v=20261211-message-features-4';
+} from './storage.js?v=20261211-inbound-fixes-1';
 import {
   leaveActiveConversation,
   renderContactsSidebar,
@@ -73,7 +73,7 @@ import {
   searchConversationMessages,
   moveMessageSearch,
   selectPeer
-} from './ui.js?v=20261211-message-features-4';
+} from './ui.js?v=20261211-inbound-fixes-1';
 
 // Register cross-module actions cleanly
 Object.assign(actions, {
