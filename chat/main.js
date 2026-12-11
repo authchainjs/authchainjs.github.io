@@ -1,0 +1,558 @@
+/**
+ * @file chat/main.js
+ * @description Messenger entrypoint: registers module actions, Storage Access bootstrap, tab sync, and event wiring.
+ */
+
+import { closeVoicePopovers, finishVoiceCall, handleVoiceSignal, startVoiceCall, wireCallControls } from './calls.js';
+import {
+  autoSizeComposer,
+  renderEmojiPopup,
+  setEmojiPopupOpen
+} from './emoji-picker.js';
+import { closeImageViewer, stopActiveRecording, wireMediaAndRecorderHandlers } from './media.js';
+import {
+  openContactInfo,
+  openMessageMenu,
+  openNewConversationModal,
+  openSharedContact
+} from './modals.js';
+import {
+  enterMessengerWithBundle,
+  flushOutboxForPeer,
+  maybeConnectToPeer,
+  queueAndSendMessage,
+  reclaimSessionInThisTab,
+  scheduleReconnect,
+  syncContactsPresence
+} from './network.js';
+import {
+  TAB_ID,
+  actions,
+  buildOwnProfilePayload,
+  clearReplyTo,
+  closeOverlay,
+  ephemeralEncryptedMedia,
+  initialTargetId,
+  isBackgroundMode,
+  isEmbedded,
+  isExplicitEmbed,
+  lastMsgByPeer,
+  notifyBackgroundUnavailable,
+  notifyHostUnreadCount,
+  peerTypingState,
+  pendingDialTimers,
+  pendingReadReceipts,
+  revokeAllObjectUrls,
+  setAvatarContent,
+  setToast,
+  showUnlockNotice,
+  state,
+  syncActivePeerMetaUI,
+  syncChannel,
+  syncComposerActionButtons,
+  syncPresenceButton,
+  syncSelfStatusUI,
+  threadMessagesCache,
+  unreadCountByPeer,
+  validatedHostOrigin
+} from './state.js';
+import {
+  encryptMessageForStorage,
+  markThreadAsRead,
+  notifyLocalTypingActivity,
+  resolveDecryptedLastMsg,
+  stopLocalTyping
+} from './storage.js';
+import {
+  leaveActiveConversation,
+  renderContactsSidebar,
+  renderThread,
+  selectPeer
+} from './ui.js';
+
+// Register cross-module actions cleanly
+Object.assign(actions, {
+  renderContactsSidebar,
+  renderThread,
+  selectPeer,
+  maybeConnectToPeer,
+  scheduleReconnect,
+  reclaimSessionInThisTab,
+  startVoiceCall,
+  openContactInfo,
+  openMessageMenu,
+  openSharedContact,
+  openNewConversationModal,
+  setEmojiPopupOpen,
+  flushOutboxForPeer,
+  enterMessengerWithBundle,
+  queueAndSendMessage,
+  handleVoiceSignal,
+  finishVoiceCall,
+  encryptMessageForStorage
+});
+
+if (!isExplicitEmbed) {
+  const noWalletLink = document.getElementById('noWalletLink');
+  const walletLink = document.getElementById('btnOpenWalletLink');
+  if (noWalletLink) noWalletLink.target = '_self';
+  if (walletLink) walletLink.target = '_self';
+}
+
+// Eye toggle on unlock passphrase
+(function wireEye() {
+  const inputEl = document.getElementById('chatPassphrase');
+  const btnEl = document.getElementById('btnToggleChatPass');
+  btnEl.addEventListener('click', () => {
+    const show = inputEl.type === 'password';
+    inputEl.type = show ? 'text' : 'password';
+    btnEl.setAttribute('aria-pressed', show ? 'true' : 'false');
+    btnEl.setAttribute('aria-label', show ? 'Hide passphrase' : 'Show passphrase');
+    btnEl.querySelector('.icon-eye-open').classList.toggle('hidden', show);
+    btnEl.querySelector('.icon-eye-off').classList.toggle('hidden', !show);
+  });
+})();
+
+async function tryGetStorageHandle() {
+  if (typeof document.requestStorageAccess !== 'function') {
+    return null;
+  }
+  try {
+    const handle = await document.requestStorageAccess({ localStorage: true, indexedDB: true });
+    if (handle && handle.localStorage && handle.indexedDB) {
+      return handle;
+    }
+  } catch (err) {
+    if (err && err.name === 'NotAllowedError') {
+      return { denied: true };
+    }
+  }
+  try {
+    const handle = await document.requestStorageAccess({ all: true });
+    if (handle && handle.localStorage && handle.indexedDB) {
+      return handle;
+    }
+  } catch (err) {
+    if (err && err.name === 'NotAllowedError') {
+      return { denied: true };
+    }
+  }
+  return null;
+}
+
+function isCrossOriginEmbedded() {
+  if (!isEmbedded) return false;
+  try {
+    return window.top.location.origin !== window.location.origin;
+  } catch (_) {
+    return true;
+  }
+}
+
+function triggerPopoutMessenger() {
+  const target = state.activePeerId || initialTargetId || '';
+  if (validatedHostOrigin && window.parent && window.parent !== window) {
+    window.parent.postMessage({ type: 'AUTHCHAIN_CHAT_POPOUT', targetId: target }, validatedHostOrigin);
+    return;
+  }
+  const q = target ? `?to=${encodeURIComponent(target)}` : '';
+  window.open(`./chat.html${q}`, 'authchain_messenger');
+}
+
+function showEmbedAccessPrompt(canRequestAccess) {
+  document.getElementById('unlockGate').classList.remove('hidden');
+  document.getElementById('unlockForm').classList.add('hidden');
+  document.getElementById('noWalletMsg').classList.add('hidden');
+  const gate = document.getElementById('embedAccessGate');
+  const desc = document.getElementById('embedAccessDesc');
+  const grantBtn = document.getElementById('btnGrantStorageAccess');
+  gate.classList.remove('hidden');
+  if (canRequestAccess) {
+    desc.textContent = 'Tap below to connect your AuthChainJS wallet and securely load your conversations on this website.';
+    grantBtn.classList.remove('hidden');
+    grantBtn.disabled = false;
+  } else {
+    desc.textContent = 'This browser blocks wallet access from within other websites. Open the messenger in its own tab to use your wallet and conversations.';
+    grantBtn.classList.add('hidden');
+  }
+}
+
+async function bootMessenger({ skipEmbedCheck = false } = {}) {
+  const localWallet = WalletStore.loadWallet();
+  const hasLocalWallet = Boolean(localWallet.identity && localWallet.encryptedPrivateKey);
+
+  if (!skipEmbedCheck && isExplicitEmbed && !hasLocalWallet && isCrossOriginEmbedded()) {
+    let silentGranted = false;
+    if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+      try {
+        const perm = await navigator.permissions.query({ name: 'storage-access' });
+        if (perm && perm.state === 'granted') {
+          const handle = await tryGetStorageHandle();
+          if (handle && handle.localStorage && handle.indexedDB) {
+            WalletStore.setStorageBackend({ localStorage: handle.localStorage, indexedDB: handle.indexedDB });
+            silentGranted = true;
+          }
+        }
+      } catch (_) {}
+    }
+    if (!silentGranted) {
+      if (isBackgroundMode) {
+        notifyBackgroundUnavailable();
+        return;
+      }
+      const canReq = typeof document.requestStorageAccess === 'function';
+      showEmbedAccessPrompt(canReq);
+      return;
+    }
+  }
+
+  state.wallet = WalletStore.loadWallet();
+  if (!state.wallet.identity || !state.wallet.encryptedPrivateKey) {
+    if (isBackgroundMode) {
+      notifyBackgroundUnavailable();
+      return;
+    }
+    document.getElementById('unlockGate').classList.remove('hidden');
+    document.getElementById('noWalletMsg').classList.remove('hidden');
+    document.getElementById('unlockForm').classList.add('hidden');
+    document.getElementById('embedAccessGate').classList.add('hidden');
+    return;
+  }
+  document.getElementById('embedAccessGate').classList.add('hidden');
+  document.getElementById('noWalletMsg').classList.add('hidden');
+  document.getElementById('unlockForm').classList.remove('hidden');
+
+  const nick = (state.wallet.profile && state.wallet.profile.nickname) || 'Your account is ready';
+  document.getElementById('unlockIdentityName').textContent = nick;
+  setAvatarContent(document.getElementById('unlockAvatarBox'), state.wallet.profile && state.wallet.profile.avatar, nick);
+  syncPresenceButton();
+
+  const cachedBundle = typeof WalletStore.loadSessionKeys === 'function'
+    ? await WalletStore.loadSessionKeys(state.wallet.identity.id).catch(() => null)
+    : null;
+  if (cachedBundle && cachedBundle.signingKey && cachedBundle.privateKeyJwk) {
+    try {
+      await enterMessengerWithBundle(cachedBundle);
+      return;
+    } catch (_) {
+      if (isBackgroundMode) {
+        notifyBackgroundUnavailable();
+        return;
+      }
+    }
+  } else if (isBackgroundMode) {
+    notifyBackgroundUnavailable();
+    return;
+  }
+
+  document.getElementById('unlockGate').classList.remove('hidden');
+}
+
+document.getElementById('btnGrantStorageAccess').addEventListener('click', async () => {
+  const btn = document.getElementById('btnGrantStorageAccess');
+  btn.disabled = true;
+  const handle = await tryGetStorageHandle();
+  if (handle && handle.localStorage && handle.indexedDB) {
+    if (typeof WalletStore.setStorageBackend === 'function') {
+      WalletStore.setStorageBackend({ localStorage: handle.localStorage, indexedDB: handle.indexedDB });
+    }
+    await bootMessenger({ skipEmbedCheck: true });
+    return;
+  }
+  showEmbedAccessPrompt(false);
+});
+
+document.getElementById('btnPopoutMessenger').addEventListener('click', () => {
+  triggerPopoutMessenger();
+});
+
+if (validatedHostOrigin) {
+  window.addEventListener('message', (event) => {
+    if (event.origin !== validatedHostOrigin || (event.source !== window.parent && event.source !== window.opener)) return;
+    const msg = event.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'AUTHCHAIN_SELECT_PEER' && WalletStore.isValidHexId(msg.peerId)) {
+      const targetId = msg.peerId.toLowerCase();
+      state.activePeerId = targetId;
+      if (state.wallet && state.wallet.identity && state.keyBundle) {
+        selectPeer(targetId);
+      }
+    } else if (msg.type === 'AUTHCHAIN_WIDGET_VISIBILITY') {
+      const nextVisible = msg.visible === true;
+      const becameVisible = nextVisible && !state.isWidgetHostVisible;
+      state.isWidgetHostVisible = nextVisible;
+      if (becameVisible && state.keyBundle && !state.isManuallyLocked) {
+        if (state.activePeerId) {
+          markThreadAsRead(state.activePeerId);
+          renderContactsSidebar();
+          renderThread();
+        } else {
+          const acceptedContacts = (state.wallet.contacts || []).filter(c => c.status !== 'blocked');
+          if (acceptedContacts.length && !(window.matchMedia && window.matchMedia('(max-width: 820px)').matches)) {
+            selectPeer(acceptedContacts[0].id);
+          }
+        }
+        notifyHostUnreadCount({ force: true });
+      }
+    }
+  });
+}
+
+document.getElementById('unlockForm').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const btn = document.getElementById('btnUnlockChat');
+  const passEl = document.getElementById('chatPassphrase');
+  const pass = passEl.value;
+  if (!pass) {
+    showUnlockNotice('Enter your passphrase to sign in.', 'error');
+    return;
+  }
+
+  btn.disabled = true;
+  showUnlockNotice('Connecting...', 'info');
+  try {
+    const bundle = await AuthChainClient.unlockKeyBundle(state.wallet.encryptedPrivateKey, pass);
+    passEl.value = '';
+    if (typeof WalletStore.saveSessionKeys === 'function') {
+      await WalletStore.saveSessionKeys(state.wallet.identity.id, bundle).catch(() => {});
+    }
+    await enterMessengerWithBundle(bundle);
+  } catch (_) {
+    btn.disabled = false;
+    showUnlockNotice('Incorrect passphrase or connection error.', 'error');
+  }
+});
+
+document.getElementById('btnLockChat').onclick = async () => {
+  state.isManuallyLocked = true;
+  state.sessionSupersededByOtherTab = false;
+  stopActiveRecording({ discard: true });
+  clearReplyTo();
+  if (state.voiceCall) {
+    await finishVoiceCall({ notify: true, message: '', tone: 'none' }).catch(() => {});
+  }
+  stopLocalTyping();
+  peerTypingState.clear();
+  for (const timer of pendingDialTimers.values()) clearTimeout(timer);
+  pendingDialTimers.clear();
+  ephemeralEncryptedMedia.clear();
+  pendingReadReceipts.clear();
+  revokeAllObjectUrls();
+  if (state.reconnectTimer) {
+    clearTimeout(state.reconnectTimer);
+    state.reconnectTimer = null;
+  }
+  if (state.presenceIntervalId) {
+    clearInterval(state.presenceIntervalId);
+    state.presenceIntervalId = null;
+  }
+  if (typeof WalletStore.clearSessionKeys === 'function') {
+    await WalletStore.clearSessionKeys().catch(() => {});
+  }
+  if (state.client) {
+    try { state.client.disconnect(); } catch (_) {}
+    state.client = null;
+  }
+  state.keyBundle = null;
+  setEmojiPopupOpen(false);
+  document.getElementById('chatWorkspace').classList.add('hidden');
+  document.getElementById('unlockNotice').classList.add('hidden');
+  document.getElementById('btnUnlockChat').disabled = false;
+  document.getElementById('unlockGate').classList.remove('hidden');
+};
+
+document.getElementById('selfStatusLine').addEventListener('click', () => {
+  if (state.sessionSupersededByOtherTab) {
+    reclaimSessionInThisTab().catch(() => {});
+  }
+});
+
+if (syncChannel) {
+  syncChannel.addEventListener('message', async (ev) => {
+    const data = ev && ev.data;
+    if (!data || data.tabId === TAB_ID) return;
+    if (data.type === 'tab-active' && state.wallet && state.wallet.identity && data.identityId === state.wallet.identity.id) {
+      if (!state.sessionSupersededByOtherTab && state.keyBundle && !state.isManuallyLocked) {
+        state.sessionSupersededByOtherTab = true;
+        stopLocalTyping();
+        peerTypingState.clear();
+        if (state.reconnectTimer) { clearTimeout(state.reconnectTimer); state.reconnectTimer = null; }
+        if (state.client) { try { state.client.disconnect(); } catch (_) {} }
+        syncSelfStatusUI();
+        renderContactsSidebar();
+        syncActivePeerMetaUI();
+      }
+    } else if (data.type === 'storage-sync' && state.keyBundle) {
+      const changedPeer = data.peerId;
+      if (changedPeer) {
+        threadMessagesCache.delete(changedPeer);
+        try {
+          const summary = await WalletStore.messages.getPeerSummary(changedPeer);
+          const lastMsg = await resolveDecryptedLastMsg(summary, changedPeer);
+          if (lastMsg) lastMsgByPeer.set(changedPeer, lastMsg);
+          else lastMsgByPeer.delete(changedPeer);
+          if (summary && summary.unreadCount > 0) unreadCountByPeer.set(changedPeer, summary.unreadCount);
+          else unreadCountByPeer.delete(changedPeer);
+        } catch (_) {}
+      }
+      await renderContactsSidebar();
+      if (state.activePeerId && (!changedPeer || state.activePeerId === changedPeer)) {
+        await renderThread();
+      }
+    }
+  });
+}
+
+document.getElementById('btnPresenceToggle').onclick = () => {
+  const nextVisible = !(state.wallet.settings && state.wallet.settings.announcePresence);
+  state.wallet.settings.announcePresence = nextVisible;
+  state.wallet.settings.hidePresence = !nextVisible;
+  WalletStore.saveWallet(state.wallet);
+  syncPresenceButton();
+  if (state.client && state.client.isConnected()) {
+    state.client.setPresence(nextVisible);
+  }
+  setToast(nextVisible ? 'Online status visible' : 'Stealth mode (invisible)');
+  setTimeout(() => setToast(''), 2000);
+};
+
+function handleReturnToForeground() {
+  if (!state.keyBundle || state.isManuallyLocked) return;
+  if (state.activePeerId) {
+    markThreadAsRead(state.activePeerId);
+  }
+  if (state.sessionSupersededByOtherTab) return;
+  if (!state.client || !state.client.isConnected()) {
+    scheduleReconnect(true);
+    return;
+  }
+  state.client.setPresence(Boolean(state.wallet.settings && state.wallet.settings.announcePresence));
+  syncSelfStatusUI();
+  syncContactsPresence();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    handleReturnToForeground();
+  } else {
+    stopLocalTyping();
+  }
+});
+window.addEventListener('focus', handleReturnToForeground);
+window.addEventListener('online', handleReturnToForeground);
+
+wireCallControls();
+wireMediaAndRecorderHandlers();
+
+document.getElementById('btnToggleNewChat').onclick = () => {
+  openNewConversationModal();
+};
+
+document.getElementById('btnCancelReply').onclick = () => {
+  clearReplyTo();
+};
+
+document.getElementById('contactFilterInput').addEventListener('input', (e) => {
+  state.filterQuery = e.target.value || '';
+  renderContactsSidebar();
+});
+
+document.getElementById('btnBackToList').onclick = () => {
+  leaveActiveConversation();
+};
+
+document.getElementById('btnAcceptAdd').onclick = async () => {
+  if (!state.pendingIncomingCall) return;
+  const c = state.pendingIncomingCall;
+  const idx = state.wallet.contacts.findIndex(x => x.id === c.id);
+  const entry = { ...c, status: 'accepted', addedAt: new Date().toISOString() };
+  if (idx >= 0) state.wallet.contacts[idx] = { ...state.wallet.contacts[idx], ...entry };
+  else state.wallet.contacts.push(entry);
+  WalletStore.saveWallet(state.wallet);
+  document.getElementById('incomingCallBanner').classList.add('hidden');
+  if (state.client && state.client.isConnected()) {
+    state.client.acceptCall(c.id, await buildOwnProfilePayload());
+  } else {
+    scheduleReconnect(true);
+  }
+  selectPeer(c.id);
+  state.pendingIncomingCall = null;
+};
+
+document.getElementById('btnRejectBlock').onclick = () => {
+  if (!state.pendingIncomingCall) return;
+  const c = state.pendingIncomingCall;
+  const idx = state.wallet.contacts.findIndex(x => x.id === c.id);
+  const entry = { ...c, status: 'blocked', addedAt: new Date().toISOString() };
+  if (idx >= 0) state.wallet.contacts[idx] = { ...state.wallet.contacts[idx], ...entry };
+  else state.wallet.contacts.push(entry);
+  WalletStore.saveWallet(state.wallet);
+  document.getElementById('incomingCallBanner').classList.add('hidden');
+  state.client.rejectCall(c.id, 'blocked');
+  state.pendingIncomingCall = null;
+  renderContactsSidebar();
+};
+
+document.getElementById('emojiPickerPopup').addEventListener('click', (e) => {
+  e.stopPropagation();
+});
+
+document.getElementById('btnEmojiPicker').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const popup = document.getElementById('emojiPickerPopup');
+  setEmojiPopupOpen(popup.classList.contains('hidden'));
+});
+
+document.getElementById('emojiSearchInput').addEventListener('input', () => {
+  renderEmojiPopup();
+});
+
+document.addEventListener('click', (e) => {
+  const popup = document.getElementById('emojiPickerPopup');
+  const btn = document.getElementById('btnEmojiPicker');
+  if (!popup.classList.contains('hidden') && !popup.contains(e.target) && !btn.contains(e.target)) {
+    setEmojiPopupOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeImageViewer();
+    closeOverlay();
+    closeVoicePopovers();
+    setEmojiPopupOpen(false);
+  }
+});
+
+document.getElementById('msgInput').addEventListener('input', () => {
+  autoSizeComposer();
+  syncComposerActionButtons();
+  notifyLocalTypingActivity();
+});
+
+document.getElementById('msgInput').addEventListener('blur', () => {
+  stopLocalTyping();
+});
+
+document.getElementById('btnSendText').onclick = async () => {
+  const input = document.getElementById('msgInput');
+  const text = input.value.trim();
+  if (!text) return;
+  stopLocalTyping();
+  input.value = '';
+  autoSizeComposer();
+  syncComposerActionButtons();
+  setEmojiPopupOpen(false);
+  await queueAndSendMessage('text', { text });
+};
+
+document.getElementById('msgInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    if (!document.getElementById('btnSendText').disabled) {
+      document.getElementById('btnSendText').click();
+    }
+  }
+});
+
+bootMessenger();

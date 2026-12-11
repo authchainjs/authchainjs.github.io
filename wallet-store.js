@@ -1192,6 +1192,69 @@
     }
 
     /**
+     * Project a message record into lightweight media metadata without retaining Blobs or encrypted chunks.
+     */
+    function projectMediaMetadata(msg) {
+        if (!msg || !['audio', 'video', 'file'].includes(msg.kind)) return null
+        const hasEncryptedBlob = Array.isArray(msg.storageBlobChunks) && msg.storageBlobChunks.length > 0
+        const rawBlobSize = (typeof Blob !== 'undefined' && msg.blob instanceof Blob) ? msg.blob.size : 0
+        return {
+            msgId: msg.msgId,
+            peerId: msg.peerId,
+            direction: msg.direction,
+            kind: msg.kind,
+            fileName: msg.fileName || '',
+            mimeType: msg.mimeType || ((typeof Blob !== 'undefined' && msg.blob instanceof Blob) ? msg.blob.type : '') || '',
+            dataUrl: msg.dataUrl || '',
+            createdAt: Number.isFinite(msg.createdAt) ? msg.createdAt : 0,
+            hasBlob: Boolean(rawBlobSize > 0 || hasEncryptedBlob),
+            blobSize: rawBlobSize,
+            storageVersion: msg.storageVersion || 0,
+            storageIv: msg.storageIv || null,
+            storageCiphertext: msg.storageCiphertext || null
+        }
+    }
+
+    /**
+     * List lightweight media metadata entries for one peer in reverse chronological order without loading Blob chunks.
+     */
+    async function dbListMediaMetadataByPeer(peerId) {
+        const db = await openDb()
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction('messages', 'readonly')
+            const store = tx.objectStore('messages')
+            const items = []
+            if (!store.indexNames.contains('peerCreated')) {
+                const req = store.index('peerId').getAll(peerId)
+                req.onsuccess = () => {
+                    const all = (req.result || []).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+                    for (const val of all) {
+                        const meta = projectMediaMetadata(val)
+                        if (meta) items.push(meta)
+                    }
+                    resolve(items)
+                }
+                req.onerror = () => reject(req.error)
+                return
+            }
+
+            const range = IDBKeyRange.bound([peerId, 0], [peerId, Number.MAX_SAFE_INTEGER], false, false)
+            const req = store.index('peerCreated').openCursor(range, 'prev')
+            req.onsuccess = (ev) => {
+                const cursor = ev.target.result
+                if (!cursor) {
+                    resolve(items)
+                    return
+                }
+                const meta = projectMediaMetadata(cursor.value)
+                if (meta) items.push(meta)
+                cursor.continue()
+            }
+            req.onerror = () => reject(req.error)
+        })
+    }
+
+    /**
      * Mark unread inbound messages for a peer as read and return the raw wire message IDs that transitioned.
      */
     async function dbMarkPeerInboundRead(peerId) {
@@ -1920,6 +1983,7 @@
             listAll: () => dbGetAll('messages'),
             listByPeer: (peerId) => dbGetByIndex('messages', 'peerId', peerId),
             listRecentByPeer: (peerId, limit = 50, beforeCreatedAt = null, excludeIds = null) => dbListRecentMessages(peerId, limit, beforeCreatedAt, excludeIds),
+            listMediaMetadataByPeer: (peerId) => dbListMediaMetadataByPeer(peerId),
             getPeerSummary: (peerId) => dbGetPeerSummary(peerId),
             markInboundRead: (peerId) => dbMarkPeerInboundRead(peerId),
             remove: (msgId) => dbDelete('messages', msgId),
