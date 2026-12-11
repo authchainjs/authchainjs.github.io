@@ -241,6 +241,7 @@ export async function queueAndSendMessage(kind, payloadFields) {
     clearReplyTo();
     const localRecord = {
       msgId,
+      wireMsgId: msgId,
       peerId: selfId,
       direction: 'out',
       kind,
@@ -304,6 +305,7 @@ export async function queueAndSendMessage(kind, payloadFields) {
   if (kind !== 'text' && payloadFields.blob instanceof Blob) {
     msgRecord = {
       msgId,
+      wireMsgId: msgId,
       peerId: state.activePeerId,
       direction: 'out',
       kind,
@@ -372,6 +374,7 @@ export async function queueAndSendMessage(kind, payloadFields) {
     });
     msgRecord = {
       msgId,
+      wireMsgId: msgId,
       peerId: state.activePeerId,
       direction: 'out',
       kind,
@@ -439,7 +442,7 @@ export async function queueAndSendMessage(kind, payloadFields) {
 async function applyIncomingMessageUpdate(peerId, update) {
   if (!['reaction', 'reaction-remove', 'pin'].includes(update.action)) return;
   const list = await getPeerMessages(peerId);
-  let target = list.find(item => item.msgId === update.targetMsgId);
+  let target = list.find(item => item.msgId === update.targetMsgId || item.wireMsgId === update.targetMsgId);
   if (!target) {
     const raw = await WalletStore.messages.get(update.targetMsgId);
     if (raw) target = await restoreMessageFromStorage(raw, peerId);
@@ -492,7 +495,7 @@ export async function setMessageReaction(message, emoji) {
   recordMessageInCache(target);
   if (state.activePeerId === peerId) await renderThread();
   if (!isSelfConversation(peerId)) await sendMessageUpdate(peerId, {
-    action: remove ? 'reaction-remove' : 'reaction', targetMsgId: target.msgId, emoji
+    action: remove ? 'reaction-remove' : 'reaction', targetMsgId: target.wireMsgId || target.msgId, emoji
   }).catch(() => {});
 }
 
@@ -510,7 +513,7 @@ export async function setMessagePinned(message, pinned) {
   recordMessageInCache(target);
   if (state.activePeerId === peerId) await renderThread();
   if (!isSelfConversation(peerId)) await sendMessageUpdate(peerId, {
-    action: 'pin', targetMsgId: target.msgId, pinnedAt
+    action: 'pin', targetMsgId: target.wireMsgId || target.msgId, pinnedAt
   }).catch(() => {});
 }
 
@@ -949,6 +952,7 @@ export async function enterMessengerWithBundle(bundle) {
           ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
           const inboundRecord = {
             msgId: scopedMsgId,
+            wireMsgId: msg.msgId,
             peerId: normPeer,
             direction: 'in',
             kind,
@@ -1020,6 +1024,7 @@ export async function enterMessengerWithBundle(bundle) {
           ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
           const inboundRecord = {
             msgId: scopedMsgId,
+            wireMsgId: msg.msgId,
             peerId: normPeer,
             direction: 'in',
             kind,
@@ -1091,6 +1096,7 @@ export async function enterMessengerWithBundle(bundle) {
           ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
           const inboundRecord = {
             msgId: scopedMsgId,
+            wireMsgId: msg.msgId,
             peerId: normPeer,
             direction: 'in',
             kind,
