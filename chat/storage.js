@@ -28,7 +28,7 @@ import {
   threadMessagesCache,
   toSummaryMsg,
   unreadCountByPeer
-} from './state.js';
+} from './state.js?v=20261211-self-chat';
 
 /**
  * Encrypt message content at rest with the same ECDH AES-GCM key used by this conversation.
