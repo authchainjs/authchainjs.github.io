@@ -24,7 +24,7 @@ import {
   reclaimSessionInThisTab,
   scheduleReconnect,
   syncContactsPresence
-} from './network.js';
+} from './network.js?v=20261211-self-chat';
 import {
   TAB_ID,
   actions,
@@ -55,20 +55,20 @@ import {
   threadMessagesCache,
   unreadCountByPeer,
   validatedHostOrigin
-} from './state.js';
+} from './state.js?v=20261211-self-chat';
 import {
   encryptMessageForStorage,
   markThreadAsRead,
   notifyLocalTypingActivity,
   resolveDecryptedLastMsg,
   stopLocalTyping
-} from './storage.js';
+} from './storage.js?v=20261211-self-chat';
 import {
   leaveActiveConversation,
   renderContactsSidebar,
   renderThread,
   selectPeer
-} from './ui.js?v=20261211-audio-meta';
+} from './ui.js?v=20261211-self-chat';
 
 // Register cross-module actions cleanly
 Object.assign(actions, {
