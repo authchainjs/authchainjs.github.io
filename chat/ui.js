@@ -50,6 +50,8 @@ import {
 const AUDIO_CALL_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg>';
 const VIDEO_CALL_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="m16 10 5-3v10l-5-3z"></path></svg>';
 
+let threadRenderRunId = 0;
+
 function appendMessageText(container, value) {
   const text = String(value || '');
   const urlPattern = /https?:\/\/[^\s<>"']+|www\.[^\s<>"']+/gi;
@@ -512,6 +514,8 @@ async function scrollToQuotedMessage(listEl, targetMsgId) {
 }
 
 export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
+  const renderRunId = ++threadRenderRunId;
+  const renderPeerSnapshot = state.activePeerId;
   const titleEl = document.getElementById('activePeerTitle');
   const metaEl = document.getElementById('activePeerMeta');
   const avatarEl = document.getElementById('activePeerAvatar');
@@ -577,15 +581,14 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
   const displayName = selfConversation
     ? (ownProfile.nickname || 'Your messages')
     : ((contact && contact.nickname) || `Contact ${state.activePeerId.slice(0, 6)}`);
-  const renderPeerSnapshot = state.activePeerId;
   const threadMsgs = await getPeerMessages(renderPeerSnapshot);
-  if (state.activePeerId !== renderPeerSnapshot) return;
+  if (renderRunId !== threadRenderRunId || state.activePeerId !== renderPeerSnapshot) return;
 
   const pinnedBar = document.getElementById('pinnedMessageBar');
   if (pinnedBar) {
     pinnedBar.textContent = '';
     const pinnedMessages = await getPinnedMessages(renderPeerSnapshot);
-    if (state.activePeerId !== renderPeerSnapshot) return;
+    if (renderRunId !== threadRenderRunId || state.activePeerId !== renderPeerSnapshot) return;
     if (pinnedMessages.length) {
       const pinned = pinnedMessages[0];
       const pinnedButton = document.createElement('button');
@@ -1159,6 +1162,12 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
   if (openingThread) {
     listEl.scrollTop = listEl.scrollHeight;
     state.unreadBelow = 0;
+    requestAnimationFrame(() => {
+      if (renderRunId !== threadRenderRunId || state.activePeerId !== renderPeerSnapshot) return;
+      listEl.scrollTop = listEl.scrollHeight;
+      state.unreadBelow = 0;
+      updateJumpButton();
+    });
   } else if (preserveScrollOnPrepend && prependedCount > 0) {
     listEl.scrollTop = Math.max(0, listEl.scrollHeight - prevBottomOffset);
   } else if (addedBottomCount > 0) {
