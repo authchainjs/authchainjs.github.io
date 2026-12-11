@@ -343,7 +343,9 @@ function bindSelectionToolbar() {
   document.getElementById('waSelectionCancel').addEventListener('click', clearMessageSelection);
   document.getElementById('waSelectionForward').addEventListener('click', () => {
     const message = selectedMessages.values().next().value;
-    if (message) actions.openForwardMessagePicker(message);
+    if (!message) return;
+    clearMessageSelection();
+    actions.openForwardMessagePicker(message);
   });
   document.getElementById('waSelectionPin').addEventListener('click', async () => {
     const message = selectedMessages.values().next().value;
