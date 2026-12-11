@@ -3749,3 +3749,9 @@ body {
   background: #edf7f5; box-shadow: none; box-sizing: border-box;
 }
 .wa-editor-box .wa-reply-bar-close { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; }
+
+.wa-message-row {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
