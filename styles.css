@@ -3748,6 +3748,12 @@ body {
   border: 0; border-left: 3px solid var(--wa-accent-dark); border-radius: 8px;
   background: #edf7f5; box-shadow: none; box-sizing: border-box;
 }
+.wa-editor-box .wa-reply-bar-content {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
 .wa-editor-box .wa-reply-bar-close { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; }
 
 .wa-message-row {
