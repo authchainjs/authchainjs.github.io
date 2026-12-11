@@ -454,14 +454,17 @@ export function moveMessageSearch(direction) {
 }
 
 async function scrollToQuotedMessage(listEl, targetMsgId) {
-  if (!listEl || !targetMsgId) return;
+  const wantedId = String(targetMsgId || '').trim().toLowerCase();
+  if (!listEl || !wantedId) return;
   const peerId = state.activePeerId;
   if (!peerId) return;
 
   const findTarget = () => {
     const rows = listEl.querySelectorAll('.wa-message-row[data-msg-id]');
     for (const row of rows) {
-      if (row.dataset.msgId === targetMsgId || row.dataset.wireMsgId === targetMsgId) return row;
+      const localId = String(row.dataset.msgId || '').toLowerCase();
+      const wireId = String(row.dataset.wireMsgId || '').toLowerCase();
+      if (localId === wantedId || wireId === wantedId) return row;
     }
     return null;
   };
@@ -470,6 +473,8 @@ async function scrollToQuotedMessage(listEl, targetMsgId) {
   while (!target && state.activePeerId === peerId && threadHasMoreByPeer.get(peerId)) {
     if (loadingOlderPeers.has(peerId)) {
       await new Promise(resolve => setTimeout(resolve, 50));
+      if (state.activePeerId !== peerId) return;
+      target = findTarget();
       continue;
     }
 
@@ -477,15 +482,19 @@ async function scrollToQuotedMessage(listEl, targetMsgId) {
     await loadOlderMessages(peerId);
     if (state.activePeerId !== peerId) return;
 
-    const currentCount = (await getPeerMessages(peerId)).length;
     target = findTarget();
-    if (!target && currentCount <= previousCount && !loadingOlderPeers.has(peerId)) {
-      break;
-    }
+    const currentCount = (await getPeerMessages(peerId)).length;
+    if (!target && currentCount <= previousCount && !loadingOlderPeers.has(peerId)) break;
   }
 
   if (!target || state.activePeerId !== peerId) return;
-  target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+  const listRect = listEl.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  const targetTop = listEl.scrollTop + targetRect.top - listRect.top -
+    Math.max(0, (listEl.clientHeight - target.offsetHeight) / 2);
+  listEl.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+
   const bubble = target.querySelector('.wa-bubble');
   if (bubble) {
     bubble.classList.remove('wa-highlight-flash');
