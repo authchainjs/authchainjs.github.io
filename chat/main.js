@@ -15,7 +15,7 @@ import {
   openMessageMenu,
   openNewConversationModal,
   openSharedContact
-} from './modals.js?v=20261211-audio-viewer';
+} from './modals.js?v=20261211-self-profile';
 import {
   enterMessengerWithBundle,
   flushOutboxForPeer,
@@ -68,7 +68,7 @@ import {
   renderContactsSidebar,
   renderThread,
   selectPeer
-} from './ui.js?v=20261211-self-chat';
+} from './ui.js?v=20261211-self-profile';
 
 // Register cross-module actions cleanly
 Object.assign(actions, {
