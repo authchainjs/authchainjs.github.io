@@ -4016,7 +4016,7 @@ body {
 
 
 /* Full-screen camera capture and media review */
-#waOverlay:has(.wa-capture-modal) {
+#waOverlay.wa-capture-overlay {
   padding: 0;
   align-items: stretch;
   justify-content: stretch;
