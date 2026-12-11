@@ -934,8 +934,8 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
         img.className = 'wa-media-img';
         img.title = 'Click to expand';
         img.addEventListener('click', (e) => {
-          if (didLongPress) {
-            didLongPress = false;
+          if (longPressed) {
+            longPressed = false;
             return;
           }
           e.stopPropagation();
