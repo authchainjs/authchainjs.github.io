@@ -8,7 +8,7 @@ import {
   setToast,
   state,
   syncComposerActionButtons
-} from './state.js';
+} from './state.js?v=20261211-self-chat';
 
 const RECENT_EMOJIS_KEY = 'authchain_recent_emojis_v1';
 const SKIN_TONE_MODS = ['\u{1F3FB}', '\u{1F3FC}', '\u{1F3FD}', '\u{1F3FE}', '\u{1F3FF}'];
