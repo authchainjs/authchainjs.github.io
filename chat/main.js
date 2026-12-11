@@ -15,7 +15,7 @@ import {
   openMessageMenu,
   openNewConversationModal,
   openSharedContact
-} from './modals.js';
+} from './modals.js?v=20261211-notes-audio';
 import {
   enterMessengerWithBundle,
   flushOutboxForPeer,
