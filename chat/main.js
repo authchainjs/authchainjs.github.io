@@ -26,7 +26,7 @@ import {
   reclaimSessionInThisTab,
   scheduleReconnect,
   syncContactsPresence
-} from './network.js?v=20261211-message-features-2';
+} from './network.js?v=20261211-message-features-3';
 import {
   TAB_ID,
   actions,
@@ -73,7 +73,7 @@ import {
   searchConversationMessages,
   moveMessageSearch,
   selectPeer
-} from './ui.js?v=20261211-message-features-2';
+} from './ui.js?v=20261211-message-features-3';
 
 // Register cross-module actions cleanly
 Object.assign(actions, {
