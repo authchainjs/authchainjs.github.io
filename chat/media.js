@@ -447,7 +447,255 @@ export function openAudioViewer(loadAudio, title = 'Audio') {
     });
 }
 
+
+function openCameraCaptureModal() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setToast('Camera unavailable in this browser.');
+    setTimeout(() => setToast(''), 2500);
+    return;
+  }
+  const card = document.createElement('div');
+  card.className = 'wa-capture-modal';
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'wa-capture-close';
+  closeBtn.textContent = '×';
+  closeBtn.setAttribute('aria-label', 'Close camera');
+  const stage = document.createElement('div');
+  stage.className = 'wa-capture-stage';
+  const video = document.createElement('video');
+  video.autoplay = true;
+  video.muted = true;
+  video.playsInline = true;
+  stage.appendChild(video);
+  const timer = document.createElement('div');
+  timer.className = 'wa-capture-timer hidden';
+  timer.textContent = '● 00:00';
+  const rotateBtn = document.createElement('button');
+  rotateBtn.type = 'button';
+  rotateBtn.className = 'wa-capture-rotate';
+  rotateBtn.textContent = '↻';
+  rotateBtn.setAttribute('aria-label', 'Switch camera');
+  const modeBar = document.createElement('div');
+  modeBar.className = 'wa-capture-modes';
+  const galleryBtn = document.createElement('button');
+  galleryBtn.type = 'button';
+  galleryBtn.textContent = '▧';
+  galleryBtn.setAttribute('aria-label', 'Choose from gallery');
+  const photoBtn = document.createElement('button');
+  photoBtn.type = 'button';
+  photoBtn.textContent = '◎';
+  photoBtn.setAttribute('aria-label', 'Photo mode');
+  photoBtn.className = 'active';
+  const videoBtn = document.createElement('button');
+  videoBtn.type = 'button';
+  videoBtn.textContent = '▣';
+  videoBtn.setAttribute('aria-label', 'Video mode');
+  modeBar.append(galleryBtn, photoBtn, videoBtn);
+  const captureBtn = document.createElement('button');
+  captureBtn.type = 'button';
+  captureBtn.className = 'wa-capture-shutter';
+  captureBtn.setAttribute('aria-label', 'Take photo');
+  const galleryInput = document.createElement('input');
+  galleryInput.type = 'file';
+  galleryInput.accept = 'image/*';
+  galleryInput.hidden = true;
+  card.append(closeBtn, timer, rotateBtn, stage, modeBar, captureBtn, galleryInput);
+  let stream = null;
+  let recorder = null;
+  let chunks = [];
+  let facingMode = 'environment';
+  let mode = 'photo';
+  let startedAt = 0;
+  let timerId = null;
+  let busy = false;
+  const stopStream = () => {
+    if (timerId) clearInterval(timerId);
+    if (recorder && recorder.state === 'recording') {
+      try { recorder.stop(); } catch (_) {}
+    }
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    stream = null;
+  };
+  const closeCamera = () => stopStream();
+  const startCamera = async () => {
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: mode === 'video',
+        video: { facingMode, width: { ideal: 1920 }, height: { ideal: 1080 } }
+      });
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+    } catch (_) {
+      setToast('Could not access the camera. Check browser permission.');
+      setTimeout(() => setToast(''), 3000);
+      closeOverlay();
+    }
+  };
+  const setMode = async (nextMode) => {
+    if (recorder && recorder.state === 'recording') return;
+    mode = nextMode;
+    photoBtn.classList.toggle('active', mode === 'photo');
+    videoBtn.classList.toggle('active', mode === 'video');
+    captureBtn.classList.toggle('is-video', mode === 'video');
+    captureBtn.setAttribute('aria-label', mode === 'video' ? 'Start video recording' : 'Take photo');
+    await startCamera();
+  };
+  closeBtn.onclick = closeOverlay;
+  rotateBtn.onclick = async () => {
+    facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    await startCamera();
+  };
+  galleryBtn.onclick = () => galleryInput.click();
+  galleryInput.onchange = async () => {
+    const file = galleryInput.files && galleryInput.files[0];
+    if (!file) return;
+    closeOverlay();
+    await processSelectedMediaFile(file);
+  };
+  photoBtn.onclick = () => setMode('photo');
+  videoBtn.onclick = () => setMode('video');
+  captureBtn.onclick = async () => {
+    if (busy || !stream) return;
+    if (mode === 'photo') {
+      busy = true;
+      const width = video.videoWidth || 1280;
+      const height = video.videoHeight || 720;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d').drawImage(video, 0, 0, width, height);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+      if (!blob) { busy = false; return; }
+      closeOverlay();
+      await processSelectedMediaFile(new File([blob], 'camera-photo.jpg', { type: 'image/jpeg' }));
+      return;
+    }
+    if (recorder && recorder.state === 'recording') {
+      recorder.stop();
+      captureBtn.classList.remove('recording');
+      timer.classList.add('hidden');
+      if (timerId) clearInterval(timerId);
+      return;
+    }
+    try {
+      const mimeType = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(type => MediaRecorder.isTypeSupported(type)) || '';
+      recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      chunks = [];
+      recorder.ondataavailable = event => { if (event.data && event.data.size) chunks.push(event.data); };
+      recorder.onstop = async () => {
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+        stopStream();
+        if (blob.size) {
+          closeOverlay();
+          await processSelectedMediaFile(new File([blob], 'camera-video.webm', { type: blob.type }));
+        }
+      };
+      recorder.start(1000);
+      startedAt = Date.now();
+      timer.classList.remove('hidden');
+      const updateTimer = () => {
+        const seconds = Math.floor((Date.now() - startedAt) / 1000);
+        timer.textContent = '● ' + String(Math.floor(seconds / 60)).padStart(2,'0') + ':' + String(seconds % 60).padStart(2,'0');
+      };
+      updateTimer();
+      timerId = setInterval(updateTimer, 500);
+      captureBtn.classList.add('recording');
+    } catch (_) {
+      setToast('Video recording is not supported in this browser.');
+      setTimeout(() => setToast(''), 2500);
+    }
+  };
+  openOverlay(card, { onClose: closeCamera });
+  setMode('photo');
+}
+
 function openMediaPreviewModal({ kind, blob, fileName, mimeType }) {
+  const isVisualMedia = kind === 'video' || (kind === 'file' && /^image\//i.test(mimeType));
+  if (isVisualMedia) {
+    const objectUrl = URL.createObjectURL(blob);
+    const card = document.createElement('div');
+    card.className = 'wa-capture-modal wa-capture-review';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'wa-capture-close';
+    closeBtn.setAttribute('aria-label', 'Close preview');
+    closeBtn.textContent = '×';
+    closeBtn.onclick = closeOverlay;
+    card.appendChild(closeBtn);
+    const stage = document.createElement('div');
+    stage.className = 'wa-capture-stage';
+    if (kind === 'video') {
+      const media = document.createElement('video');
+      media.src = objectUrl;
+      media.controls = true;
+      media.playsInline = true;
+      media.autoplay = true;
+      media.loop = true;
+      stage.appendChild(media);
+    } else {
+      const media = document.createElement('img');
+      media.src = objectUrl;
+      media.alt = fileName;
+      stage.appendChild(media);
+    }
+    card.appendChild(stage);
+    const composer = document.createElement('div');
+    composer.className = 'wa-capture-caption-row';
+    const captionWrap = document.createElement('div');
+    captionWrap.className = 'wa-capture-caption-pill';
+    const emojiBtn = document.createElement('button');
+    emojiBtn.type = 'button';
+    emojiBtn.className = 'wa-capture-emoji';
+    emojiBtn.setAttribute('aria-label', 'Insert emoji');
+    emojiBtn.textContent = '☺';
+    const caption = document.createElement('textarea');
+    caption.className = 'wa-capture-caption';
+    caption.rows = 1;
+    caption.maxLength = 1000;
+    caption.placeholder = 'Add a caption...';
+    caption.setAttribute('aria-label', 'Optional caption');
+    const emojiPanel = document.createElement('div');
+    emojiPanel.className = 'wa-capture-emoji-panel hidden';
+    ['😀','😂','🥰','😍','😮','😢','🙏','❤️','👍','🔥','🎉','👏'].forEach((emoji) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.textContent = emoji;
+      item.onclick = () => {
+        const start = caption.selectionStart;
+        const end = caption.selectionEnd;
+        caption.value = caption.value.slice(0, start) + emoji + caption.value.slice(end);
+        caption.focus();
+        caption.setSelectionRange(start + emoji.length, start + emoji.length);
+        emojiPanel.classList.add('hidden');
+      };
+      emojiPanel.appendChild(item);
+    });
+    emojiBtn.onclick = () => emojiPanel.classList.toggle('hidden');
+    captionWrap.append(emojiBtn, caption, emojiPanel);
+    const sendBtn = document.createElement('button');
+    sendBtn.type = 'button';
+    sendBtn.className = 'wa-capture-send';
+    sendBtn.setAttribute('aria-label', 'Send media');
+    sendBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2 15 22l-4-9-9-4 20-7Z"/></svg>';
+    sendBtn.onclick = async () => {
+      if (sendBtn.disabled) return;
+      sendBtn.disabled = true;
+      const text = caption.value.trim();
+      closeOverlay();
+      try { await actions.queueAndSendMessage(kind, { blob, fileName, mimeType, text }); }
+      finally { try { URL.revokeObjectURL(objectUrl); } catch (_) {} }
+    };
+    composer.append(captionWrap, sendBtn);
+    card.appendChild(composer);
+    openOverlay(card, { onClose: () => { try { URL.revokeObjectURL(objectUrl); } catch (_) {} } });
+    return;
+  }
   const objectUrl = URL.createObjectURL(blob);
   const cleanupUrl = () => {
     try { URL.revokeObjectURL(objectUrl); } catch (_) {}
@@ -733,7 +981,7 @@ export function wireMediaAndRecorderHandlers() {
   document.getElementById('mediaFileInput').onchange = handleMediaInputChange;
   document.getElementById('cameraFileInput').onchange = handleMediaInputChange;
   document.getElementById('btnOpenCamera').onclick = () => {
-    document.getElementById('cameraFileInput').click();
+    openCameraCaptureModal();
   };
 
   document.getElementById('btnCancelRecord').onclick = () => {
