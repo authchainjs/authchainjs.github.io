@@ -532,9 +532,14 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
       bubble.appendChild(contactCard);
     } else if (m.kind === 'file') {
       const safeFileUrl = getMessageMediaUrl(m, 'file');
-      const mime = String(m.mimeType || (m.blob && m.blob.type) || '').toLowerCase();
-      const isRasterImage = /^image\/(?:png|jpeg|jpg|webp|gif)$/i.test(mime) ||
-        (typeof m.dataUrl === 'string' && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(m.dataUrl));
+      const mime = WalletStore.resolveSafeMediaMime(
+        m.mimeType || (m.blob && m.blob.type) || '',
+        m.fileName || '',
+        'file',
+        m.dataUrl || ''
+      ).toLowerCase();
+      const isRasterImage = /^image\/(?:png|jpeg|jpg|webp|gif|avif|bmp)$/i.test(mime) ||
+        (typeof m.dataUrl === 'string' && /^data:image\/(?:png|jpeg|jpg|webp|gif|avif|bmp);base64,/i.test(m.dataUrl));
       if (safeFileUrl && isRasterImage) {
         const img = document.createElement('img');
         img.src = safeFileUrl;

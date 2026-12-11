@@ -277,7 +277,7 @@ function openMediaPreviewModal({ kind, blob, fileName, mimeType }) {
 
   const stage = document.createElement('div');
   stage.className = 'wa-media-preview-stage';
-  if (kind === 'file' && /^image\/(?:png|jpeg|jpg|webp|gif)$/i.test(mimeType)) {
+  if (kind === 'file' && /^image\/(?:png|jpeg|jpg|webp|gif|avif|bmp)$/i.test(mimeType)) {
     const img = document.createElement('img');
     img.src = objectUrl;
     img.alt = fileName;
@@ -447,8 +447,10 @@ export function wireMediaAndRecorderHandlers() {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    const kind = file.type.startsWith('audio/') ? 'audio' : (file.type.startsWith('video/') ? 'video' : 'file');
-    const safeMime = WalletStore.sanitizeMediaMime(file.type, kind);
+    const hintedMime = WalletStore.resolveSafeMediaMime(file.type, file.name, 'file');
+    const effectiveMime = hintedMime || String(file.type || '').toLowerCase();
+    const kind = effectiveMime.startsWith('audio/') ? 'audio' : (effectiveMime.startsWith('video/') ? 'video' : 'file');
+    const safeMime = WalletStore.resolveSafeMediaMime(effectiveMime, file.name, kind);
     if (!safeMime) {
       setToast('Unsupported file format.');
       setTimeout(() => setToast(''), 2500);

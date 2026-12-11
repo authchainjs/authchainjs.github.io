@@ -3,7 +3,7 @@
  * @description New conversation / QR scanner modal, contact info modal with calls & safety number & lazy files, contact sharing, and message menus.
  */
 
-import { openImageViewer } from './media.js';
+import { enterVideoFullscreen, openImageViewer } from './media.js';
 import {
   SHARE_ICON_SVG,
   actions,
@@ -504,31 +504,65 @@ export function openNewConversationModal(initialMode = 'choice') {
   openOverlay(card, { onClose: stopCamera });
 }
 
+function resolveItemMimeAndKind(item) {
+  const kind = item && ['audio', 'video', 'file'].includes(item.kind) ? item.kind : 'file';
+  const fileName = WalletStore.sanitizeFileName(
+    (item && item.fileName) || '',
+    kind === 'audio' ? 'audio' : (kind === 'video' ? 'video' : 'file')
+  );
+  const rawMime = (item && (item.mimeType || (item.blob instanceof Blob ? item.blob.type : ''))) || '';
+  const safeMime = WalletStore.resolveSafeMediaMime(rawMime, fileName, kind, (item && item.dataUrl) || '');
+  return { kind, fileName, safeMime };
+}
+
+function classifyMediaCategory(item, safeMime) {
+  if (!item) return 'documents';
+  if (item.kind === 'video' || (safeMime && safeMime.startsWith('video/'))) return 'videos';
+  if (item.kind === 'audio' || (safeMime && safeMime.startsWith('audio/'))) return 'audio';
+  if (
+    (safeMime && safeMime.startsWith('image/')) ||
+    (typeof item.dataUrl === 'string' && /^data:image\//i.test(item.dataUrl))
+  ) {
+    return 'images';
+  }
+  return 'documents';
+}
+
+async function resolveConversationMediaHref(peerId, item) {
+  const rawRec = await WalletStore.messages.get(item.msgId);
+  if (!rawRec) throw new Error('File record no longer exists.');
+  const restored = await restoreMessageFromStorage(rawRec, peerId);
+  const { kind, fileName, safeMime } = resolveItemMimeAndKind({
+    ...item,
+    ...restored,
+    fileName: restored.fileName || item.fileName || '',
+    mimeType: restored.mimeType || item.mimeType || ''
+  });
+
+  let href = '';
+  let isTempObjectUrl = false;
+  if (restored.blob instanceof Blob) {
+    const finalMime = WalletStore.resolveSafeMediaMime(
+      restored.mimeType || restored.blob.type || safeMime || '',
+      fileName,
+      kind,
+      restored.dataUrl || ''
+    );
+    if (!finalMime) throw new Error('Blocked unsafe file type.');
+    const typedBlob = restored.blob.type === finalMime ? restored.blob : new Blob([restored.blob], { type: finalMime });
+    href = URL.createObjectURL(typedBlob);
+    isTempObjectUrl = true;
+  } else if (restored.dataUrl) {
+    href = WalletStore.sanitizeMediaDataUrl(restored.dataUrl, kind);
+  }
+  if (!href) throw new Error('File content is unavailable.');
+  return { href, fileName, kind, safeMime, isTempObjectUrl };
+}
+
 async function downloadConversationFileLazy(peerId, item, downloadBtn) {
   downloadBtn.disabled = true;
   try {
-    const rawRec = await WalletStore.messages.get(item.msgId);
-    if (!rawRec) throw new Error('File record no longer exists.');
-    const restored = await restoreMessageFromStorage(rawRec, peerId);
-    const kind = restored.kind;
-    const fileName = WalletStore.sanitizeFileName(
-      restored.fileName || item.fileName,
-      kind === 'audio' ? 'audio' : (kind === 'video' ? 'video' : 'file')
-    );
-
-    let href = '';
-    let isTempObjectUrl = false;
-    if (restored.blob instanceof Blob) {
-      const safeMime = WalletStore.sanitizeMediaMime(restored.mimeType || restored.blob.type || '', kind);
-      if (!safeMime) throw new Error('Blocked unsafe file type.');
-      const typedBlob = restored.blob.type === safeMime ? restored.blob : new Blob([restored.blob], { type: safeMime });
-      href = URL.createObjectURL(typedBlob);
-      isTempObjectUrl = true;
-    } else if (restored.dataUrl) {
-      href = WalletStore.sanitizeMediaDataUrl(restored.dataUrl, kind);
-    }
-    if (!href) throw new Error('File content is unavailable.');
-
+    const { href, fileName, isTempObjectUrl } = await resolveConversationMediaHref(peerId, item);
     const link = document.createElement('a');
     link.href = href;
     link.download = fileName;
@@ -551,6 +585,589 @@ async function downloadConversationFileLazy(peerId, item, downloadBtn) {
       downloadBtn.disabled = false;
     }
   }
+}
+
+function formatMediaDateShort(ts) {
+  if (!ts) return '';
+  try {
+    return new Date(ts).toLocaleDateString([], { day: '2-digit', month: '2-digit', year: '2-digit' }) +
+      ' ' + formatShortTime(ts);
+  } catch (_) {
+    return formatShortTime(ts);
+  }
+}
+
+function getFileExtensionBadge(fileName, safeMime) {
+  const clean = String(fileName || '').trim();
+  const dot = clean.lastIndexOf('.');
+  if (dot > 0 && dot < clean.length - 1) {
+    const ext = clean.slice(dot + 1, dot + 6).toUpperCase();
+    if (/^[A-Z0-9]+$/.test(ext)) return ext;
+  }
+  if (safeMime === 'application/pdf') return 'PDF';
+  if (safeMime.startsWith('text/')) return 'TXT';
+  if (safeMime.includes('zip')) return 'ZIP';
+  if (safeMime.includes('json')) return 'JSON';
+  if (safeMime.includes('word')) return 'DOC';
+  if (safeMime.includes('sheet') || safeMime.includes('excel')) return 'XLS';
+  return 'DOC';
+}
+
+export function openConversationMediaModal(peerId, contactName = '') {
+  if (!peerId) return;
+  const contact = findContact(peerId);
+  const displayName = contactName || (contact && contact.nickname) || `Contact ${peerId.slice(0, 6)}`;
+
+  let isClosed = false;
+  let userPickedTab = false;
+  let activeTab = 'images';
+  let activeMediaEl = null;
+  const cachedHrefs = new Map();
+  const inflightLoads = new Map();
+  let observer = null;
+
+  const categories = [
+    { id: 'images', label: 'Imagens', empty: 'Nenhuma imagem compartilhada nesta conversa.' },
+    { id: 'videos', label: 'Vídeos', empty: 'Nenhum vídeo compartilhado nesta conversa.' },
+    { id: 'audio', label: 'Áudio', empty: 'Nenhum áudio compartilhado nesta conversa.' },
+    { id: 'documents', label: 'Documentos', empty: 'Nenhum documento compartilhado nesta conversa.' }
+  ];
+  const buckets = { images: [], videos: [], audio: [], documents: [] };
+
+  const card = document.createElement('div');
+  card.className = 'wa-media-gallery-modal';
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
+  card.setAttribute('aria-label', `Mídias de ${displayName}`);
+
+  const header = document.createElement('header');
+  header.className = 'wa-mg-header';
+
+  const backBtn = document.createElement('button');
+  backBtn.type = 'button';
+  backBtn.className = 'wa-mg-icon-btn';
+  backBtn.setAttribute('aria-label', 'Voltar ao perfil do contato');
+  backBtn.title = 'Voltar';
+  backBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>';
+  backBtn.onclick = () => openContactInfo();
+
+  const headerText = document.createElement('div');
+  headerText.className = 'wa-mg-header-text';
+  const titleEl = document.createElement('h3');
+  titleEl.className = 'wa-mg-title';
+  titleEl.textContent = displayName;
+  const subtitleEl = document.createElement('div');
+  subtitleEl.className = 'wa-mg-subtitle';
+  subtitleEl.textContent = 'Mídia, áudios e documentos · carregando…';
+  headerText.appendChild(titleEl);
+  headerText.appendChild(subtitleEl);
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'wa-mg-icon-btn';
+  closeBtn.setAttribute('aria-label', 'Fechar galeria');
+  closeBtn.title = 'Fechar';
+  closeBtn.textContent = '✕';
+  closeBtn.onclick = closeOverlay;
+
+  header.appendChild(backBtn);
+  header.appendChild(headerText);
+  header.appendChild(closeBtn);
+  card.appendChild(header);
+
+  const tabBar = document.createElement('div');
+  tabBar.className = 'wa-mg-tabs';
+  tabBar.setAttribute('role', 'tablist');
+  tabBar.setAttribute('aria-label', 'Categorias de mídia');
+
+  const tabButtons = new Map();
+  categories.forEach(cat => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'wa-mg-tab';
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', cat.id === activeTab ? 'true' : 'false');
+    btn.dataset.tab = cat.id;
+    btn.textContent = cat.label;
+    btn.onclick = () => {
+      userPickedTab = true;
+      if (activeTab !== cat.id) {
+        activeTab = cat.id;
+        syncTabsUI();
+        renderActiveTab();
+      }
+    };
+    tabButtons.set(cat.id, btn);
+    tabBar.appendChild(btn);
+  });
+  card.appendChild(tabBar);
+
+  const body = document.createElement('div');
+  body.className = 'wa-mg-body';
+  body.setAttribute('role', 'tabpanel');
+  const loadingState = document.createElement('div');
+  loadingState.className = 'wa-mg-state';
+  loadingState.textContent = 'Carregando mídias criptografadas…';
+  body.appendChild(loadingState);
+  card.appendChild(body);
+
+  function stopActivePlayback(exceptEl = null) {
+    if (activeMediaEl && activeMediaEl !== exceptEl) {
+      try { activeMediaEl.pause(); } catch (_) {}
+    }
+    activeMediaEl = exceptEl;
+  }
+
+  function getCachedMediaUrl(item) {
+    if (cachedHrefs.has(item.msgId)) {
+      return Promise.resolve(cachedHrefs.get(item.msgId));
+    }
+    if (inflightLoads.has(item.msgId)) {
+      return inflightLoads.get(item.msgId);
+    }
+    const p = resolveConversationMediaHref(peerId, item)
+      .then((res) => {
+        if (isClosed) {
+          if (res.isTempObjectUrl) {
+            try { URL.revokeObjectURL(res.href); } catch (_) {}
+          }
+          return null;
+        }
+        cachedHrefs.set(item.msgId, res);
+        return res;
+      })
+      .finally(() => {
+        inflightLoads.delete(item.msgId);
+      });
+    inflightLoads.set(item.msgId, p);
+    return p;
+  }
+
+  function syncTabsUI() {
+    categories.forEach(cat => {
+      const btn = tabButtons.get(cat.id);
+      if (!btn) return;
+      const count = buckets[cat.id].length;
+      const selected = cat.id === activeTab;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+      btn.textContent = count > 0 ? `${cat.label} (${count})` : cat.label;
+    });
+  }
+
+  function disconnectObserver() {
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
+  }
+
+  function renderActiveTab() {
+    disconnectObserver();
+    stopActivePlayback(null);
+    body.textContent = '';
+
+    const catMeta = categories.find(c => c.id === activeTab) || categories[0];
+    const list = buckets[activeTab] || [];
+
+    if (!list.length) {
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'wa-mg-state';
+      emptyEl.textContent = catMeta.empty;
+      body.appendChild(emptyEl);
+      return;
+    }
+
+    if (activeTab === 'images') {
+      const grid = document.createElement('div');
+      grid.className = 'wa-mg-image-grid';
+
+      const loadImageCard = async (entry, imgEl, fallbackEl) => {
+        if (!entry.hasMedia || isClosed) return;
+        try {
+          const res = await getCachedMediaUrl(entry.item);
+          if (!res || isClosed || !imgEl.isConnected) return;
+          imgEl.onload = () => {
+            if (!imgEl.isConnected) return;
+            imgEl.classList.remove('hidden');
+            fallbackEl.classList.add('hidden');
+          };
+          imgEl.onerror = () => {
+            if (!fallbackEl.isConnected) return;
+            fallbackEl.textContent = 'Imagem indisponível';
+          };
+          imgEl.src = res.href;
+        } catch (_) {
+          if (fallbackEl.isConnected) fallbackEl.textContent = 'Erro ao carregar';
+        }
+      };
+
+      if (typeof IntersectionObserver !== 'undefined') {
+        observer = new IntersectionObserver((entries) => {
+          entries.forEach((ioEntry) => {
+            if (!ioEntry.isIntersecting) return;
+            const target = ioEntry.target;
+            observer.unobserve(target);
+            if (typeof target._loadThumb === 'function') {
+              target._loadThumb();
+            }
+          });
+        }, { root: body, rootMargin: '160px' });
+      }
+
+      list.forEach((entry) => {
+        const tile = document.createElement('div');
+        tile.className = 'wa-mg-image-card';
+
+        const imgBtn = document.createElement('button');
+        imgBtn.type = 'button';
+        imgBtn.className = 'wa-mg-image-trigger';
+        imgBtn.setAttribute('aria-label', `Abrir imagem ${entry.fileName}`);
+
+        const img = document.createElement('img');
+        img.className = 'wa-mg-image-thumb hidden';
+        img.alt = entry.fileName;
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+
+        const fallback = document.createElement('div');
+        fallback.className = 'wa-mg-image-fallback';
+        fallback.textContent = entry.hasMedia ? 'Carregando…' : 'Indisponível';
+
+        imgBtn.appendChild(img);
+        imgBtn.appendChild(fallback);
+        imgBtn.onclick = async () => {
+          if (!entry.hasMedia) return;
+          const res = await getCachedMediaUrl(entry.item).catch(() => null);
+          if (res && res.href && !isClosed) {
+            openImageViewer(res.href, entry.fileName);
+          } else {
+            setToast('Não foi possível abrir a imagem.');
+            setTimeout(() => setToast(''), 2200);
+          }
+        };
+
+        const scrim = document.createElement('div');
+        scrim.className = 'wa-mg-image-scrim';
+        const metaTxt = document.createElement('span');
+        metaTxt.className = 'wa-mg-image-meta';
+        metaTxt.textContent = entry.sizeText || formatMediaDateShort(entry.item.createdAt);
+        scrim.appendChild(metaTxt);
+
+        if (entry.hasMedia) {
+          const dlBtn = document.createElement('button');
+          dlBtn.type = 'button';
+          dlBtn.className = 'wa-mg-mini-dl';
+          dlBtn.title = `Baixar ${entry.fileName}`;
+          dlBtn.setAttribute('aria-label', `Baixar ${entry.fileName}`);
+          dlBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+          dlBtn.onclick = (e) => {
+            e.stopPropagation();
+            downloadConversationFileLazy(peerId, entry.item, dlBtn);
+          };
+          scrim.appendChild(dlBtn);
+        }
+
+        tile.appendChild(imgBtn);
+        tile.appendChild(scrim);
+        grid.appendChild(tile);
+
+        tile._loadThumb = () => loadImageCard(entry, img, fallback);
+        if (observer) observer.observe(tile);
+        else tile._loadThumb();
+      });
+
+      body.appendChild(grid);
+      return;
+    }
+
+    const listEl = document.createElement('div');
+    listEl.className = activeTab === 'videos' ? 'wa-mg-video-grid' : 'wa-mg-list';
+
+    list.forEach((entry) => {
+      const row = document.createElement('div');
+      row.className = activeTab === 'videos' ? 'wa-mg-video-card' : 'wa-mg-row';
+
+      if (activeTab === 'videos') {
+        const playerBox = document.createElement('div');
+        playerBox.className = 'wa-mg-video-stage';
+        const placeholder = document.createElement('div');
+        placeholder.className = 'wa-mg-video-placeholder';
+        placeholder.innerHTML = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="m16 10 5-3v10l-5-3z"></path></svg>';
+        playerBox.appendChild(placeholder);
+
+        const infoRow = document.createElement('div');
+        infoRow.className = 'wa-mg-row-main';
+        const title = document.createElement('div');
+        title.className = 'wa-mg-item-name';
+        title.textContent = entry.fileName;
+        const meta = document.createElement('div');
+        meta.className = 'wa-mg-item-meta';
+        meta.textContent = entry.metaText;
+        infoRow.appendChild(title);
+        infoRow.appendChild(meta);
+
+        const actionsBar = document.createElement('div');
+        actionsBar.className = 'wa-mg-row-actions';
+
+        if (entry.hasMedia) {
+          const playBtn = document.createElement('button');
+          playBtn.type = 'button';
+          playBtn.className = 'wa-mg-action-btn primary';
+          playBtn.textContent = 'Reproduzir';
+          playBtn.onclick = async () => {
+            playBtn.disabled = true;
+            playBtn.textContent = 'Carregando…';
+            try {
+              const res = await getCachedMediaUrl(entry.item);
+              if (!res || isClosed || !playerBox.isConnected) return;
+              playerBox.textContent = '';
+              const video = document.createElement('video');
+              video.className = 'wa-mg-video-el';
+              video.src = res.href;
+              video.controls = true;
+              video.playsInline = true;
+              video.preload = 'metadata';
+              video.addEventListener('play', () => stopActivePlayback(video));
+              playerBox.appendChild(video);
+              stopActivePlayback(video);
+              video.play().catch(() => {});
+
+              playBtn.textContent = 'Tela cheia';
+              playBtn.disabled = false;
+              playBtn.onclick = () => enterVideoFullscreen(video);
+            } catch (_) {
+              if (playBtn.isConnected) {
+                playBtn.textContent = 'Reproduzir';
+                playBtn.disabled = false;
+              }
+              setToast('Não foi possível reproduzir este vídeo.');
+              setTimeout(() => setToast(''), 2500);
+            }
+          };
+
+          const dlBtn = document.createElement('button');
+          dlBtn.type = 'button';
+          dlBtn.className = 'wa-mg-action-btn';
+          dlBtn.textContent = 'Baixar';
+          dlBtn.onclick = () => downloadConversationFileLazy(peerId, entry.item, dlBtn);
+
+          actionsBar.appendChild(playBtn);
+          actionsBar.appendChild(dlBtn);
+        } else {
+          const unavail = document.createElement('span');
+          unavail.className = 'wa-mg-item-meta';
+          unavail.textContent = 'Indisponível';
+          actionsBar.appendChild(unavail);
+        }
+
+        row.appendChild(playerBox);
+        row.appendChild(infoRow);
+        row.appendChild(actionsBar);
+        listEl.appendChild(row);
+        return;
+      }
+
+      if (activeTab === 'audio') {
+        const iconBox = document.createElement('div');
+        iconBox.className = 'wa-mg-item-icon';
+        iconBox.setAttribute('aria-hidden', 'true');
+        iconBox.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>';
+
+        const infoCol = document.createElement('div');
+        infoCol.className = 'wa-mg-row-main';
+        const title = document.createElement('div');
+        title.className = 'wa-mg-item-name';
+        title.textContent = entry.fileName;
+        const meta = document.createElement('div');
+        meta.className = 'wa-mg-item-meta';
+        meta.textContent = entry.metaText;
+        const playerSlot = document.createElement('div');
+        playerSlot.className = 'wa-mg-audio-slot hidden';
+        infoCol.appendChild(title);
+        infoCol.appendChild(meta);
+        infoCol.appendChild(playerSlot);
+
+        const actionsBar = document.createElement('div');
+        actionsBar.className = 'wa-mg-row-actions';
+
+        if (entry.hasMedia) {
+          const playBtn = document.createElement('button');
+          playBtn.type = 'button';
+          playBtn.className = 'wa-mg-action-btn primary';
+          playBtn.textContent = 'Ouvir';
+          playBtn.onclick = async () => {
+            playBtn.disabled = true;
+            playBtn.textContent = 'Carregando…';
+            try {
+              const res = await getCachedMediaUrl(entry.item);
+              if (!res || isClosed || !playerSlot.isConnected) return;
+              playerSlot.textContent = '';
+              playerSlot.classList.remove('hidden');
+              const audioEl = document.createElement('audio');
+              audioEl.controls = true;
+              audioEl.preload = 'metadata';
+              audioEl.src = res.href;
+              audioEl.className = 'wa-mg-audio-el';
+              audioEl.addEventListener('play', () => stopActivePlayback(audioEl));
+              playerSlot.appendChild(audioEl);
+              stopActivePlayback(audioEl);
+              audioEl.play().catch(() => {});
+              playBtn.remove();
+            } catch (_) {
+              if (playBtn.isConnected) {
+                playBtn.textContent = 'Ouvir';
+                playBtn.disabled = false;
+              }
+              setToast('Não foi possível reproduzir este áudio.');
+              setTimeout(() => setToast(''), 2500);
+            }
+          };
+
+          const dlBtn = document.createElement('button');
+          dlBtn.type = 'button';
+          dlBtn.className = 'wa-mg-action-btn';
+          dlBtn.setAttribute('aria-label', `Baixar ${entry.fileName}`);
+          dlBtn.title = 'Baixar';
+          dlBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+          dlBtn.onclick = () => downloadConversationFileLazy(peerId, entry.item, dlBtn);
+
+          actionsBar.appendChild(playBtn);
+          actionsBar.appendChild(dlBtn);
+        } else {
+          const unavail = document.createElement('span');
+          unavail.className = 'wa-mg-item-meta';
+          unavail.textContent = 'Indisponível';
+          actionsBar.appendChild(unavail);
+        }
+
+        row.appendChild(iconBox);
+        row.appendChild(infoCol);
+        row.appendChild(actionsBar);
+        listEl.appendChild(row);
+        return;
+      }
+
+      // Documents tab
+      const extBox = document.createElement('div');
+      extBox.className = 'wa-mg-doc-ext';
+      extBox.setAttribute('aria-hidden', 'true');
+      extBox.textContent = getFileExtensionBadge(entry.fileName, entry.safeMime);
+
+      const infoCol = document.createElement('div');
+      infoCol.className = 'wa-mg-row-main';
+      const title = document.createElement('div');
+      title.className = 'wa-mg-item-name';
+      title.textContent = entry.fileName;
+      const meta = document.createElement('div');
+      meta.className = 'wa-mg-item-meta';
+      meta.textContent = entry.metaText;
+      infoCol.appendChild(title);
+      infoCol.appendChild(meta);
+
+      row.appendChild(extBox);
+      row.appendChild(infoCol);
+
+      if (entry.hasMedia) {
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.className = 'wa-info-file-download';
+        dlBtn.setAttribute('aria-label', `Baixar ${entry.fileName}`);
+        dlBtn.title = 'Baixar arquivo';
+        dlBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+        dlBtn.onclick = () => downloadConversationFileLazy(peerId, entry.item, dlBtn);
+        row.appendChild(dlBtn);
+      } else {
+        const unavail = document.createElement('span');
+        unavail.className = 'wa-mg-item-meta';
+        unavail.textContent = 'Indisponível';
+        row.appendChild(unavail);
+      }
+
+      listEl.appendChild(row);
+    });
+
+    body.appendChild(listEl);
+  }
+
+  const onKeyDown = (ev) => {
+    if (ev.key === 'Escape') {
+      if (document.getElementById('waImageLightbox')) {
+        ev.stopPropagation();
+        return;
+      }
+      closeOverlay();
+    }
+  };
+  document.addEventListener('keydown', onKeyDown);
+
+  openOverlay(card, {
+    onClose: () => {
+      isClosed = true;
+      document.removeEventListener('keydown', onKeyDown);
+      disconnectObserver();
+      stopActivePlayback(null);
+      for (const res of cachedHrefs.values()) {
+        if (res && res.isTempObjectUrl && res.href) {
+          try { URL.revokeObjectURL(res.href); } catch (_) {}
+        }
+      }
+      cachedHrefs.clear();
+      inflightLoads.clear();
+    }
+  });
+
+  (async () => {
+    try {
+      const metadataList = await WalletStore.messages.listMediaMetadataByPeer(peerId);
+      let totalCount = 0;
+      for (const metaRec of metadataList) {
+        if (isClosed) return;
+        try {
+          const decryptedMeta = await decryptMessageFromStorage(metaRec, peerId, { metadataOnly: true });
+          const { kind, fileName, safeMime } = resolveItemMimeAndKind(decryptedMeta);
+          const hasMedia = Boolean(safeMime && (decryptedMeta.hasBlob || decryptedMeta.dataUrl));
+          const category = classifyMediaCategory(decryptedMeta, safeMime);
+          const typeLabel = safeMime || (kind === 'audio' ? 'Áudio' : (kind === 'video' ? 'Vídeo' : 'Documento'));
+          const sizeText = decryptedMeta.fileSize > 0 ? formatFileSize(decryptedMeta.fileSize) : '';
+          const dateText = formatMediaDateShort(decryptedMeta.createdAt || Date.now());
+          const metaText = [typeLabel, sizeText, dateText].filter(Boolean).join(' · ');
+
+          buckets[category].push({
+            item: decryptedMeta,
+            kind,
+            fileName,
+            safeMime,
+            hasMedia,
+            sizeText,
+            metaText
+          });
+          totalCount += 1;
+        } catch (_) {}
+      }
+
+      if (isClosed) return;
+      subtitleEl.textContent = totalCount === 1
+        ? 'Mídia, áudios e documentos · 1 item'
+        : `Mídia, áudios e documentos · ${totalCount} itens`;
+
+      if (!userPickedTab && buckets[activeTab].length === 0) {
+        const firstNonEmpty = categories.find(c => buckets[c.id].length > 0);
+        if (firstNonEmpty) activeTab = firstNonEmpty.id;
+      }
+
+      syncTabsUI();
+      renderActiveTab();
+    } catch (_) {
+      if (isClosed) return;
+      subtitleEl.textContent = 'Mídia, áudios e documentos';
+      body.textContent = '';
+      const errEl = document.createElement('div');
+      errEl.className = 'wa-mg-state';
+      errEl.textContent = 'Não foi possível carregar as mídias desta conversa.';
+      body.appendChild(errEl);
+    }
+  })();
 }
 
 export function openContactInfo() {
@@ -673,95 +1290,18 @@ export function openContactInfo() {
     if (code) safetyEl.onclick = () => copyText(code, 'Safety number copied');
   });
 
-  const filesSection = document.createElement('section');
-  filesSection.className = 'wa-info-files';
-  const filesTitle = document.createElement('h4');
-  filesTitle.className = 'wa-info-files-title';
-  filesTitle.textContent = 'Conversation files';
-  const filesList = document.createElement('div');
-  filesList.className = 'wa-info-files-list';
-  const filesLoading = document.createElement('div');
-  filesLoading.className = 'wa-info-label';
-  filesLoading.textContent = 'Loading files…';
-  filesList.appendChild(filesLoading);
-  filesSection.appendChild(filesTitle);
-  filesSection.appendChild(filesList);
-  card.appendChild(filesSection);
-
-  (async () => {
-    try {
-      const metadataList = await WalletStore.messages.listMediaMetadataByPeer(peerId);
-      const sharedFiles = [];
-      for (const metaRec of metadataList) {
-        if (!filesList.isConnected) return;
-        try {
-          const decryptedMeta = await decryptMessageFromStorage(metaRec, peerId, { metadataOnly: true });
-          sharedFiles.push(decryptedMeta);
-        } catch (_) {}
-      }
-      if (!filesList.isConnected) return;
-      filesList.textContent = '';
-
-      if (!sharedFiles.length) {
-        const emptyFiles = document.createElement('div');
-        emptyFiles.className = 'wa-info-label';
-        emptyFiles.textContent = 'No files shared in this conversation.';
-        filesList.appendChild(emptyFiles);
-        return;
-      }
-
-      sharedFiles.forEach(item => {
-        const kind = item.kind;
-        const safeMime = WalletStore.sanitizeMediaMime(item.mimeType || '', kind);
-        const hasMedia = Boolean(safeMime && (item.hasBlob || item.dataUrl));
-        const fileName = WalletStore.sanitizeFileName(
-          item.fileName,
-          kind === 'audio' ? 'audio' : (kind === 'video' ? 'video' : 'file')
-        );
-        const row = document.createElement('div');
-        row.className = 'wa-info-file-row';
-
-        const details = document.createElement('div');
-        details.className = 'wa-info-file-details';
-        const fileLabel = document.createElement('div');
-        fileLabel.className = 'wa-info-file-name';
-        fileLabel.textContent = fileName;
-        const fileMeta = document.createElement('div');
-        fileMeta.className = 'wa-info-label';
-        const typeLabel = kind === 'audio' ? 'Audio' : (kind === 'video' ? 'Video' : (item.mimeType || 'Document / image'));
-        const sizeText = item.fileSize > 0 ? ' · ' + formatFileSize(item.fileSize) : '';
-        fileMeta.textContent = typeLabel + sizeText + ' · ' + formatShortTime(item.createdAt || Date.now());
-        details.appendChild(fileLabel);
-        details.appendChild(fileMeta);
-
-        if (hasMedia) {
-          const downloadBtn = document.createElement('button');
-          downloadBtn.type = 'button';
-          downloadBtn.className = 'wa-info-file-download';
-          downloadBtn.setAttribute('aria-label', 'Download ' + fileName);
-          downloadBtn.title = 'Download file';
-          downloadBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
-          downloadBtn.onclick = () => downloadConversationFileLazy(peerId, item, downloadBtn);
-          row.appendChild(details);
-          row.appendChild(downloadBtn);
-        } else {
-          row.appendChild(details);
-          const unavailable = document.createElement('span');
-          unavailable.className = 'wa-info-label';
-          unavailable.textContent = 'Unavailable';
-          row.appendChild(unavailable);
-        }
-        filesList.appendChild(row);
-      });
-    } catch (_) {
-      if (!filesList.isConnected) return;
-      filesList.textContent = '';
-      const error = document.createElement('div');
-      error.className = 'wa-info-label';
-      error.textContent = 'Unable to load conversation files.';
-      filesList.appendChild(error);
-    }
-  })();
+  const mediaBtn = document.createElement('button');
+  mediaBtn.type = 'button';
+  mediaBtn.className = 'wa-modal-btn wa-info-media-btn';
+  const mediaBtnLabel = document.createElement('span');
+  mediaBtnLabel.textContent = 'Mídia, áudios e documentos';
+  const mediaBtnArrow = document.createElement('span');
+  mediaBtnArrow.setAttribute('aria-hidden', 'true');
+  mediaBtnArrow.textContent = '›';
+  mediaBtn.appendChild(mediaBtnLabel);
+  mediaBtn.appendChild(mediaBtnArrow);
+  mediaBtn.onclick = () => openConversationMediaModal(peerId, name);
+  card.appendChild(mediaBtn);
 
   const shareChatBtn = document.createElement('button');
   shareChatBtn.type = 'button';

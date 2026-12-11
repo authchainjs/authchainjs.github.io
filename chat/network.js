@@ -785,8 +785,8 @@ export async function enterMessengerWithBundle(bundle) {
           finalizingInboundMedia.add(scopedMsgId);
           const allowedKinds = new Set(['audio', 'video', 'file']);
           const kind = allowedKinds.has(msg.kind) ? msg.kind : 'file';
-          const safeMime = WalletStore.sanitizeMediaMime(msg.mimeType || '', kind);
           const safeFileName = WalletStore.sanitizeFileName(msg.fileName || '', 'file');
+          const safeMime = WalletStore.resolveSafeMediaMime(msg.mimeType || '', safeFileName, kind);
           const blob = safeMime ? new Blob(chunks.map(chunk => chunk.blob), { type: safeMime }) : null;
           if (!blob) throw new Error('Unsupported media type in completed transfer.');
           const isVisibleNow = isConversationActivelyViewed(normPeer);
@@ -854,8 +854,8 @@ export async function enterMessengerWithBundle(bundle) {
 
           const allowedKinds = new Set(['audio', 'video', 'file']);
           const kind = allowedKinds.has(msg.kind) ? msg.kind : 'file';
-          const safeMime = WalletStore.sanitizeMediaMime(msg.mimeType || '', kind);
           const safeFileName = WalletStore.sanitizeFileName(msg.fileName || '', 'file');
+          const safeMime = WalletStore.resolveSafeMediaMime(msg.mimeType || '', safeFileName, kind);
           const blob = safeMime ? new Blob([plainBytes], { type: safeMime }) : null;
           const isVisibleNow = isConversationActivelyViewed(normPeer);
 

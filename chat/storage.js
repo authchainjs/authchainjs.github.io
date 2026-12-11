@@ -62,6 +62,7 @@ export async function encryptMessageForStorage(message) {
   const totalChunks = blob ? Math.max(1, Math.ceil(blob.size / MEDIA_CRYPTO_BLOCK_BYTES)) : 0;
   payload.hasBlob = Boolean(blob);
   payload.blobType = blob ? (blob.type || payload.mimeType || '') : '';
+  payload.mimeType = payload.mimeType || payload.blobType || '';
   payload.blobSize = blob ? blob.size : 0;
   payload.blobChunkCount = totalChunks;
 
@@ -111,10 +112,15 @@ export async function decryptMessageFromStorage(message, peerId = '', { metadata
   if (!message || message.storageVersion !== 1) {
     if (metadataOnly && message) {
       const copy = { ...message };
+      const rawBlobType = (copy.blob instanceof Blob ? copy.blob.type : '') || copy.blobType || '';
+      if (!copy.mimeType && rawBlobType) {
+        copy.mimeType = rawBlobType;
+      }
+      copy.hasBlob = Boolean(copy.hasBlob || copy.blob instanceof Blob);
       if (!Number.isFinite(copy.fileSize) || copy.fileSize <= 0) {
         copy.fileSize = Number.isFinite(copy.blobSize) && copy.blobSize > 0
           ? copy.blobSize
-          : estimateDataUrlSize(copy.dataUrl || '');
+          : (copy.blob instanceof Blob ? copy.blob.size : estimateDataUrlSize(copy.dataUrl || ''));
       }
       return copy;
     }
@@ -138,10 +144,15 @@ export async function decryptMessageFromStorage(message, peerId = '', { metadata
   );
   const payload = JSON.parse(new TextDecoder().decode(headerBuffer));
   const result = { ...message, ...payload };
+  if (!result.mimeType && payload.blobType) {
+    result.mimeType = payload.blobType;
+  }
 
   if (metadataOnly) {
-    result.fileSize = payload.hasBlob
-      ? (Number.isFinite(payload.blobSize) ? payload.blobSize : 0)
+    result.hasBlob = Boolean(payload.hasBlob || message.hasBlob);
+    result.blobSize = Number.isFinite(payload.blobSize) ? payload.blobSize : 0;
+    result.fileSize = result.hasBlob
+      ? result.blobSize
       : estimateDataUrlSize(payload.dataUrl || '');
   } else if (payload.hasBlob) {
     const encryptedChunks = Array.isArray(message.storageBlobChunks) ? message.storageBlobChunks : [];
@@ -172,9 +183,11 @@ export async function decryptMessageFromStorage(message, peerId = '', { metadata
     result.blob = new Blob(plainParts, { type: payload.blobType || payload.mimeType || '' });
   }
 
-  delete result.hasBlob;
+  if (!metadataOnly) {
+    delete result.hasBlob;
+    delete result.blobSize;
+  }
   delete result.blobType;
-  delete result.blobSize;
   delete result.blobChunkCount;
   delete result.storageVersion;
   delete result.storageIv;

@@ -585,7 +585,12 @@ export function revokeAllObjectUrls() {
 
 export function getMessageMediaUrl(msg, expectedKind) {
   if (msg.blob instanceof Blob) {
-    const safeMime = WalletStore.sanitizeMediaMime(msg.mimeType || msg.blob.type || '', expectedKind);
+    const safeMime = WalletStore.resolveSafeMediaMime(
+      msg.mimeType || msg.blob.type || '',
+      msg.fileName || '',
+      expectedKind,
+      msg.dataUrl || ''
+    );
     if (!safeMime) return '';
     let url = activeObjectUrls.get(msg.msgId);
     if (!url) {

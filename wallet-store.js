@@ -95,10 +95,10 @@
     const PLUGIN_ID_RE = /^[A-Za-z0-9._-]{1,80}$/
     const ALLOWED_SCOPES = new Set(['nickname', 'avatar', 'publicEmail', 'links', 'bio', 'plugins'])
 
-    const RASTER_DATA_URL_RE = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i
-    const AUDIO_DATA_URL_RE = /^data:audio\/(?:webm|ogg|mpeg|mp3|wav|mp4|aac|flac)(?:;\s*codecs=[A-Za-z0-9.,_-]+)?;base64,[A-Za-z0-9+/=]+$/i
-    const VIDEO_DATA_URL_RE = /^data:video\/(?:webm|mp4|ogg)(?:;\s*codecs=[A-Za-z0-9.,_-]+)?;base64,[A-Za-z0-9+/=]+$/i
-    const SAFE_FILE_DATA_URL_RE = /^data:(?:image\/(?:png|jpeg|jpg|webp|gif)|application\/(?:pdf|octet-stream)|text\/plain);base64,[A-Za-z0-9+/=]+$/i
+    const RASTER_DATA_URL_RE = /^data:image\/(?:png|jpeg|jpg|webp|gif|avif|bmp);base64,[A-Za-z0-9+/=]+$/i
+    const AUDIO_DATA_URL_RE = /^data:audio\/(?:webm|ogg|mpeg|mp3|wav|x-wav|wave|mp4|m4a|x-m4a|aac|flac|x-flac|opus|3gpp|amr)(?:;\s*codecs=[A-Za-z0-9.,_"\s-]+)?;base64,[A-Za-z0-9+/=]+$/i
+    const VIDEO_DATA_URL_RE = /^data:video\/(?:webm|mp4|ogg|quicktime|x-matroska|3gpp)(?:;\s*codecs=[A-Za-z0-9.,_"\s-]+)?;base64,[A-Za-z0-9+/=]+$/i
+    const SAFE_FILE_DATA_URL_RE = /^data:(?:image\/(?:png|jpeg|jpg|webp|gif|avif|bmp)|application\/(?:pdf|octet-stream|zip|x-zip-compressed|json|rtf|msword|vnd\.ms-excel|vnd\.ms-powerpoint|vnd\.openxmlformats-officedocument\.[a-z0-9.-]+|vnd\.oasis\.opendocument\.[a-z0-9.-]+)|text\/(?:plain|csv|markdown)(?:\s*;\s*charset=[A-Za-z0-9._-]+)?);base64,[A-Za-z0-9+/=]+$/i
 
     /**
      * Check whether a value is a string within the supplied length limit.
@@ -215,10 +215,53 @@
             : ''
     }
 
-    const SAFE_IMAGE_MIME_RE = /^image\/(?:png|jpeg|jpg|webp|gif)$/i
-    const SAFE_AUDIO_MIME_RE = /^audio\/(?:webm|ogg|mpeg|mp3|wav|mp4|aac|flac)(?:\s*;\s*codecs=[A-Za-z0-9.,_"-]+)?$/i
-    const SAFE_VIDEO_MIME_RE = /^video\/(?:webm|mp4|ogg)(?:\s*;\s*codecs=[A-Za-z0-9.,_"-]+)?$/i
-    const SAFE_DOC_MIME_RE = /^(?:application\/(?:pdf|octet-stream)|text\/plain)$/i
+    const SAFE_IMAGE_MIME_RE = /^image\/(?:png|jpeg|jpg|webp|gif|avif|bmp)$/i
+    const SAFE_AUDIO_MIME_RE = /^audio\/(?:webm|ogg|mpeg|mp3|wav|x-wav|wave|mp4|m4a|x-m4a|aac|flac|x-flac|opus|3gpp|amr)(?:\s*;\s*codecs=[A-Za-z0-9.,_"\s-]+)?$/i
+    const SAFE_VIDEO_MIME_RE = /^video\/(?:webm|mp4|ogg|quicktime|x-matroska|3gpp)(?:\s*;\s*codecs=[A-Za-z0-9.,_"\s-]+)?$/i
+    const SAFE_DOC_MIME_RE = /^(?:application\/(?:pdf|octet-stream|zip|x-zip-compressed|json|rtf|msword|vnd\.ms-excel|vnd\.ms-powerpoint|vnd\.openxmlformats-officedocument\.[a-z0-9.-]+|vnd\.oasis\.opendocument\.[a-z0-9.-]+)|text\/(?:plain|csv|markdown)(?:\s*;\s*charset=[A-Za-z0-9._-]+)?)$/i
+    const EXT_TO_SAFE_MIME = {
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        webp: 'image/webp',
+        gif: 'image/gif',
+        avif: 'image/avif',
+        bmp: 'image/bmp',
+        mp3: 'audio/mpeg',
+        wav: 'audio/wav',
+        ogg: 'audio/ogg',
+        oga: 'audio/ogg',
+        opus: 'audio/opus',
+        m4a: 'audio/mp4',
+        aac: 'audio/aac',
+        flac: 'audio/flac',
+        weba: 'audio/webm',
+        mp4: 'video/mp4',
+        m4v: 'video/mp4',
+        mov: 'video/quicktime',
+        mkv: 'video/x-matroska',
+        webm: 'video/webm',
+        ogv: 'video/ogg',
+        '3gp': 'video/3gpp',
+        pdf: 'application/pdf',
+        txt: 'text/plain',
+        log: 'text/plain',
+        md: 'text/markdown',
+        csv: 'text/csv',
+        json: 'application/json',
+        rtf: 'application/rtf',
+        zip: 'application/zip',
+        doc: 'application/msword',
+        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        xls: 'application/vnd.ms-excel',
+        xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ppt: 'application/vnd.ms-powerpoint',
+        pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        odt: 'application/vnd.oasis.opendocument.text',
+        ods: 'application/vnd.oasis.opendocument.spreadsheet',
+        odp: 'application/vnd.oasis.opendocument.presentation'
+    }
+    const UNSAFE_FILE_EXT_RE = /\.(?:html?|xhtml|svg|xml|js|mjs|cjs|ts|jsx|tsx|exe|msi|bat|cmd|sh|ps1|vbs|vbe|scr|com|pif|jar|apk|dll)$/i
 
     /**
      * Validate a media MIME type against safe non-executable types for Blob storage and rendering.
@@ -229,7 +272,7 @@
     function sanitizeMediaMime(rawMime, kind = 'file') {
         if (typeof rawMime !== 'string') return ''
         const trimmed = rawMime.trim().toLowerCase()
-        if (!trimmed || trimmed.length > 128) return ''
+        if (!trimmed || trimmed.length > 160) return ''
         if (kind === 'audio') {
             return SAFE_AUDIO_MIME_RE.test(trimmed) ? trimmed : ''
         }
@@ -240,6 +283,51 @@
             return trimmed
         }
         return ''
+    }
+
+    /**
+     * Infer a safe MIME type from a filename extension or data URL when the raw MIME is missing or generic.
+     */
+    function inferMediaMimeFromMeta(fileName = '', kind = 'file', dataUrl = '') {
+        if (typeof dataUrl === 'string' && dataUrl.startsWith('data:')) {
+            const comma = dataUrl.indexOf(',')
+            if (comma > 5) {
+                const header = dataUrl.slice(5, comma).replace(/;base64$/i, '').trim()
+                const fromData = sanitizeMediaMime(header, kind)
+                if (fromData) return fromData
+            }
+        }
+        const cleanName = String(fileName || '').trim().toLowerCase()
+        const dotIdx = cleanName.lastIndexOf('.')
+        if (dotIdx > 0 && dotIdx < cleanName.length - 1) {
+            const ext = cleanName.slice(dotIdx + 1)
+            const mapped = EXT_TO_SAFE_MIME[ext]
+            if (mapped) {
+                const checked = sanitizeMediaMime(mapped, kind)
+                if (checked) return checked
+            }
+        }
+        if (kind === 'audio') return 'audio/webm'
+        if (kind === 'video') return 'video/mp4'
+        if (kind === 'file' && !UNSAFE_FILE_EXT_RE.test(cleanName)) {
+            return 'application/octet-stream'
+        }
+        return ''
+    }
+
+    /**
+     * Resolve a safe MIME type from explicit MIME metadata, falling back to data URL or filename extension.
+     */
+    function resolveSafeMediaMime(rawMime = '', fileName = '', kind = 'file', dataUrl = '') {
+        const direct = sanitizeMediaMime(rawMime, kind)
+        if (direct) {
+            if (direct === 'application/octet-stream' && fileName) {
+                const inferred = inferMediaMimeFromMeta(fileName, kind, dataUrl)
+                if (inferred && inferred !== 'application/octet-stream') return inferred
+            }
+            return direct
+        }
+        return inferMediaMimeFromMeta(fileName, kind, dataUrl)
     }
 
     /**
@@ -802,7 +890,7 @@
         if (!file || !(file instanceof Blob)) {
             throw new Error('Invalid image file.')
         }
-        const safeMime = sanitizeMediaMime(file.type || '', 'file')
+        const safeMime = resolveSafeMediaMime(file.type || '', file.name || '', 'file')
         if (!safeMime || !safeMime.startsWith('image/')) {
             throw new Error('Unsupported image format.')
         }
@@ -1198,13 +1286,15 @@
         if (!msg || !['audio', 'video', 'file'].includes(msg.kind)) return null
         const hasEncryptedBlob = Array.isArray(msg.storageBlobChunks) && msg.storageBlobChunks.length > 0
         const rawBlobSize = (typeof Blob !== 'undefined' && msg.blob instanceof Blob) ? msg.blob.size : 0
+        const rawBlobType = (typeof Blob !== 'undefined' && msg.blob instanceof Blob) ? msg.blob.type : ''
+        const resolvedMime = msg.mimeType || rawBlobType || inferMediaMimeFromMeta(msg.fileName || '', msg.kind, msg.dataUrl || '')
         return {
             msgId: msg.msgId,
             peerId: msg.peerId,
             direction: msg.direction,
             kind: msg.kind,
             fileName: msg.fileName || '',
-            mimeType: msg.mimeType || ((typeof Blob !== 'undefined' && msg.blob instanceof Blob) ? msg.blob.type : '') || '',
+            mimeType: resolvedMime,
             dataUrl: msg.dataUrl || '',
             createdAt: Number.isFinite(msg.createdAt) ? msg.createdAt : 0,
             hasBlob: Boolean(rawBlobSize > 0 || hasEncryptedBlob),
@@ -1934,6 +2024,8 @@
         sanitizeAvatarUrl,
         sanitizeMediaDataUrl,
         sanitizeMediaMime,
+        inferMediaMimeFromMeta,
+        resolveSafeMediaMime,
         sanitizeFileName,
         cleanText,
         saveSessionKeys,
