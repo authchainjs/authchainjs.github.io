@@ -21,15 +21,15 @@ import {
   setReplyTo,
   setToast,
   state
-} from './state.js';
+} from './state.js?v=20261211-self-chat';
 import {
   clearConversation,
   decryptMessageFromStorage,
   deleteMessageLocal,
   deleteMessagesLocal,
   restoreMessageFromStorage
-} from './storage.js';
-import { renderContactsSidebar, renderThread, selectPeer } from './ui.js';
+} from './storage.js?v=20261211-self-chat';
+import { renderContactsSidebar, renderThread, selectPeer } from './ui.js?v=20261211-self-chat';
 
 export function parsePeerInput(raw) {
   const clean = String(raw || '').trim();
