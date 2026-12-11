@@ -3,8 +3,8 @@
  * @description Contact sidebar rendering, message bubble rendering (quotes, captions, standardized call cards), scroll/jump controls, and peer selection.
  */
 
-import { setEmojiPopupOpen } from './emoji-picker.js?v=20261211-message-features-4';
-import { buildAudioPlayer, enterVideoFullscreen, openImageViewer, stopActiveRecording } from './media.js?v=20261211-message-features-4';
+import { setEmojiPopupOpen } from './emoji-picker.js?v=20261211-inbound-fixes-1';
+import { buildAudioPlayer, enterVideoFullscreen, openImageViewer, stopActiveRecording } from './media.js?v=20261211-inbound-fixes-1';
 import {
   JUMP_THRESHOLD_PX,
   actions,
@@ -34,15 +34,16 @@ import {
   threadHasMoreByPeer,
   unreadCountByPeer,
   isSelfConversation
-} from './state.js?v=20261211-message-features-4';
+} from './state.js?v=20261211-inbound-fixes-1';
 import {
+  decryptMessageFromStorage,
   getPeerMessages,
   getPinnedMessages,
   hydrateMessageCaches,
   loadOlderMessages,
   markThreadAsRead,
   stopLocalTyping
-} from './storage.js?v=20261211-message-features-4';
+} from './storage.js?v=20261211-inbound-fixes-1';
 
 const AUDIO_CALL_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg>';
 const VIDEO_CALL_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="m16 10 5-3v10l-5-3z"></path></svg>';
@@ -321,31 +322,18 @@ export async function searchConversationMessages(query) {
   updateMessageSearchStatus('Searching conversation history...');
 
   try {
-    let messages = await getPeerMessages(peerId);
-    while (state.activePeerId === peerId && runId === messageSearchRunId && threadHasMoreByPeer.get(peerId)) {
-      if (loadingOlderPeers.has(peerId)) {
-        await new Promise(resolve => setTimeout(resolve, 50));
-        continue;
-      }
-      const previousCount = messages.length;
-      await loadOlderMessages(peerId);
+    const rawMessages = await WalletStore.messages.listHeadersByPeer(peerId);
+    for (let index = 0; index < rawMessages.length; index++) {
       if (state.activePeerId !== peerId || runId !== messageSearchRunId) return;
-      messages = await getPeerMessages(peerId);
-      updateMessageSearchStatus('Searching history... ' + messages.length + ' messages loaded');
-      if (messages.length <= previousCount && !loadingOlderPeers.has(peerId)) break;
+      const message = await decryptMessageFromStorage(rawMessages[index], peerId, { metadataOnly: true });
+      const searchable = [message && message.text, message && message.fileName, message && message.contactName,
+        message && message.contactId, message && message.replyTo && message.replyTo.previewText]
+        .filter(value => typeof value === 'string').join(' ').toLocaleLowerCase();
+      if (searchable.includes(term)) messageSearchResults.push(message.msgId);
+      if (index % 100 === 0) updateMessageSearchStatus('Searching history... ' + (index + 1) + ' of ' + rawMessages.length);
     }
 
     if (state.activePeerId !== peerId || runId !== messageSearchRunId) return;
-    messageSearchResults = messages.filter(message => {
-      const searchable = [
-        message.text,
-        message.fileName,
-        message.contactName,
-        message.contactId,
-        message.replyTo && message.replyTo.previewText
-      ].filter(value => typeof value === 'string').join(' ').toLocaleLowerCase();
-      return searchable.includes(term);
-    }).map(message => message.msgId);
 
     if (!messageSearchResults.length) {
       updateMessageSearchStatus('No messages found');
