@@ -27,7 +27,8 @@ import {
   threadHasMoreByPeer,
   threadMessagesCache,
   toSummaryMsg,
-  unreadCountByPeer
+  unreadCountByPeer,
+  isSelfConversation
 } from './state.js';
 
 /**
@@ -223,6 +224,8 @@ export async function hydrateMessageCaches() {
   state.outboxPeerIds = new Set(outboxItems.map(item => item.toId).filter(Boolean));
 
   const knownPeerIds = new Set();
+  const ownId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').toLowerCase();
+  if (WalletStore.isValidHexId(ownId)) knownPeerIds.add(ownId);
   (state.wallet.contacts || []).forEach(c => {
     if (c && c.status !== 'blocked' && WalletStore.isValidHexId(c.id)) {
       knownPeerIds.add(c.id.toLowerCase());
