@@ -1772,42 +1772,6 @@ export function openConversationMediaModal(peerId, contactName = '') {
         row.rel = 'noopener noreferrer';
         row.setAttribute('data-entry-key', entry.key);
 
-        const iconBox = document.createElement('div');
-        iconBox.className = 'wa-mg-doc-ext is-link wa-mg-link-fallback';
-        iconBox.setAttribute('aria-hidden', 'true');
-        iconBox.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>';
-
-        const previewImage = document.createElement('img');
-        previewImage.className = 'wa-mg-link-preview-image hidden';
-        previewImage.alt = '';
-        previewImage.loading = 'lazy';
-        previewImage.referrerPolicy = 'no-referrer';
-
-        const infoCol = document.createElement('div');
-        infoCol.className = 'wa-mg-row-main wa-mg-link-info';
-        const title = document.createElement('div');
-        title.className = 'wa-mg-item-name';
-        title.textContent = entry.host || entry.url;
-        const description = document.createElement('div');
-        description.className = 'wa-mg-link-description hidden';
-        const urlLine = document.createElement('div');
-        urlLine.className = 'wa-mg-link-url';
-        urlLine.textContent = entry.url;
-        const meta = document.createElement('div');
-        meta.className = 'wa-mg-item-meta';
-        meta.textContent = entry.metaText;
-
-        infoCol.appendChild(title);
-        infoCol.appendChild(description);
-        infoCol.appendChild(urlLine);
-        infoCol.appendChild(meta);
-
-        row.appendChild(createSelectionBadge());
-        row.appendChild(iconBox);
-        row.appendChild(previewImage);
-        row.appendChild(infoCol);
-
-        bindTileGestures(row, entry, null);
         listEl.appendChild(row);
 
         const previewTask = linkPreviewCache.get(entry.url) ||
@@ -1816,32 +1780,101 @@ export function openConversationMediaModal(peerId, contactName = '') {
             return preview || null;
           });
         linkPreviewCache.set(entry.url, previewTask);
+
         previewTask.then(preview => {
-          if (!preview || isClosed || !row.isConnected) return;
-          if (preview.title) title.textContent = preview.title;
-          if (preview.description) {
-            description.textContent = preview.description;
-            description.classList.remove('hidden');
-          }
-          urlLine.textContent = preview.canonicalUrl || entry.url;
-          if (preview.image) {
-            previewImage.onload = () => {
-              if (!previewImage.isConnected) return;
-              previewImage.classList.remove('hidden');
-              iconBox.classList.add('hidden');
-              row.classList.add('has-link-preview');
-            };
-            previewImage.onerror = () => {
-              previewImage.classList.add('hidden');
-              iconBox.classList.remove('hidden');
-              row.classList.remove('has-link-preview');
-            };
-            previewImage.src = preview.image;
-          } else {
+          if (isClosed || !row.isConnected) return;
+
+          if (preview) {
             row.classList.add('has-link-preview');
-            iconBox.classList.add('wa-mg-link-preview-no-image');
+
+            if (preview.image) {
+              const image = document.createElement('img');
+              image.className = 'wa-mg-link-preview-image';
+              image.alt = '';
+              image.referrerPolicy = 'no-referrer';
+              image.src = preview.image;
+              row.appendChild(image);
+            }
+
+            const infoCol = document.createElement('div');
+            infoCol.className = 'wa-mg-row-main wa-mg-link-info';
+
+            const title = document.createElement('div');
+            title.className = 'wa-mg-item-name';
+            title.textContent = preview.title || entry.host || entry.url;
+
+            const description = document.createElement('div');
+            description.className = 'wa-mg-link-description';
+            description.textContent = preview.description || '';
+
+            const urlLine = document.createElement('div');
+            urlLine.className = 'wa-mg-link-url';
+            urlLine.textContent = preview.canonicalUrl || entry.url;
+
+            const meta = document.createElement('div');
+            meta.className = 'wa-mg-item-meta';
+            meta.textContent = entry.metaText;
+
+            infoCol.appendChild(title);
+            if (preview.description) infoCol.appendChild(description);
+            infoCol.appendChild(urlLine);
+            infoCol.appendChild(meta);
+            row.appendChild(infoCol);
+          } else {
+            const iconBox = document.createElement('div');
+            iconBox.className = 'wa-mg-doc-ext is-link wa-mg-link-fallback';
+            iconBox.setAttribute('aria-hidden', 'true');
+            iconBox.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>';
+
+            const infoCol = document.createElement('div');
+            infoCol.className = 'wa-mg-row-main';
+
+            const title = document.createElement('div');
+            title.className = 'wa-mg-item-name';
+            title.textContent = entry.host || entry.url;
+
+            const urlLine = document.createElement('div');
+            urlLine.className = 'wa-mg-link-url';
+            urlLine.textContent = entry.url;
+
+            const meta = document.createElement('div');
+            meta.className = 'wa-mg-item-meta';
+            meta.textContent = entry.metaText;
+
+            infoCol.appendChild(title);
+            infoCol.appendChild(urlLine);
+            infoCol.appendChild(meta);
+            row.appendChild(iconBox);
+            row.appendChild(infoCol);
           }
-        }).catch(() => {});
+
+          bindTileGestures(row, entry, null);
+          syncVisibleSelectionCheckmarks();
+        }).catch(() => {
+          if (isClosed || !row.isConnected) return;
+          const iconBox = document.createElement('div');
+          iconBox.className = 'wa-mg-doc-ext is-link wa-mg-link-fallback';
+          iconBox.setAttribute('aria-hidden', 'true');
+          iconBox.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>';
+
+          const infoCol = document.createElement('div');
+          infoCol.className = 'wa-mg-row-main';
+          const title = document.createElement('div');
+          title.className = 'wa-mg-item-name';
+          title.textContent = entry.host || entry.url;
+          const urlLine = document.createElement('div');
+          urlLine.className = 'wa-mg-link-url';
+          urlLine.textContent = entry.url;
+          const meta = document.createElement('div');
+          meta.className = 'wa-mg-item-meta';
+          meta.textContent = entry.metaText;
+          infoCol.appendChild(title);
+          infoCol.appendChild(urlLine);
+          infoCol.appendChild(meta);
+          row.appendChild(iconBox);
+          row.appendChild(infoCol);
+          bindTileGestures(row, entry, null);
+        });
         return;
       }
 
