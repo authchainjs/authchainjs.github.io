@@ -17,7 +17,7 @@ import {
   setToast,
   state,
   syncComposerActionButtons
-} from './state.js';
+} from './state.js?v=20261211-self-chat';
 
 function audioWaveSeed(str) {
   let h = 2166136261;
