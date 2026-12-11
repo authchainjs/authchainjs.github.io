@@ -4013,3 +4013,213 @@ body {
     flex-basis: 32px;
   }
 }
+
+
+/* Full-screen camera capture and media review */
+#waOverlay:has(.wa-capture-modal) {
+  padding: 0;
+  align-items: stretch;
+  justify-content: stretch;
+  background: #000;
+}
+.wa-modal.wa-capture-modal {
+  position: relative;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  min-height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  color: #fff;
+  overflow: hidden;
+  display: block;
+  box-sizing: border-box;
+}
+.wa-capture-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #000;
+}
+.wa-capture-stage video,
+.wa-capture-stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.wa-capture-close,
+.wa-capture-rotate {
+  position: absolute;
+  z-index: 4;
+  top: max(14px, env(safe-area-inset-top));
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0,0,0,.48);
+  color: #fff;
+  font-size: 30px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.wa-capture-close { left: 14px; }
+.wa-capture-rotate { right: 14px; font-size: 27px; }
+.wa-capture-timer {
+  position: absolute;
+  z-index: 5;
+  top: max(18px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 13px;
+  border-radius: 22px;
+  background: #b3261e;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.wa-capture-timer.hidden { display: none; }
+.wa-capture-modes {
+  position: absolute;
+  z-index: 4;
+  left: 18px;
+  bottom: max(28px, calc(env(safe-area-inset-bottom) + 18px));
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 15px;
+  border-radius: 28px;
+  background: rgba(0,0,0,.5);
+}
+.wa-capture-modes button {
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  font-size: 26px;
+  opacity: .7;
+}
+.wa-capture-modes button.active {
+  opacity: 1;
+  background: rgba(255,255,255,.2);
+}
+.wa-capture-shutter {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: max(24px, calc(env(safe-area-inset-bottom) + 14px));
+  transform: translateX(-50%);
+  width: 78px;
+  height: 78px;
+  border: 5px solid #fff;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0,0,0,.35);
+}
+.wa-capture-shutter.is-video { background: #e53935; }
+.wa-capture-shutter.recording { background: #e53935; }
+.wa-capture-shutter.recording::after {
+  content: '';
+  display: block;
+  width: 25px;
+  height: 25px;
+  margin: auto;
+  border-radius: 5px;
+  background: #fff;
+}
+.wa-capture-caption-row {
+  position: absolute;
+  z-index: 5;
+  left: 12px;
+  right: 12px;
+  bottom: max(14px, calc(env(safe-area-inset-bottom) + 8px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wa-capture-caption-pill {
+  position: relative;
+  min-width: 0;
+  min-height: 54px;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 13px;
+  border-radius: 30px;
+  background: rgba(35,35,35,.88);
+}
+.wa-capture-emoji {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 25px;
+}
+.wa-capture-caption {
+  flex: 1;
+  min-width: 0;
+  max-height: 100px;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+}
+.wa-capture-caption::placeholder { color: #c4c4c4; }
+.wa-capture-send {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: #168c55;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wa-capture-send svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.wa-capture-send:disabled { opacity: .6; }
+.wa-capture-emoji-panel {
+  position: absolute;
+  left: 0;
+  bottom: 62px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: min(270px, 80vw);
+  padding: 8px;
+  border-radius: 14px;
+  background: #292929;
+  box-shadow: 0 4px 20px rgba(0,0,0,.4);
+}
+.wa-capture-emoji-panel.hidden { display: none; }
+.wa-capture-emoji-panel button {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 22px;
+}
+@media (min-width: 700px) {
+  .wa-modal.wa-capture-modal { width: min(100%, 760px); height: 100dvh; margin: 0 auto; }
+}
