@@ -293,21 +293,45 @@ export function updateJumpButton() {
   btn.style.bottom = `${thread.offsetHeight - listEl.offsetTop - listEl.offsetHeight + 12}px`;
 }
 
-function scrollToQuotedMessage(listEl, targetMsgId) {
+async function scrollToQuotedMessage(listEl, targetMsgId) {
   if (!listEl || !targetMsgId) return;
-  const rows = listEl.querySelectorAll('.wa-message-row[data-msg-id]');
-  for (const row of rows) {
-    if (row.dataset.msgId === targetMsgId) {
-      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      const bubble = row.querySelector('.wa-bubble');
-      if (bubble) {
-        bubble.classList.remove('wa-highlight-flash');
-        void bubble.offsetWidth;
-        bubble.classList.add('wa-highlight-flash');
-        setTimeout(() => bubble.classList.remove('wa-highlight-flash'), 1400);
-      }
-      return;
+  const peerId = state.activePeerId;
+  if (!peerId) return;
+
+  const findTarget = () => {
+    const rows = listEl.querySelectorAll('.wa-message-row[data-msg-id]');
+    for (const row of rows) {
+      if (row.dataset.msgId === targetMsgId) return row;
     }
+    return null;
+  };
+
+  let target = findTarget();
+  while (!target && state.activePeerId === peerId && threadHasMoreByPeer.get(peerId)) {
+    if (loadingOlderPeers.has(peerId)) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      continue;
+    }
+
+    const previousCount = (await getPeerMessages(peerId)).length;
+    await loadOlderMessages(peerId);
+    if (state.activePeerId !== peerId) return;
+
+    const currentCount = (await getPeerMessages(peerId)).length;
+    target = findTarget();
+    if (!target && currentCount <= previousCount && !loadingOlderPeers.has(peerId)) {
+      break;
+    }
+  }
+
+  if (!target || state.activePeerId !== peerId) return;
+  target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const bubble = target.querySelector('.wa-bubble');
+  if (bubble) {
+    bubble.classList.remove('wa-highlight-flash');
+    void bubble.offsetWidth;
+    bubble.classList.add('wa-highlight-flash');
+    setTimeout(() => bubble.classList.remove('wa-highlight-flash'), 1400);
   }
 }
 
@@ -446,7 +470,7 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
       quoteBtn.appendChild(quotePrev);
       quoteBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        scrollToQuotedMessage(listEl, m.replyTo.msgId);
+        scrollToQuotedMessage(listEl, m.replyTo.msgId).catch(() => {});
       });
       bubble.appendChild(quoteBtn);
     }
