@@ -45,7 +45,7 @@ export async function encryptMessageForStorage(message) {
   const contentFields = [
     'text', 'dataUrl', 'fileName', 'mimeType',
     'contactId', 'contactName', 'contactAvatar', 'replyTo', 'blob',
-    'forwarded', 'reactions', 'pinnedAt', 'pinnedBy'
+    'forwarded', 'reactions', 'pinnedAt', 'pinnedBy', 'wireMsgId'
   ];
   for (const field of contentFields) {
     if (Object.prototype.hasOwnProperty.call(record, field)) {
