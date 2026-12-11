@@ -13,8 +13,8 @@ import {
   setToast,
   state,
   syncCallButtons
-} from './state.js';
-import { saveVoiceCallHistory } from './storage.js';
+} from './state.js?v=20261211-self-chat';
+import { saveVoiceCallHistory } from './storage.js?v=20261211-self-chat';
 
 const VOICE_CALL_TONES = {
   incoming: 'https://cdn.jsdelivr.net/gh/authchainjs/authchainjs.github.io@master/assets/audio/incoming-call.mp3',
