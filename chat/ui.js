@@ -46,6 +46,63 @@ import {
 const AUDIO_CALL_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg>';
 const VIDEO_CALL_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="m16 10 5-3v10l-5-3z"></path></svg>';
 
+function appendMessageText(container, value) {
+  const text = String(value || '');
+  const urlPattern = /https?:\\/\\/[^\\s<>"']+|www\\.[^\\s<>"']+/gi;
+  let lastIndex = 0;
+  let match;
+
+  while ((match = urlPattern.exec(text)) !== null) {
+    let rawUrl = match[0];
+    let trailing = '';
+    while (/[.,!?;:]$/.test(rawUrl)) {
+      trailing = rawUrl.slice(-1) + trailing;
+      rawUrl = rawUrl.slice(0, -1);
+    }
+    while (/[)\\]}]$/.test(rawUrl)) {
+      const closing = rawUrl.slice(-1);
+      const opening = closing === ')' ? '(' : closing === ']' ? '[' : '{';
+      const segment = rawUrl.slice(0, -1);
+      const opens = (segment.match(new RegExp('\\\\' + opening, 'g')) || []).length;
+      const closes = (segment.match(new RegExp('\\\\' + closing, 'g')) || []).length;
+      if (closes >= opens) {
+        trailing = closing + trailing;
+        rawUrl = segment;
+      } else {
+        break;
+      }
+    }
+
+    if (!rawUrl) continue;
+    container.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+
+    const href = /^https?:\\/\\//i.test(rawUrl) ? rawUrl : 'https://' + rawUrl;
+    try {
+      const parsed = new URL(href);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        container.appendChild(document.createTextNode(rawUrl + trailing));
+      } else {
+        const link = document.createElement('a');
+        link.className = 'wa-message-link';
+        link.href = parsed.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = rawUrl;
+        link.addEventListener('pointerdown', event => event.stopPropagation());
+        link.addEventListener('click', event => event.stopPropagation());
+        container.appendChild(link);
+        if (trailing) container.appendChild(document.createTextNode(trailing));
+      }
+    } catch (_) {
+      container.appendChild(document.createTextNode(rawUrl + trailing));
+    }
+    lastIndex = match.index + match[0].length;
+  }
+
+  container.appendChild(document.createTextNode(text.slice(lastIndex)));
+}
+
+
 export async function renderContactsSidebar() {
   if (!state.cachesHydrated) {
     await hydrateMessageCaches();
@@ -416,7 +473,7 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
       if (typeof m.text === 'string' && m.text.trim()) {
         const cap = document.createElement('div');
         cap.className = 'wa-bubble-caption';
-        cap.textContent = m.text.trim();
+        appendMessageText(cap, m.text.trim());
         bubble.appendChild(cap);
       }
     } else if (m.kind === 'video') {
@@ -485,7 +542,7 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
       if (typeof m.text === 'string' && m.text.trim()) {
         const cap = document.createElement('div');
         cap.className = 'wa-bubble-caption';
-        cap.textContent = m.text.trim();
+        appendMessageText(cap, m.text.trim());
         bubble.appendChild(cap);
       }
     } else if (m.kind === 'call') {
@@ -636,12 +693,12 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
       if (typeof m.text === 'string' && m.text.trim()) {
         const cap = document.createElement('div');
         cap.className = 'wa-bubble-caption';
-        cap.textContent = m.text.trim();
+        appendMessageText(cap, m.text.trim());
         bubble.appendChild(cap);
       }
     } else {
       const textDiv = document.createElement('div');
-      textDiv.textContent = typeof m.text === 'string' ? m.text : '';
+      appendMessageText(textDiv, typeof m.text === 'string' ? m.text : '');
       bubble.appendChild(textDiv);
     }
 
