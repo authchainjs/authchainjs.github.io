@@ -632,6 +632,7 @@ export function openOverlay(card, { onClose = null } = {}) {
   const overlay = document.createElement('div');
   overlay.id = 'waOverlay';
   overlay.className = 'wa-modal-overlay';
+  if (card.classList.contains('wa-capture-modal')) overlay.classList.add('wa-capture-overlay');
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) closeOverlay();
   });
