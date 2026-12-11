@@ -3,7 +3,7 @@
  * @description New conversation / QR scanner modal, contact info modal with calls & safety number & lazy files, contact sharing, and message menus.
  */
 
-import { openAudioViewer, openImageViewer, openVideoViewer } from './media.js?v=20261211-audio-viewer';
+import { openAudioViewer, openImageViewer, openVideoViewer } from './media.js?v=20261211-message-features-4?v=20261211-message-features-4';
 import {
   SHARE_ICON_SVG,
   actions,
@@ -29,8 +29,8 @@ import {
   deleteMessageLocal,
   deleteMessagesLocal,
   restoreMessageFromStorage
-} from './storage.js?v=20261211-message-features-3';
-import { renderContactsSidebar, renderThread, selectPeer } from './ui.js?v=20261211-message-features-3';
+} from './storage.js?v=20261211-message-features-4';
+import { renderContactsSidebar, renderThread, selectPeer } from './ui.js?v=20261211-message-features-4';
 
 export function parsePeerInput(raw) {
   const clean = String(raw || '').trim();
