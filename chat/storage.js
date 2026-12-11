@@ -203,6 +203,11 @@ export async function saveMessageToStorage(message) {
   return WalletStore.messages.save(encrypted);
 }
 
+export async function saveMessageAndQueueToStorage(message, outboxItem) {
+  const encrypted = await encryptMessageForStorage(message);
+  return WalletStore.messages.saveAndQueue(encrypted, outboxItem);
+}
+
 export async function restoreMessageFromStorage(message, peerId = '') {
   const restored = await decryptMessageFromStorage(message, peerId);
   if (message && message.storageVersion !== 1 && message.kind !== 'call' && state.keyBundle) {
