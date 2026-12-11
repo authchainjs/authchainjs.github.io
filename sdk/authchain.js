@@ -2055,7 +2055,7 @@
          */
         async function getPluggedingSdk() {
             if (!pluggedingSdkPromise) {
-                pluggedingSdkPromise = import('https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs?v=20261206-host-removal')
+                pluggedingSdkPromise = import('https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs')
                     .then(sdk => {
                         if (typeof sdk.initSdk !== 'function' || typeof sdk.openPlugin !== 'function' ||
                             typeof sdk.uninstallPlugin !== 'function' ||
