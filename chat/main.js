@@ -71,6 +71,7 @@ import {
   renderContactsSidebar,
   renderThread,
   searchConversationMessages,
+  cancelMessageSearch,
   moveMessageSearch,
   selectPeer
 } from './ui.js?v=20261211-inbound-fixes-1';
@@ -508,6 +509,7 @@ document.getElementById('btnSearchMessages').addEventListener('click', () => {
   if (opening) {
     input.focus();
   } else {
+    cancelMessageSearch();
     input.value = '';
     document.getElementById('messageSearchStatus').textContent = '';
   }
@@ -528,6 +530,7 @@ document.getElementById('btnPrevMessageSearch').addEventListener('click', () => 
 document.getElementById('btnNextMessageSearch').addEventListener('click', () => moveMessageSearch(1));
 
 document.getElementById('btnCloseMessageSearch').addEventListener('click', () => {
+  cancelMessageSearch();
   document.getElementById('messageSearchPanel').classList.add('hidden');
   document.getElementById('messageSearchInput').value = '';
   document.getElementById('messageSearchStatus').textContent = '';
