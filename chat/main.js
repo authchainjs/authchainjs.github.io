@@ -9,7 +9,7 @@ import {
   renderEmojiPopup,
   setEmojiPopupOpen
 } from './emoji-picker.js?v=20261211-message-features-4';
-import { closeImageViewer, stopActiveRecording, wireMediaAndRecorderHandlers } from './media.js?v=20261211-message-features-4?v=20261211-message-features-4';
+import { closeImageViewer, stopActiveRecording, wireMediaAndRecorderHandlers } from './media.js?v=20261211-message-features-4';
 import {
   openContactInfo,
   openMessageMenu,
