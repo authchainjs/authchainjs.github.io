@@ -3,7 +3,7 @@
  * @description Outbox flushing, E2EE binary/block encryption, signaling connection, ICE state routing, and inbound message handling.
  */
 
-import { finishVoiceCall, handleVoicePeerConnectionState, handleVoiceSignal } from './calls.js?v=20261211-message-features-4';
+import { finishVoiceCall, handleVoicePeerConnectionState, handleVoiceSignal } from './calls.js?v=20261211-inbound-fixes-1';
 import {
   MAX_MEDIA_BYTES,
   MAX_TRANSFER_BYTES,
@@ -39,7 +39,7 @@ import {
   syncSelfStatusUI,
   unreadCountByPeer,
   isSelfConversation
-} from './state.js?v=20261211-message-features-4';
+} from './state.js?v=20261211-inbound-fixes-1';
 import {
   applyOutgoingReadReceipts,
   decryptMessageFromStorage,
@@ -49,11 +49,12 @@ import {
   recordMessageInCache,
   restoreMessageFromStorage,
   saveMessageToStorage,
+  saveMessageAndQueueToStorage,
   setPeerTyping,
   notifyLocalTypingActivity,
   stopLocalTyping
-} from './storage.js?v=20261211-message-features-4';
-import { renderContactsSidebar, renderThread, selectPeer, updateJumpButton } from './ui.js?v=20261211-message-features-4';
+} from './storage.js?v=20261211-inbound-fixes-1';
+import { renderContactsSidebar, renderThread, selectPeer, updateJumpButton } from './ui.js?v=20261211-inbound-fixes-1';
 
 function sanitizeReplyToPayload(rawReply) {
   if (!rawReply || typeof rawReply !== 'object') return null;
@@ -212,6 +213,13 @@ export async function flushOutboxForPeer(peerId) {
           }
           await state.client.sendBinaryEnvelope(peerId, prepared.meta, prepared.cipherBytes, onProgress);
           ephemeralEncryptedMedia.delete(item.msgId);
+        } else if (item.isMessageUpdate && item.envelope) {
+          await state.client.sendChunkedEnvelope(peerId, {
+            type: 'message-update',
+            msgId: item.msgId,
+            from: state.wallet.identity.id,
+            envelope: item.envelope
+          }, onProgress);
         } else if (item.envelope) {
           await state.client.sendChunkedEnvelope(peerId, {
             type: 'e2ee-msg',
@@ -402,10 +410,7 @@ export async function queueAndSendMessage(kind, payloadFields) {
   }
 
   try {
-    await Promise.all([
-      saveMessageToStorage(msgRecord),
-      WalletStore.outbox.add(outboxRecord)
-    ]);
+    await saveMessageAndQueueToStorage(msgRecord, outboxRecord);
   } catch (err) {
     ephemeralEncryptedMedia.delete(msgId);
     const isQuota = err && (err.name === 'QuotaExceededError' || /quota/i.test(String(err.message || '')));
@@ -441,16 +446,40 @@ export async function queueAndSendMessage(kind, payloadFields) {
   }
 }
 
+function acknowledgeInbound(peerId, msgId) {
+  if (state.client && state.client.isPeerOpen(peerId)) state.client.sendData(peerId, { type: 'ack', msgId });
+}
+
+function rememberProcessedInbound(scopedMsgId) {
+  processedInboundIds.add(scopedMsgId);
+  if (processedInboundIds.size > 5000) {
+    const oldest = processedInboundIds.values().next().value;
+    if (oldest) processedInboundIds.delete(oldest);
+  }
+}
+
+async function isDuplicateInbound(peerId, scopedMsgId, wireMsgId) {
+  if (processedInboundIds.has(scopedMsgId)) {
+    acknowledgeInbound(peerId, wireMsgId);
+    return true;
+  }
+  const stored = await WalletStore.messages.get(scopedMsgId);
+  if (!stored) return false;
+  rememberProcessedInbound(scopedMsgId);
+  acknowledgeInbound(peerId, wireMsgId);
+  return true;
+}
+
 async function applyIncomingMessageUpdate(peerId, update) {
   if (!['reaction', 'reaction-remove', 'pin'].includes(update.action)) return;
   const list = await getPeerMessages(peerId);
   let target = list.find(item => item.msgId === update.targetMsgId || item.wireMsgId === update.targetMsgId);
   if (!target) {
-    const rawMessages = await WalletStore.messages.listByPeer(peerId);
+    const rawMessages = await WalletStore.messages.listHeadersByPeer(peerId);
     for (const raw of rawMessages) {
-      const restored = await restoreMessageFromStorage(raw, peerId);
-      if (restored && (restored.msgId === update.targetMsgId || restored.wireMsgId === update.targetMsgId)) {
-        target = restored;
+      const metadata = await decryptMessageFromStorage(raw, peerId, { metadataOnly: true });
+      if (metadata && (metadata.msgId === update.targetMsgId || metadata.wireMsgId === update.targetMsgId)) {
+        target = await restoreMessageFromStorage(raw, peerId);
         break;
       }
     }
@@ -475,7 +504,7 @@ async function applyIncomingMessageUpdate(peerId, update) {
 }
 
 async function sendMessageUpdate(peerId, update) {
-  if (!peerId || isSelfConversation(peerId) || !state.client || !state.client.isPeerOpen(peerId)) return;
+  if (!peerId || isSelfConversation(peerId) || !state.keyBundle) return;
   const peerPubKey = await resolvePeerPublicKey(peerId);
   const envelope = await AuthChainClient.encryptE2EE({
     myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
@@ -483,7 +512,14 @@ async function sendMessageUpdate(peerId, update) {
     peerPublicKey: peerPubKey,
     data: update
   });
-  await state.client.sendChunkedEnvelope(peerId, { type: 'message-update', from: state.wallet.identity.id, envelope });
+  const msgId = generateMsgId();
+  await WalletStore.outbox.add({ msgId, toId: peerId, kind: 'message-update', createdAt: Date.now(), isMessageUpdate: true, envelope });
+  state.outboxPeerIds.add(peerId);
+  if (state.client && state.client.isPeerOpen(peerId)) await flushOutboxForPeer(peerId);
+  else if (state.client && state.client.isConnected()) {
+    state.client.checkPresence([peerId]);
+    await maybeConnectToPeer(peerId, { force: true }).catch(() => {});
+  } else scheduleReconnect(true);
 }
 
 export async function setMessageReaction(message, emoji) {
@@ -862,12 +898,15 @@ export async function enterMessengerWithBundle(bundle) {
         return;
       }
 
-      if (msg.type === 'message-update' && msg.envelope) {
+      if (msg.type === 'message-update' && msg.envelope && typeof msg.msgId === 'string') {
         try {
           const peerPub = await resolvePeerPublicKey(normPeer);
           const plain = await AuthChainClient.decryptE2EE({ myPrivateKeyJwk: state.keyBundle.privateKeyJwk, peerPublicKey: peerPub, envelope: msg.envelope });
           const update = JSON.parse(plain);
-          if (update && typeof update === 'object' && typeof update.targetMsgId === 'string') await applyIncomingMessageUpdate(normPeer, update);
+          if (update && typeof update === 'object' && typeof update.targetMsgId === 'string') {
+            await applyIncomingMessageUpdate(normPeer, update);
+            acknowledgeInbound(normPeer, msg.msgId);
+          }
         } catch (_) {}
         return;
       }
@@ -880,16 +919,16 @@ export async function enterMessengerWithBundle(bundle) {
       if (msg.type === 'ack' && typeof msg.msgId === 'string' && msg.msgId.length <= 128) {
         const list = await getPeerMessages(normPeer);
         const found = list.find(m => m.msgId === msg.msgId && m.direction === 'out');
+        await WalletStore.outbox.remove(msg.msgId);
         if (found) {
           ephemeralEncryptedMedia.delete(msg.msgId);
-          await WalletStore.outbox.remove(msg.msgId);
           found.acked = true;
           await saveMessageToStorage(found);
           recordMessageInCache(found);
-          const remainingOut = await WalletStore.outbox.listByPeer(normPeer);
-          if (!remainingOut.length) state.outboxPeerIds.delete(normPeer);
           if (state.activePeerId === normPeer) renderThread();
         }
+        const remainingOut = await WalletStore.outbox.listByPeer(normPeer);
+        if (!remainingOut.length) state.outboxPeerIds.delete(normPeer);
         return;
       }
 
@@ -909,7 +948,7 @@ export async function enterMessengerWithBundle(bundle) {
         && Number.isInteger(msg.index) && Number.isInteger(msg.total)
         && msg.total > 0 && msg.total <= 4096 && msg.index >= 0 && msg.index < msg.total) {
         const scopedMsgId = `in_${normPeer}_${msg.msgId}`;
-        if (processedInboundIds.has(scopedMsgId)) return;
+        if (await isDuplicateInbound(normPeer, scopedMsgId, msg.msgId)) return;
         try {
           const peerPub = await resolvePeerPublicKey(normPeer);
           const plainBytes = await AuthChainClient.decryptE2EEBinaryBlock({
@@ -983,7 +1022,7 @@ export async function enterMessengerWithBundle(bundle) {
           await getPeerMessages(normPeer).catch(() => {});
           await saveMessageToStorage(inboundRecord);
           await WalletStore.mediaChunks.clear(transferId);
-          processedInboundIds.add(scopedMsgId);
+          rememberProcessedInbound(scopedMsgId);
           finalizingInboundMedia.delete(scopedMsgId);
           recordMessageInCache(inboundRecord);
           if (!isVisibleNow) {
@@ -1008,7 +1047,7 @@ export async function enterMessengerWithBundle(bundle) {
 
       if (msg.type === 'e2ee-media' && msg.cipherBytes && msg.iv && msg.signature && typeof msg.msgId === 'string' && msg.msgId.length > 0 && msg.msgId.length <= 128) {
         const scopedMsgId = `in_${normPeer}_${msg.msgId}`;
-        if (processedInboundIds.has(scopedMsgId)) return;
+        if (await isDuplicateInbound(normPeer, scopedMsgId, msg.msgId)) return;
         try {
           const peerPub = await resolvePeerPublicKey(normPeer);
           const plainBytes = await AuthChainClient.decryptE2EEBinary({
@@ -1033,7 +1072,6 @@ export async function enterMessengerWithBundle(bundle) {
           const blob = safeMime ? new Blob([plainBytes], { type: safeMime }) : null;
           const isVisibleNow = isConversationActivelyViewed(normPeer);
 
-          processedInboundIds.add(scopedMsgId);
           setPeerTyping(normPeer, false);
           ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
           const inboundRecord = {
@@ -1054,6 +1092,7 @@ export async function enterMessengerWithBundle(bundle) {
           };
           await getPeerMessages(normPeer).catch(() => {});
           await saveMessageToStorage(inboundRecord);
+          rememberProcessedInbound(scopedMsgId);
           recordMessageInCache(inboundRecord);
           if (!isVisibleNow) {
             unreadCountByPeer.set(normPeer, (unreadCountByPeer.get(normPeer) || 0) + 1);
@@ -1078,7 +1117,7 @@ export async function enterMessengerWithBundle(bundle) {
 
       if (msg.type === 'e2ee-msg' && msg.envelope && typeof msg.msgId === 'string' && msg.msgId.length > 0 && msg.msgId.length <= 128) {
         const scopedMsgId = `in_${normPeer}_${msg.msgId}`;
-        if (processedInboundIds.has(scopedMsgId)) return;
+        if (await isDuplicateInbound(normPeer, scopedMsgId, msg.msgId)) return;
         try {
           const peerPub = await resolvePeerPublicKey(normPeer);
           const plainText = await AuthChainClient.decryptE2EE({
@@ -1105,7 +1144,6 @@ export async function enterMessengerWithBundle(bundle) {
             : '';
           const isVisibleNow = isConversationActivelyViewed(normPeer);
 
-          processedInboundIds.add(scopedMsgId);
           setPeerTyping(normPeer, false);
           ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
           const inboundRecord = {
@@ -1128,6 +1166,7 @@ export async function enterMessengerWithBundle(bundle) {
           };
           await getPeerMessages(normPeer).catch(() => {});
           await saveMessageToStorage(inboundRecord);
+          rememberProcessedInbound(scopedMsgId);
           recordMessageInCache(inboundRecord);
           if (!isVisibleNow) {
             unreadCountByPeer.set(normPeer, (unreadCountByPeer.get(normPeer) || 0) + 1);
