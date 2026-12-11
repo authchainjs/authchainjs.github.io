@@ -48,7 +48,7 @@ const VIDEO_CALL_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x
 
 function appendMessageText(container, value) {
   const text = String(value || '');
-  const urlPattern = /https?:\\/\\/[^\\s<>"']+|www\\.[^\\s<>"']+/gi;
+  const urlPattern = /https?:\/\/[^\s<>"']+|www\.[^\s<>"']+/gi;
   let lastIndex = 0;
   let match;
 
@@ -59,24 +59,11 @@ function appendMessageText(container, value) {
       trailing = rawUrl.slice(-1) + trailing;
       rawUrl = rawUrl.slice(0, -1);
     }
-    while (/[)\\]}]$/.test(rawUrl)) {
-      const closing = rawUrl.slice(-1);
-      const opening = closing === ')' ? '(' : closing === ']' ? '[' : '{';
-      const segment = rawUrl.slice(0, -1);
-      const opens = (segment.match(new RegExp('\\\\' + opening, 'g')) || []).length;
-      const closes = (segment.match(new RegExp('\\\\' + closing, 'g')) || []).length;
-      if (closes >= opens) {
-        trailing = closing + trailing;
-        rawUrl = segment;
-      } else {
-        break;
-      }
-    }
 
     if (!rawUrl) continue;
     container.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
 
-    const href = /^https?:\\/\\//i.test(rawUrl) ? rawUrl : 'https://' + rawUrl;
+    const href = /^https?:\/\//i.test(rawUrl) ? rawUrl : 'https://' + rawUrl;
     try {
       const parsed = new URL(href);
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
@@ -101,7 +88,6 @@ function appendMessageText(container, value) {
 
   container.appendChild(document.createTextNode(text.slice(lastIndex)));
 }
-
 
 export async function renderContactsSidebar() {
   if (!state.cachesHydrated) {
