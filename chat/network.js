@@ -471,7 +471,7 @@ async function isDuplicateInbound(peerId, scopedMsgId, wireMsgId) {
 }
 
 async function applyIncomingMessageUpdate(peerId, update) {
-  if (!['reaction', 'reaction-remove', 'pin'].includes(update.action)) return;
+  if (!['reaction', 'reaction-remove', 'pin'].includes(update.action)) return false;
   const list = await getPeerMessages(peerId);
   let target = list.find(item => item.msgId === update.targetMsgId || item.wireMsgId === update.targetMsgId);
   if (!target) {
@@ -484,7 +484,7 @@ async function applyIncomingMessageUpdate(peerId, update) {
       }
     }
   }
-  if (!target || target.peerId !== peerId || target.kind === 'call') return;
+  if (!target || target.peerId !== peerId || target.kind === 'call') return false;
   if (update.action === 'reaction' || update.action === 'reaction-remove') {
     const reactions = Array.isArray(target.reactions) ? target.reactions.slice() : [];
     const index = reactions.findIndex(item => item && item.peerId === peerId);
@@ -501,6 +501,7 @@ async function applyIncomingMessageUpdate(peerId, update) {
   await saveMessageToStorage(target);
   recordMessageInCache(target);
   if (state.activePeerId === peerId) await renderThread();
+  return true;
 }
 
 async function sendMessageUpdate(peerId, update) {
@@ -904,8 +905,8 @@ export async function enterMessengerWithBundle(bundle) {
           const plain = await AuthChainClient.decryptE2EE({ myPrivateKeyJwk: state.keyBundle.privateKeyJwk, peerPublicKey: peerPub, envelope: msg.envelope });
           const update = JSON.parse(plain);
           if (update && typeof update === 'object' && typeof update.targetMsgId === 'string') {
-            await applyIncomingMessageUpdate(normPeer, update);
-            acknowledgeInbound(normPeer, msg.msgId);
+            const applied = await applyIncomingMessageUpdate(normPeer, update);
+            if (applied) acknowledgeInbound(normPeer, msg.msgId);
           }
         } catch (_) {}
         return;
