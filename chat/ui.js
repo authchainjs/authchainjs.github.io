@@ -332,8 +332,8 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
   titleEl.textContent = displayName;
   syncActivePeerMetaUI();
   setAvatarContent(avatarEl, selfConversation ? ownProfile.avatar : (contact && contact.avatar), displayName);
-  avatarEl.style.cursor = selfConversation ? 'default' : 'pointer';
-  avatarEl.onclick = selfConversation ? null : () => actions.openContactInfo();
+  avatarEl.style.cursor = 'pointer';
+  avatarEl.onclick = () => actions.openContactInfo();
   document.getElementById('btnVoiceCall').disabled = selfConversation;
   document.getElementById('btnVideoCall').disabled = selfConversation;
 
