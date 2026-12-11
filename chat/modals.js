@@ -17,16 +17,13 @@ import {
   formatShortTime,
   initialTargetId,
   openOverlay,
-  previewTextForMessage,
   resolvePeerPublicKey,
-  setReplyTo,
   setToast,
   state
 } from './state.js';
 import {
   clearConversation,
   decryptMessageFromStorage,
-  deleteMessageLocal,
   deleteMessagesLocal,
   restoreMessageFromStorage
 } from './storage.js';
@@ -2552,105 +2549,6 @@ export function openForwardMessagePicker(message) {
   cancel.textContent = 'Cancel';
   cancel.onclick = closeOverlay;
   card.appendChild(cancel);
-  openOverlay(card);
-}
-
-export function openMessageMenu(m) {
-  const card = document.createElement('div');
-
-  const title = document.createElement('div');
-  title.className = 'wa-info-label';
-  title.textContent = 'Message selected';
-  card.appendChild(title);
-
-  if (m.kind !== 'call') {
-    const reactBtn = document.createElement('button');
-    reactBtn.type = 'button';
-    reactBtn.className = 'wa-modal-btn';
-    reactBtn.textContent = 'React';
-    reactBtn.onclick = () => {
-      card.textContent = '';
-      const pickerTitle = document.createElement('div');
-      pickerTitle.className = 'wa-info-label';
-      pickerTitle.textContent = 'Choose a reaction';
-      card.appendChild(pickerTitle);
-      const picker = document.createElement('div');
-      picker.className = 'wa-message-reaction-picker';
-      ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '🎉', '👏', '😡'].forEach(emoji => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = emoji;
-        button.setAttribute('aria-label', 'React with ' + emoji);
-        button.onclick = async () => {
-          closeOverlay();
-          await actions.setMessageReaction(m, emoji);
-        };
-        picker.appendChild(button);
-      });
-      card.appendChild(picker);
-      const back = document.createElement('button');
-      back.type = 'button';
-      back.className = 'wa-modal-btn';
-      back.textContent = 'Back';
-      back.onclick = () => openMessageMenu(m);
-      card.appendChild(back);
-    };
-    card.appendChild(reactBtn);
-
-    const forwardBtn = document.createElement('button');
-    forwardBtn.type = 'button';
-    forwardBtn.className = 'wa-modal-btn';
-    forwardBtn.textContent = 'Forward';
-    forwardBtn.onclick = () => openForwardMessagePicker(m);
-    card.appendChild(forwardBtn);
-
-    const pinBtn = document.createElement('button');
-    pinBtn.type = 'button';
-    pinBtn.className = 'wa-modal-btn';
-    pinBtn.textContent = m.pinnedAt ? 'Unpin message' : 'Pin message';
-    pinBtn.onclick = async () => {
-      closeOverlay();
-      await actions.setMessagePinned(m, !m.pinnedAt);
-    };
-    card.appendChild(pinBtn);
-
-    const replyBtn = document.createElement('button');
-    replyBtn.type = 'button';
-    replyBtn.className = 'wa-modal-btn';
-    replyBtn.textContent = 'Reply';
-    replyBtn.onclick = () => {
-      const contact = findContact(m.peerId);
-      const senderName = m.direction === 'out'
-        ? 'You'
-        : ((contact && contact.nickname) || `Contact ${String(m.peerId || '').slice(0, 6)}`);
-      setReplyTo({
-        msgId: m.msgId,
-        senderName,
-        kind: m.kind,
-        previewText: previewTextForMessage(m)
-      });
-      closeOverlay();
-    };
-    card.appendChild(replyBtn);
-  }
-
-  const delBtn = document.createElement('button');
-  delBtn.type = 'button';
-  delBtn.className = 'wa-modal-btn danger';
-  delBtn.textContent = 'Delete message';
-  delBtn.onclick = async () => {
-    closeOverlay();
-    await deleteMessageLocal(m.msgId);
-  };
-  card.appendChild(delBtn);
-
-  const cancelBtn = document.createElement('button');
-  cancelBtn.type = 'button';
-  cancelBtn.className = 'wa-modal-btn';
-  cancelBtn.textContent = 'Cancel';
-  cancelBtn.onclick = closeOverlay;
-  card.appendChild(cancelBtn);
-
   openOverlay(card);
 }
 
