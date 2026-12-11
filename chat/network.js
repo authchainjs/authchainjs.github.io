@@ -48,7 +48,8 @@ import {
   recordMessageInCache,
   restoreMessageFromStorage,
   saveMessageToStorage,
-  setPeerTyping
+  setPeerTyping,
+  notifyLocalTypingActivity
 } from './storage.js?v=20261211-self-chat';
 import { renderContactsSidebar, renderThread, selectPeer, updateJumpButton } from './ui.js?v=20261211-self-chat';
 
@@ -66,20 +67,20 @@ function sanitizeReplyToPayload(rawReply) {
   };
 }
 
-async function buildEncryptedMediaMetaEnvelope(peerPubKey, text, replyTo) {
+async function buildEncryptedMediaMetaEnvelope(peerPubKey, text, replyTo, forwarded = false) {
   const safeText = typeof text === 'string' ? WalletStore.cleanText(text, 1000) : '';
   const safeReply = sanitizeReplyToPayload(replyTo);
-  if (!safeText && !safeReply) return null;
+  if (!safeText && !safeReply && !forwarded) return null;
   return AuthChainClient.encryptE2EE({
     myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
     mySigningKey: state.keyBundle.signingKey,
     peerPublicKey: peerPubKey,
-    data: { text: safeText, replyTo: safeReply }
+    data: { text: safeText, replyTo: safeReply, forwarded: Boolean(forwarded) }
   });
 }
 
 async function decryptMediaMetaEnvelope(peerPubKey, metaEnvelope) {
-  if (!metaEnvelope || typeof metaEnvelope !== 'object') return { text: '', replyTo: null };
+  if (!metaEnvelope || typeof metaEnvelope !== 'object') return { text: '', replyTo: null, forwarded: false };
   try {
     const plain = await AuthChainClient.decryptE2EE({
       myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
@@ -89,10 +90,11 @@ async function decryptMediaMetaEnvelope(peerPubKey, metaEnvelope) {
     const parsed = JSON.parse(plain);
     return {
       text: parsed && typeof parsed.text === 'string' ? WalletStore.cleanText(parsed.text, 1000) : '',
-      replyTo: sanitizeReplyToPayload(parsed && parsed.replyTo)
+      replyTo: sanitizeReplyToPayload(parsed && parsed.replyTo),
+      forwarded: Boolean(parsed && parsed.forwarded)
     };
   } catch (_) {
-    return { text: '', replyTo: null };
+    return { text: '', replyTo: null, forwarded: false };
   }
 }
 
@@ -105,7 +107,7 @@ export async function sendLargeMediaBlocks(peerId, msgRec, onProgress) {
   const total = Math.ceil(blob.size / MEDIA_CRYPTO_BLOCK_BYTES);
   const fileName = msgRec.fileName || '';
   const mimeType = msgRec.mimeType || blob.type || '';
-  const metaEnvelope = await buildEncryptedMediaMetaEnvelope(peerPubKey, msgRec.text, msgRec.replyTo);
+  const metaEnvelope = await buildEncryptedMediaMetaEnvelope(peerPubKey, msgRec.text, msgRec.replyTo, msgRec.forwarded);
   for (let index = 0; index < total; index++) {
     if (!state.client || !state.client.isPeerOpen(peerId)) {
       throw new Error('DataChannel closed during large media transfer.');
@@ -177,7 +179,7 @@ export async function flushOutboxForPeer(peerId) {
             const mimeType = msgRec.mimeType || msgRec.blob.type || '';
             const fileName = msgRec.fileName || '';
             const createdAt = msgRec.createdAt || item.createdAt;
-            const metaEnvelope = await buildEncryptedMediaMetaEnvelope(peerPubKey, msgRec.text, msgRec.replyTo);
+            const metaEnvelope = await buildEncryptedMediaMetaEnvelope(peerPubKey, msgRec.text, msgRec.replyTo, msgRec.forwarded);
             const encrypted = await AuthChainClient.encryptE2EEBinary({
               myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
               mySigningKey: state.keyBundle.signingKey,
@@ -251,6 +253,7 @@ export async function queueAndSendMessage(kind, payloadFields) {
       contactId: payloadFields.contactId || '',
       contactName: payloadFields.contactName || '',
       contactAvatar: payloadFields.contactAvatar || '',
+      forwarded: Boolean(payloadFields.forwarded),
       createdAt,
       acked: true,
       read: true
@@ -309,6 +312,7 @@ export async function queueAndSendMessage(kind, payloadFields) {
       blob: payloadFields.blob,
       mimeType: payloadFields.mimeType || payloadFields.blob.type || '',
       fileName: payloadFields.fileName || '',
+      forwarded: Boolean(payloadFields.forwarded),
       createdAt,
       acked: false,
       read: false
@@ -322,7 +326,7 @@ export async function queueAndSendMessage(kind, payloadFields) {
     };
     if (state.client && state.client.isPeerOpen(state.activePeerId) && payloadFields.blob.size <= MAX_MEDIA_BYTES) {
       const plainBytes = new Uint8Array(await payloadFields.blob.arrayBuffer());
-      const metaEnvelope = await buildEncryptedMediaMetaEnvelope(peerPubKey, safeText, activeReply);
+      const metaEnvelope = await buildEncryptedMediaMetaEnvelope(peerPubKey, safeText, activeReply, Boolean(payloadFields.forwarded));
       const encrypted = await AuthChainClient.encryptE2EEBinary({
         myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
         mySigningKey: state.keyBundle.signingKey,
@@ -357,7 +361,8 @@ export async function queueAndSendMessage(kind, payloadFields) {
       createdAt,
       ...payloadFields,
       text: safeText,
-      ...(activeReply ? { replyTo: activeReply } : {})
+      ...(activeReply ? { replyTo: activeReply } : {}),
+      ...(payloadFields.forwarded ? { forwarded: true } : {})
     };
     const envelope = await AuthChainClient.encryptE2EE({
       myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
@@ -377,6 +382,7 @@ export async function queueAndSendMessage(kind, payloadFields) {
       contactId: payloadFields.contactId || '',
       contactName: payloadFields.contactName || '',
       contactAvatar: payloadFields.contactAvatar || '',
+      forwarded: Boolean(payloadFields.forwarded),
       createdAt,
       acked: false,
       read: false
@@ -428,6 +434,84 @@ export async function queueAndSendMessage(kind, payloadFields) {
   } else {
     scheduleReconnect(true);
   }
+}
+
+async function applyIncomingMessageUpdate(peerId, update) {
+  if (!['reaction', 'reaction-remove', 'pin'].includes(update.action)) return;
+  const list = await getPeerMessages(peerId);
+  let target = list.find(item => item.msgId === update.targetMsgId);
+  if (!target) {
+    const raw = await WalletStore.messages.get(update.targetMsgId);
+    if (raw) target = await restoreMessageFromStorage(raw, peerId);
+  }
+  if (!target || target.peerId !== peerId || target.kind === 'call') return;
+  if (update.action === 'reaction' || update.action === 'reaction-remove') {
+    const reactions = Array.isArray(target.reactions) ? target.reactions.slice() : [];
+    const index = reactions.findIndex(item => item && item.peerId === peerId);
+    if (index >= 0) reactions.splice(index, 1);
+    if (update.action === 'reaction' && ['👍','❤️','😂','😮','😢','🙏','🔥','🎉','👏','😡'].includes(update.emoji)) {
+      reactions.push({ peerId, emoji: update.emoji });
+    }
+    target.reactions = reactions;
+  } else {
+    target.pinnedAt = Number.isFinite(update.pinnedAt) && update.pinnedAt > 0 ? update.pinnedAt : 0;
+    target.pinnedBy = target.pinnedAt ? peerId : '';
+  }
+  await saveMessageToStorage(target);
+  recordMessageInCache(target);
+  if (state.activePeerId === peerId) await renderThread();
+}
+
+async function sendMessageUpdate(peerId, update) {
+  if (!peerId || isSelfConversation(peerId) || !state.client || !state.client.isPeerOpen(peerId)) return;
+  const peerPubKey = await resolvePeerPublicKey(peerId);
+  const envelope = await AuthChainClient.encryptE2EE({
+    myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
+    mySigningKey: state.keyBundle.signingKey,
+    peerPublicKey: peerPubKey,
+    data: update
+  });
+  await state.client.sendChunkedEnvelope(peerId, { type: 'message-update', from: state.wallet.identity.id, envelope });
+}
+
+export async function setMessageReaction(message, emoji) {
+  if (!message || !message.msgId || message.kind === 'call') return;
+  const peerId = message.peerId;
+  const ownId = String(state.wallet.identity.id || '').toLowerCase();
+  if (!['👍','❤️','😂','😮','😢','🙏','🔥','🎉','👏','😡'].includes(emoji)) return;
+  const list = await getPeerMessages(peerId);
+  const target = list.find(item => item.msgId === message.msgId);
+  if (!target) return;
+  const reactions = Array.isArray(target.reactions) ? target.reactions.slice() : [];
+  const index = reactions.findIndex(item => item && item.peerId === ownId);
+  const remove = index >= 0 && reactions[index].emoji === emoji;
+  if (index >= 0) reactions.splice(index, 1);
+  if (!remove) reactions.push({ peerId: ownId, emoji });
+  target.reactions = reactions;
+  await saveMessageToStorage(target);
+  recordMessageInCache(target);
+  if (state.activePeerId === peerId) await renderThread();
+  if (!isSelfConversation(peerId)) await sendMessageUpdate(peerId, {
+    action: remove ? 'reaction-remove' : 'reaction', targetMsgId: target.msgId, emoji
+  }).catch(() => {});
+}
+
+export async function setMessagePinned(message, pinned) {
+  if (!message || !message.msgId || message.kind === 'call') return;
+  const peerId = message.peerId;
+  const ownId = String(state.wallet.identity.id || '').toLowerCase();
+  const pinnedAt = pinned ? Date.now() : 0;
+  const list = await getPeerMessages(peerId);
+  const target = list.find(item => item.msgId === message.msgId);
+  if (!target) return;
+  target.pinnedAt = pinnedAt;
+  target.pinnedBy = pinned ? ownId : '';
+  await saveMessageToStorage(target);
+  recordMessageInCache(target);
+  if (state.activePeerId === peerId) await renderThread();
+  if (!isSelfConversation(peerId)) await sendMessageUpdate(peerId, {
+    action: 'pin', targetMsgId: target.msgId, pinnedAt
+  }).catch(() => {});
 }
 
 async function initiateCallToPeer(targetId) {
@@ -707,7 +791,10 @@ export async function enterMessengerWithBundle(bundle) {
       clearPendingDial(normPeer);
       peerPresence.set(normPeer, true);
       renderContactsSidebar();
-      if (state.activePeerId === normPeer) syncActivePeerMetaUI();
+      if (state.activePeerId === normPeer) {
+        syncActivePeerMetaUI();
+        if (document.getElementById('msgInput').value.trim()) notifyLocalTypingActivity();
+      }
       flushPendingReadReceipts(normPeer);
       flushOutboxForPeer(peerId).catch(() => {});
       buildOwnProfilePayload()
@@ -755,6 +842,16 @@ export async function enterMessengerWithBundle(bundle) {
 
       if (msg.type === 'typing') {
         setPeerTyping(normPeer, Boolean(msg.active));
+        return;
+      }
+
+      if (msg.type === 'message-update' && msg.envelope) {
+        try {
+          const peerPub = await resolvePeerPublicKey(normPeer);
+          const plain = await AuthChainClient.decryptE2EE({ myPrivateKeyJwk: state.keyBundle.privateKeyJwk, peerPublicKey: peerPub, envelope: msg.envelope });
+          const update = JSON.parse(plain);
+          if (update && typeof update === 'object' && typeof update.targetMsgId === 'string') await applyIncomingMessageUpdate(normPeer, update);
+        } catch (_) {}
         return;
       }
 
@@ -813,7 +910,7 @@ export async function enterMessengerWithBundle(bundle) {
           });
           const blockMeta = msg.index === 0 && msg.metaEnvelope
             ? await decryptMediaMetaEnvelope(peerPub, msg.metaEnvelope)
-            : { text: '', replyTo: null };
+            : { text: '', replyTo: null, forwarded: false };
           const transferId = `${normPeer}_${msg.msgId}`;
           const chunkId = `${transferId}_${msg.index}`;
           const chunkRecord = {
@@ -825,6 +922,7 @@ export async function enterMessengerWithBundle(bundle) {
             kind: 'file',
             text: blockMeta.text,
             replyTo: blockMeta.replyTo,
+            forwarded: blockMeta.forwarded,
             createdAt: Number.isFinite(msg.createdAt) ? msg.createdAt : Date.now(),
             index: msg.index,
             total: msg.total,
@@ -856,6 +954,7 @@ export async function enterMessengerWithBundle(bundle) {
             kind,
             text: chunks[0].text || '',
             replyTo: sanitizeReplyToPayload(chunks[0].replyTo),
+            forwarded: Boolean(chunks[0].forwarded),
             blob,
             mimeType: safeMime,
             fileName: safeFileName,
@@ -926,6 +1025,7 @@ export async function enterMessengerWithBundle(bundle) {
             kind,
             text: mediaMeta.text,
             replyTo: mediaMeta.replyTo,
+            forwarded: Boolean(mediaMeta.forwarded),
             blob,
             mimeType: safeMime,
             fileName: safeFileName,
@@ -996,6 +1096,7 @@ export async function enterMessengerWithBundle(bundle) {
             kind,
             text: typeof clear.text === 'string' ? clear.text.slice(0, 16000) : '',
             replyTo: sanitizeReplyToPayload(clear.replyTo),
+            forwarded: Boolean(clear.forwarded),
             dataUrl: safeDataUrl,
             fileName: safeFileName,
             contactId: sharedContactId,
