@@ -1782,6 +1782,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
 
         previewTask.then(preview => {
           if (isClosed || !row.isConnected) return;
+          row.appendChild(createSelectionBadge());
 
           if (preview) {
             row.classList.add('has-link-preview');
