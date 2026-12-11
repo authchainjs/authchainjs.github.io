@@ -163,7 +163,22 @@
               <path d="m16 10 5-3v10l-5-3z"></path>
             </svg>
           </button>
+          <button type="button" id="btnSearchMessages" class="wa-icon-btn" title="Search messages" aria-label="Search messages" disabled>
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m20 20-4-4"></path>
+            </svg>
+          </button>
         </div>
+      </div>
+
+      <div id="messageSearchPanel" class="wa-message-search hidden">
+        <input id="messageSearchInput" type="search" placeholder="Search messages..." aria-label="Search messages" />
+        <button type="button" id="btnRunMessageSearch" class="wa-message-search-btn" aria-label="Search">Search</button>
+        <span id="messageSearchStatus" class="wa-message-search-status" aria-live="polite"></span>
+        <button type="button" id="btnPrevMessageSearch" class="wa-message-search-btn" aria-label="Previous result">↑</button>
+        <button type="button" id="btnNextMessageSearch" class="wa-message-search-btn" aria-label="Next result">↓</button>
+        <button type="button" id="btnCloseMessageSearch" class="wa-message-search-btn" aria-label="Close search">×</button>
       </div>
 
       <div id="voiceMiniBar" class="wa-mini-call-bar hidden" role="region" aria-label="Active call">
