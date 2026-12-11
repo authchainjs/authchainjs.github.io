@@ -547,20 +547,55 @@ export function setReplyTo(replyObj) {
     msgId: String(replyObj.msgId),
     senderName: String(replyObj.senderName || 'Contact').slice(0, 80),
     kind: String(replyObj.kind || 'text'),
-    previewText: String(replyObj.previewText || '').slice(0, 220)
+    previewText: String(replyObj.previewText || '').slice(0, 220),
+    previewMediaUrl: typeof replyObj.previewMediaUrl === 'string' ? replyObj.previewMediaUrl : ''
   } : null;
   const bar = document.getElementById('replyPreviewBar');
   const senderEl = document.getElementById('replyPreviewSender');
   const textEl = document.getElementById('replyPreviewText');
-  if (!bar || !senderEl || !textEl) return;
+  const closeBtn = document.getElementById('btnCancelReply');
+  if (!bar || !senderEl || !textEl || !closeBtn) return;
   if (!state.replyTo) {
     senderEl.textContent = '';
     textEl.textContent = '';
+    bar.classList.remove('has-media');
     bar.classList.add('hidden');
     return;
   }
   senderEl.textContent = state.replyTo.senderName;
-  textEl.textContent = state.replyTo.previewText;
+  textEl.textContent = '';
+  const mediaKind = state.replyTo.kind === 'video' ? 'video'
+    : (state.replyTo.kind === 'file' && state.replyTo.previewMediaUrl ? 'image' : '');
+  if (mediaKind) {
+    const icon = document.createElement('span');
+    icon.className = 'wa-reply-media-label-icon';
+    icon.textContent = mediaKind === 'image' ? '▧' : '▶';
+    icon.setAttribute('aria-hidden', 'true');
+    const label = document.createElement('span');
+    label.textContent = mediaKind === 'image' ? 'Foto' : 'Vídeo';
+    textEl.appendChild(icon);
+    textEl.appendChild(label);
+    const tile = document.createElement('div');
+    tile.className = 'wa-reply-media-thumb' + (mediaKind === 'video' ? ' is-video' : ' is-image');
+    if (mediaKind === 'image') {
+      const image = document.createElement('img');
+      image.src = state.replyTo.previewMediaUrl;
+      image.alt = 'Foto citada';
+      tile.appendChild(image);
+    } else {
+      const play = document.createElement('span');
+      play.className = 'wa-reply-video-icon';
+      play.textContent = '▶';
+      tile.appendChild(play);
+    }
+    tile.appendChild(closeBtn);
+    bar.appendChild(tile);
+    bar.classList.add('has-media');
+  } else {
+    textEl.textContent = state.replyTo.previewText;
+    bar.insertBefore(closeBtn, bar.querySelector('.wa-reply-bar-content').nextSibling);
+    bar.classList.remove('has-media');
+  }
   bar.classList.remove('hidden');
   const input = document.getElementById('msgInput');
   if (input && !input.disabled) input.focus();
