@@ -474,6 +474,28 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
   const threadMsgs = await getPeerMessages(renderPeerSnapshot);
   if (state.activePeerId !== renderPeerSnapshot) return;
 
+  const pinnedBar = document.getElementById('pinnedMessageBar');
+  if (pinnedBar) {
+    pinnedBar.textContent = '';
+    const pinnedMessages = threadMsgs.filter(message => Number(message.pinnedAt) > 0)
+      .sort((a, b) => b.pinnedAt - a.pinnedAt);
+    if (pinnedMessages.length) {
+      const pinned = pinnedMessages[0];
+      const pinnedButton = document.createElement('button');
+      pinnedButton.type = 'button';
+      pinnedButton.className = 'wa-pinned-message-button';
+      pinnedButton.textContent = '📌 ' + previewTextForMessage(pinned);
+      pinnedButton.title = 'Go to pinned message';
+      pinnedButton.addEventListener('click', () => {
+        scrollToQuotedMessage(listEl, pinned.msgId).catch(() => {});
+      });
+      pinnedBar.appendChild(pinnedButton);
+      pinnedBar.classList.remove('hidden');
+    } else {
+      pinnedBar.classList.add('hidden');
+    }
+  }
+
   titleEl.textContent = displayName;
   syncActivePeerMetaUI();
   setAvatarContent(avatarEl, selfConversation ? ownProfile.avatar : (contact && contact.avatar), displayName);
@@ -500,6 +522,12 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     messageRow.dataset.msgId = m.msgId;
     const bubble = document.createElement('div');
     bubble.className = `wa-bubble ${m.direction === 'out' ? 'mine' : ''}`;
+    if (m.forwarded) {
+      const forwardedLabel = document.createElement('div');
+      forwardedLabel.className = 'wa-forwarded-label';
+      forwardedLabel.textContent = '↪ Forwarded';
+      bubble.appendChild(forwardedLabel);
+    }
     const safeName = WalletStore.sanitizeFileName(m.fileName, m.kind === 'audio' ? 'audio' : 'file');
 
     const meta = document.createElement('div');
@@ -792,6 +820,35 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
 
     if (!meta.parentNode) bubble.appendChild(meta);
     messageRow.appendChild(bubble);
+
+    if (Array.isArray(m.reactions) && m.reactions.length) {
+      const groups = new Map();
+      const ownId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').toLowerCase();
+      m.reactions.forEach(reaction => {
+        if (!reaction || typeof reaction.emoji !== 'string' || typeof reaction.peerId !== 'string') return;
+        const group = groups.get(reaction.emoji) || { count: 0, own: false };
+        group.count++;
+        if (reaction.peerId === ownId) group.own = true;
+        groups.set(reaction.emoji, group);
+      });
+      if (groups.size) {
+        const reactionBar = document.createElement('div');
+        reactionBar.className = 'wa-message-reactions';
+        groups.forEach((group, emoji) => {
+          const reactionButton = document.createElement('button');
+          reactionButton.type = 'button';
+          reactionButton.className = 'wa-message-reaction' + (group.own ? ' active' : '');
+          reactionButton.textContent = emoji + (group.count > 1 ? ' ' + group.count : '');
+          reactionButton.title = 'React with ' + emoji;
+          reactionButton.addEventListener('click', event => {
+            event.stopPropagation();
+            actions.setMessageReaction(m, emoji).catch(() => {});
+          });
+          reactionBar.appendChild(reactionButton);
+        });
+        messageRow.appendChild(reactionBar);
+      }
+    }
     return messageRow;
   };
 
@@ -863,6 +920,13 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     const existing = renderedBubbles.get(m.msgId);
     if (existing) {
       const normalizedMediaType = m.callMediaType === 'video' ? 'video' : 'audio';
+      const reactionsKey = JSON.stringify(m.reactions || []);
+      if (existing.reactionsKey !== reactionsKey || existing.forwarded !== !!m.forwarded) {
+        const updatedEl = buildBubble(m);
+        existing.el.replaceWith(updatedEl);
+        renderedBubbles.set(m.msgId, { ...existing, el: updatedEl, reactionsKey, forwarded: !!m.forwarded });
+        return;
+      }
       if (m.kind === 'call' && (
         existing.callStatus !== (m.callStatus || '') ||
         existing.callMediaType !== normalizedMediaType ||
@@ -895,7 +959,9 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
       createdAt: created,
       callStatus: m.callStatus || '',
       callMediaType: m.callMediaType === 'video' ? 'video' : 'audio',
-      durationSeconds: Number.isFinite(m.durationSeconds) ? m.durationSeconds : 0
+      durationSeconds: Number.isFinite(m.durationSeconds) ? m.durationSeconds : 0,
+      reactionsKey: JSON.stringify(m.reactions || []),
+      forwarded: !!m.forwarded
     });
     if (!openingThread && firstRenderedEl && created <= firstRenderedCreatedAt) {
       prependFrag.appendChild(el);
