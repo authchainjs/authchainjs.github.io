@@ -511,9 +511,11 @@ function openCameraCaptureModal() {
   let startedAt = 0;
   let timerId = null;
   let busy = false;
+  let discardRecording = false;
   const stopStream = () => {
     if (timerId) clearInterval(timerId);
     if (recorder && recorder.state === 'recording') {
+      discardRecording = true;
       try { recorder.stop(); } catch (_) {}
     }
     if (stream) stream.getTracks().forEach(track => track.stop());
@@ -588,6 +590,7 @@ function openCameraCaptureModal() {
       recorder.ondataavailable = event => { if (event.data && event.data.size) chunks.push(event.data); };
       recorder.onstop = async () => {
         const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+        if (discardRecording) return;
         stopStream();
         if (blob.size) {
           closeOverlay();
