@@ -36,7 +36,8 @@ import {
   syncCallButtons,
   syncPresenceButton,
   syncSelfStatusUI,
-  unreadCountByPeer
+  unreadCountByPeer,
+  isSelfConversation
 } from './state.js';
 import {
   applyOutgoingReadReceipts,
@@ -227,6 +228,54 @@ export async function flushOutboxForPeer(peerId) {
 
 export async function queueAndSendMessage(kind, payloadFields) {
   if (!state.activePeerId || !state.keyBundle) return;
+  if (isSelfConversation()) {
+    const selfId = String(state.wallet.identity.id).toLowerCase();
+    const msgId = generateMsgId();
+    const createdAt = Date.now();
+    const activeReply = sanitizeReplyToPayload(payloadFields.replyTo || state.replyTo);
+    const safeText = typeof payloadFields.text === 'string'
+      ? (kind === 'text' ? payloadFields.text : WalletStore.cleanText(payloadFields.text, 1000))
+      : '';
+    clearReplyTo();
+    const localRecord = {
+      msgId,
+      peerId: selfId,
+      direction: 'out',
+      kind,
+      text: safeText,
+      replyTo: activeReply,
+      dataUrl: payloadFields.dataUrl || '',
+      blob: payloadFields.blob instanceof Blob ? payloadFields.blob : undefined,
+      mimeType: payloadFields.mimeType || (payloadFields.blob instanceof Blob ? payloadFields.blob.type : '') || '',
+      fileName: payloadFields.fileName || '',
+      contactId: payloadFields.contactId || '',
+      contactName: payloadFields.contactName || '',
+      contactAvatar: payloadFields.contactAvatar || '',
+      createdAt,
+      acked: true,
+      read: true
+    };
+    try {
+      await saveMessageToStorage(localRecord);
+      await getPeerMessages(selfId);
+      recordMessageInCache(localRecord);
+      broadcastSyncEvent({ type: 'storage-sync', peerId: selfId });
+      await renderContactsSidebar();
+      await renderThread();
+      const list = document.getElementById('messagesList');
+      if (list) {
+        list.scrollTop = list.scrollHeight;
+        updateJumpButton();
+      }
+    } catch (err) {
+      const isQuota = err && (err.name === 'QuotaExceededError' || /quota/i.test(String(err.message || '')));
+      setToast(isQuota
+        ? 'Local storage is full. Clear older personal messages to save new files.'
+        : 'Could not save the personal message locally.');
+      setTimeout(() => setToast(''), 3500);
+    }
+    return;
+  }
   if (state.sessionSupersededByOtherTab) {
     await reclaimSessionInThisTab();
   }
@@ -520,12 +569,9 @@ export async function enterMessengerWithBundle(bundle) {
   syncPresenceButton();
 
   await hydrateMessageCaches();
-  const acceptedContacts = (state.wallet.contacts || []).filter(c => c.status !== 'blocked');
   await renderContactsSidebar();
   if (state.activePeerId) {
     selectPeer(state.activePeerId);
-  } else if (acceptedContacts.length && (!isExplicitEmbed || state.isWidgetHostVisible) && !(window.matchMedia && window.matchMedia('(max-width: 820px)').matches)) {
-    selectPeer(acceptedContacts[0].id);
   } else {
     await renderThread();
   }
