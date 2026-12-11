@@ -348,6 +348,13 @@ export async function searchConversationMessages(query) {
   }
 }
 
+export function cancelMessageSearch() {
+  messageSearchRunId++;
+  messageSearchResults = [];
+  messageSearchIndex = -1;
+  messageSearchPeerId = '';
+}
+
 export function moveMessageSearch(direction) {
   if (!messageSearchResults.length || messageSearchPeerId !== state.activePeerId) return;
   messageSearchIndex = (messageSearchIndex + direction + messageSearchResults.length) % messageSearchResults.length;
