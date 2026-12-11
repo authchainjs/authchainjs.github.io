@@ -114,7 +114,6 @@ export const actions = {
   reclaimSessionInThisTab: async () => {},
   startVoiceCall: async () => {},
   openContactInfo: () => {},
-  openMessageMenu: () => {},
   openSharedContact: () => {},
   openNewConversationModal: () => {},
   setEmojiPopupOpen: () => {},
