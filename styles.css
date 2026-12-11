@@ -1390,6 +1390,22 @@ body {
       justify-content: space-between;
     }
 
+    .wa-bubble-meta-audio {
+      width: 100%;
+      box-sizing: border-box;
+      justify-content: space-between;
+    }
+
+    .wa-audio-duration {
+      flex: 0 0 auto;
+      margin-right: auto;
+      font-size: 11px;
+      line-height: 1.2;
+      color: var(--text-soft, #64748b);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
     .wa-tick {
       font-size: 12px;
       line-height: 1;
