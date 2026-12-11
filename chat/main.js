@@ -68,7 +68,7 @@ import {
   renderContactsSidebar,
   renderThread,
   selectPeer
-} from './ui.js';
+} from './ui.js?v=20261211-audio-meta';
 
 // Register cross-module actions cleanly
 Object.assign(actions, {
