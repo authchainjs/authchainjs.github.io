@@ -34,7 +34,7 @@ import {
   threadHasMoreByPeer,
   unreadCountByPeer,
   isSelfConversation
-} from './state.js?v=20261211-message-features';
+} from './state.js?v=20261211-message-features-4';
 import {
   getPeerMessages,
   getPinnedMessages,
