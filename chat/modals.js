@@ -22,7 +22,7 @@ import {
   setReplyTo,
   setToast,
   state
-} from './state.js?v=20261211-message-features';
+} from './state.js?v=20261211-message-features-4';
 import {
   clearConversation,
   decryptMessageFromStorage,
