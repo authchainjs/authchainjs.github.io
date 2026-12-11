@@ -1,5 +1,5 @@
 /**
- * @file chat/calls.js?v=20261211-message-features-4
+ * @file chat/calls.js
  * @description Authenticated WebRTC voice/video calling, ICE recovery, mid-call upgrades, ringtones, device switching, and mini-bar.
  */
 
