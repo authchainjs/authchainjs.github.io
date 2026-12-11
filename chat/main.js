@@ -3,19 +3,19 @@
  * @description Messenger entrypoint: registers module actions, Storage Access bootstrap, tab sync, and event wiring.
  */
 
-import { closeVoicePopovers, finishVoiceCall, handleVoiceSignal, startVoiceCall, wireCallControls } from './calls.js';
+import { closeVoicePopovers, finishVoiceCall, handleVoiceSignal, startVoiceCall, wireCallControls } from './calls.js?v=20261211-message-features-4';
 import {
   autoSizeComposer,
   renderEmojiPopup,
   setEmojiPopupOpen
-} from './emoji-picker.js';
-import { closeImageViewer, stopActiveRecording, wireMediaAndRecorderHandlers } from './media.js?v=20261211-audio-viewer';
+} from './emoji-picker.js?v=20261211-message-features-4';
+import { closeImageViewer, stopActiveRecording, wireMediaAndRecorderHandlers } from './media.js?v=20261211-message-features-4?v=20261211-message-features-4';
 import {
   openContactInfo,
   openMessageMenu,
   openNewConversationModal,
   openSharedContact
-} from './modals.js?v=20261211-message-features-2';
+} from './modals.js?v=20261211-message-features-4';
 import {
   enterMessengerWithBundle,
   flushOutboxForPeer,
@@ -26,7 +26,7 @@ import {
   reclaimSessionInThisTab,
   scheduleReconnect,
   syncContactsPresence
-} from './network.js?v=20261211-message-features-3';
+} from './network.js?v=20261211-message-features-4';
 import {
   TAB_ID,
   actions,
@@ -65,7 +65,7 @@ import {
   notifyLocalTypingActivity,
   resolveDecryptedLastMsg,
   stopLocalTyping
-} from './storage.js?v=20261211-message-features-3';
+} from './storage.js?v=20261211-message-features-4';
 import {
   leaveActiveConversation,
   renderContactsSidebar,
@@ -73,7 +73,7 @@ import {
   searchConversationMessages,
   moveMessageSearch,
   selectPeer
-} from './ui.js?v=20261211-message-features-3';
+} from './ui.js?v=20261211-message-features-4';
 
 // Register cross-module actions cleanly
 Object.assign(actions, {
