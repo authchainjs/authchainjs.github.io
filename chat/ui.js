@@ -32,7 +32,8 @@ import {
   syncCallButtons,
   syncComposerActionButtons,
   threadHasMoreByPeer,
-  unreadCountByPeer
+  unreadCountByPeer,
+  isSelfConversation
 } from './state.js';
 import {
   getPeerMessages,
@@ -53,6 +54,44 @@ export async function renderContactsSidebar() {
   el.textContent = '';
 
   const query = state.filterQuery.trim().toLowerCase();
+  const ownId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').toLowerCase();
+  const ownProfile = state.wallet && state.wallet.profile ? state.wallet.profile : {};
+  const ownName = ownProfile.nickname || 'Your messages';
+  const ownMatch = !query || 'your messages'.includes(query) ||
+    ownName.toLowerCase().includes(query) || ownId.includes(query);
+  if (ownId && ownMatch) {
+    const selfBtn = document.createElement('button');
+    selfBtn.type = 'button';
+    selfBtn.className = `wa-chat-item ${state.activePeerId === ownId ? 'active' : ''}`.trim();
+    const selfAvatar = document.createElement('div');
+    selfAvatar.className = 'wa-avatar';
+    setAvatarContent(selfAvatar, ownProfile.avatar, ownName);
+    const selfBody = document.createElement('div');
+    selfBody.className = 'wa-chat-item-body';
+    const selfTop = document.createElement('div');
+    selfTop.className = 'wa-chat-item-top';
+    const selfTitle = document.createElement('span');
+    selfTitle.className = 'wa-chat-title';
+    selfTitle.textContent = ownName;
+    const selfLast = lastMsgByPeer.get(ownId);
+    const selfTime = document.createElement('span');
+    selfTime.className = 'wa-chat-time';
+    selfTime.textContent = selfLast ? formatShortTime(selfLast.createdAt) : '';
+    selfTop.appendChild(selfTitle);
+    selfTop.appendChild(selfTime);
+    const selfBottom = document.createElement('div');
+    selfBottom.className = 'wa-chat-item-bottom';
+    const selfPreview = document.createElement('div');
+    selfPreview.className = 'wa-chat-preview';
+    selfPreview.textContent = selfLast ? previewTextForMessage(selfLast) : 'Personal space';
+    selfBottom.appendChild(selfPreview);
+    selfBody.appendChild(selfTop);
+    selfBody.appendChild(selfBottom);
+    selfBtn.appendChild(selfAvatar);
+    selfBtn.appendChild(selfBody);
+    selfBtn.onclick = () => selectPeer(ownId);
+    el.appendChild(selfBtn);
+  }
   const contacts = (state.wallet.contacts || [])
     .filter(c => !query || (c.nickname || '').toLowerCase().includes(query) || c.id.includes(query))
     .sort((a, b) => {
@@ -66,6 +105,10 @@ export async function renderContactsSidebar() {
     });
 
   if (!contacts.length) {
+    if (ownId && ownMatch) {
+      notifyHostUnreadCount();
+      return;
+    }
     const empty = document.createElement('div');
     empty.style.padding = '28px 18px';
     empty.style.textAlign = 'center';
@@ -275,17 +318,23 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     return;
   }
 
-  const contact = findContact(state.activePeerId);
-  const displayName = (contact && contact.nickname) || `Contact ${state.activePeerId.slice(0, 6)}`;
+  const selfConversation = isSelfConversation();
+  const contact = selfConversation ? null : findContact(state.activePeerId);
+  const ownProfile = selfConversation && state.wallet ? (state.wallet.profile || {}) : null;
+  const displayName = selfConversation
+    ? (ownProfile.nickname || 'Your messages')
+    : ((contact && contact.nickname) || `Contact ${state.activePeerId.slice(0, 6)}`);
   const renderPeerSnapshot = state.activePeerId;
   const threadMsgs = await getPeerMessages(renderPeerSnapshot);
   if (state.activePeerId !== renderPeerSnapshot) return;
 
   titleEl.textContent = displayName;
   syncActivePeerMetaUI();
-  setAvatarContent(avatarEl, contact && contact.avatar, displayName);
-  avatarEl.style.cursor = 'pointer';
-  avatarEl.onclick = () => actions.openContactInfo();
+  setAvatarContent(avatarEl, selfConversation ? ownProfile.avatar : (contact && contact.avatar), displayName);
+  avatarEl.style.cursor = selfConversation ? 'default' : 'pointer';
+  avatarEl.onclick = selfConversation ? null : () => actions.openContactInfo();
+  document.getElementById('btnVoiceCall').disabled = selfConversation;
+  document.getElementById('btnVideoCall').disabled = selfConversation;
 
   if (!threadMsgs.length) {
     revokeAllObjectUrls();
