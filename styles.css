@@ -3742,6 +3742,7 @@ body {
   content: ''; position: absolute; inset: 0; border-radius: 10px;
   background: rgba(235, 242, 245, .58); pointer-events: none; z-index: 5;
 }
+.wa-editor-box { flex-direction: column; align-items: stretch; }
 .wa-editor-box .wa-reply-bar {
   position: relative; inset: auto; width: 100%; margin: 0 0 6px;
   border: 0; border-left: 3px solid var(--wa-accent-dark); border-radius: 8px;
