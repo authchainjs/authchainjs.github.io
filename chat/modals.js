@@ -29,8 +29,8 @@ import {
   deleteMessageLocal,
   deleteMessagesLocal,
   restoreMessageFromStorage
-} from './storage.js?v=20261211-message-features';
-import { renderContactsSidebar, renderThread, selectPeer } from './ui.js?v=20261211-message-features';
+} from './storage.js?v=20261211-message-features-2';
+import { renderContactsSidebar, renderThread, selectPeer } from './ui.js?v=20261211-message-features-2';
 
 export function parsePeerInput(raw) {
   const clean = String(raw || '').trim();
