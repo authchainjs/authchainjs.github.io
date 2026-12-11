@@ -3806,6 +3806,91 @@ body {
   background: transparent;
 }
 .wa-editor-box .wa-reply-bar-close { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; }
+.wa-editor-box .wa-reply-bar.has-media {
+  justify-content: space-between;
+  gap: 10px;
+}
+.wa-editor-box .wa-reply-bar.has-media .wa-reply-bar-content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.wa-editor-box .wa-reply-bar.has-media .wa-reply-bar-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wa-reply-media-label-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  flex: 0 0 16px;
+  font-size: 14px;
+  line-height: 1;
+}
+.wa-reply-media-thumb {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+  overflow: visible;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wa-reply-media-thumb.is-image {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.wa-reply-media-thumb.is-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 0;
+  border-radius: 0;
+}
+.wa-reply-media-thumb.is-video {
+  background: #263238;
+  border-radius: 4px;
+  color: #ffffff;
+}
+.wa-reply-video-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .35);
+  color: #ffffff;
+  font-size: 13px;
+}
+.wa-reply-media-thumb .wa-reply-bar-close {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .9);
+  border-radius: 50%;
+  background: rgba(30, 41, 59, .88);
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+}
+.wa-reply-media-thumb .wa-reply-bar-close:hover {
+  background: #111827;
+}
+.wa-editor-box .wa-reply-bar.has-media .wa-reply-media-thumb.is-image .wa-reply-bar-close {
+  top: -6px;
+  right: -6px;
+}
 
 .wa-message-row {
   user-select: none;
