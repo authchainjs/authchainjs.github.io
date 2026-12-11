@@ -18,6 +18,7 @@ import {
   notifyHostUnreadCount,
   peerTypingState,
   pendingReadReceipts,
+  pinnedMessagesByPeer,
   renderedBubbles,
   resolvePeerPublicKey,
   revokeObjectUrlForMessage,
@@ -271,6 +272,19 @@ export async function getPeerMessages(peerId) {
   return list;
 }
 
+export async function getPinnedMessages(peerId) {
+  if (pinnedMessagesByPeer.has(peerId)) return pinnedMessagesByPeer.get(peerId);
+  const rawMessages = await WalletStore.messages.listByPeer(peerId);
+  const restored = await Promise.all(rawMessages
+    .filter(message => message && message.kind !== 'call')
+    .map(message => decryptMessageFromStorage(message, peerId, { metadataOnly: true }).catch(() => null)));
+  const pinned = restored
+    .filter(message => message && Number(message.pinnedAt) > 0)
+    .sort((a, b) => b.pinnedAt - a.pinnedAt);
+  pinnedMessagesByPeer.set(peerId, pinned);
+  return pinned;
+}
+
 export async function loadOlderMessages(peerId) {
   if (!peerId || loadingOlderPeers.has(peerId) || !threadHasMoreByPeer.get(peerId)) return;
   loadingOlderPeers.add(peerId);
@@ -516,6 +530,7 @@ export async function clearConversation(peerId) {
     ephemeralEncryptedMedia.delete(m.msgId);
   }
   threadMessagesCache.delete(peerId);
+  pinnedMessagesByPeer.delete(peerId);
   threadHasMoreByPeer.delete(peerId);
   lastMsgByPeer.delete(peerId);
   unreadCountByPeer.delete(peerId);
@@ -562,6 +577,7 @@ export async function deleteMessagesLocal(msgIds, peerIdHint = '') {
   }));
 
   for (const pid of affectedPeers) {
+    pinnedMessagesByPeer.delete(pid);
     if (!lastMsgByPeer.has(pid)) {
       try {
         const summary = await WalletStore.messages.getPeerSummary(pid);
