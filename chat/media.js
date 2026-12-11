@@ -580,7 +580,7 @@ export async function compressVideoForTransfer(file) {
   const id = `video_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   let worker = null;
   try {
-    worker = new Worker('./media/video-compressor.worker.js?v=20261211');
+    worker = new Worker('./media/video-compressor.worker.js');
     const result = await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error('Video processing timed out.')), 15 * 60 * 1000);
       worker.onmessage = (event) => {
