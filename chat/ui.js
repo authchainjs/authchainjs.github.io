@@ -500,7 +500,7 @@ async function scrollToQuotedMessage(listEl, targetMsgId) {
     bubble.classList.remove('wa-highlight-flash');
     void bubble.offsetWidth;
     bubble.classList.add('wa-highlight-flash');
-    setTimeout(() => bubble.classList.remove('wa-highlight-flash'), 1400);
+    setTimeout(() => bubble.classList.remove('wa-highlight-flash'), 2600);
   }
 }
 
