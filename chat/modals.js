@@ -1611,7 +1611,6 @@ export function openConversationMediaModal(peerId, contactName = '') {
           const img = document.createElement('img');
           img.className = 'wa-mg-square-thumb hidden';
           img.alt = entry.fileName;
-          img.loading = 'lazy';
           img.referrerPolicy = 'no-referrer';
 
           const fallback = document.createElement('div');
