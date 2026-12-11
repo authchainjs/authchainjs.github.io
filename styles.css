@@ -3447,52 +3447,40 @@ body {
 .wa-info-notes-box {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 .wa-info-notes-input {
   width: 100%;
-  min-height: 76px;
-  padding: 10px 12px;
-  border: 1px solid #d1d7db;
-  border-radius: 10px;
-  background: #ffffff;
+  min-height: 88px;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid #cbd5e1;
+  border-radius: 8px 8px 2px 2px;
+  background: #f1f5f9;
   color: #111b21;
   font-family: inherit;
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.5;
   resize: vertical;
   box-sizing: border-box;
+  transition: background .15s ease, border-color .15s ease;
 }
 .wa-info-notes-input:focus {
   outline: none;
-  border-color: #008069;
-  box-shadow: 0 0 0 2px rgba(0, 128, 105, 0.14);
+  border-bottom: 2px solid #008069;
+  background: #f8fafc;
 }
 .wa-info-notes-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-end;
+  min-height: 18px;
+  padding: 0 2px;
 }
 .wa-info-notes-status {
-  font-size: 12px;
+  font-size: 11px;
   color: #008069;
   min-height: 16px;
-}
-.wa-info-notes-save {
-  min-height: 36px;
-  padding: 6px 14px;
-  border-radius: 8px;
-  border: 1px solid #d1d7db;
-  background: #f8fafc;
-  color: #111b21;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.wa-info-notes-save:hover {
-  background: #eef2f6;
 }
 
 
