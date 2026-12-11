@@ -52,8 +52,8 @@ import {
   setPeerTyping,
   notifyLocalTypingActivity,
   stopLocalTyping
-} from './storage.js?v=20261211-message-features-2';
-import { renderContactsSidebar, renderThread, selectPeer, updateJumpButton } from './ui.js?v=20261211-message-features-2';
+} from './storage.js?v=20261211-message-features-3';
+import { renderContactsSidebar, renderThread, selectPeer, updateJumpButton } from './ui.js?v=20261211-message-features-3';
 
 function sanitizeReplyToPayload(rawReply) {
   if (!rawReply || typeof rawReply !== 'object') return null;
