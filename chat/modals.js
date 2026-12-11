@@ -1980,6 +1980,16 @@ export function openContactInfo() {
     mediaBtn.onclick = () => openConversationMediaModal(peerId, name);
     card.appendChild(mediaBtn);
 
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'wa-modal-btn danger';
+    clearBtn.textContent = 'Clear conversation';
+    clearBtn.onclick = async () => {
+      closeOverlay();
+      await clearConversation(peerId);
+    };
+    card.appendChild(clearBtn);
+
     openOverlay(card);
     return;
   }
