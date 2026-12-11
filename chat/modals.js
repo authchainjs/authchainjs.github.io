@@ -2511,7 +2511,7 @@ async function forwardMessageToPeer(message, targetPeerId) {
   await actions.queueAndSendMessage(message.kind, payload);
 }
 
-function openForwardMessagePicker(message) {
+export function openForwardMessagePicker(message) {
   const card = document.createElement('div');
   const title = document.createElement('div');
   title.className = 'wa-info-label';
