@@ -71,6 +71,9 @@ function appendMessageText(container, value) {
       } else {
         const link = document.createElement('a');
         link.className = 'wa-message-link';
+        link.style.color = 'var(--wa-accent-dark)';
+        link.style.textDecoration = 'underline';
+        link.style.overflowWrap = 'anywhere';
         link.href = parsed.href;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
