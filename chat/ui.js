@@ -428,6 +428,8 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
   syncComposerActionButtons();
 
   if (!hasTarget) {
+    const pinnedBar = document.getElementById('pinnedMessageBar');
+    if (pinnedBar) { pinnedBar.textContent = ''; pinnedBar.classList.add('hidden'); }
     revokeAllObjectUrls();
     titleEl.textContent = 'Your messages';
     metaEl.textContent = 'Choose or start a conversation';
