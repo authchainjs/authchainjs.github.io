@@ -4093,10 +4093,12 @@ body {
 .wa-capture-modes {
   position: absolute;
   z-index: 4;
-  left: 18px;
-  bottom: max(112px, calc(env(safe-area-inset-bottom) + 104px));
+  left: 50%;
+  bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 18px;
   padding: 10px 15px;
   border-radius: 28px;
@@ -4131,7 +4133,7 @@ body {
   position: absolute;
   z-index: 4;
   left: 50%;
-  bottom: max(24px, calc(env(safe-area-inset-bottom) + 14px));
+  bottom: max(96px, calc(env(safe-area-inset-bottom) + 90px));
   transform: translateX(-50%);
   width: 78px;
   height: 78px;
