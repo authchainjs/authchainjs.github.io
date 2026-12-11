@@ -815,7 +815,7 @@ export function selectPeer(id) {
   document.getElementById('chatWorkspace').setAttribute('data-mobile-view', 'thread');
   renderContactsSidebar();
   renderThread();
-  if (state.client && state.client.isConnected()) {
+  if (!isSelfConversation() && state.client && state.client.isConnected()) {
     state.client.checkPresence([state.activePeerId]);
     if (!state.client.isPeerOpen(state.activePeerId) && peerPresence.get(state.activePeerId)) {
       actions.maybeConnectToPeer(state.activePeerId).catch(() => {});
