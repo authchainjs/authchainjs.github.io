@@ -247,6 +247,75 @@ export function openImageViewer(src, title = 'Image') {
   closeBtn.focus();
 }
 
+export function openVideoViewer(src, title = 'Video') {
+  if (!src) return;
+  closeImageViewer();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'waImageLightbox';
+  overlay.className = 'wa-lightbox-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', title || 'Video player');
+
+  const video = document.createElement('video');
+  const closePlayer = () => {
+    try { video.pause(); } catch (_) {}
+    closeImageViewer();
+  };
+
+  const bar = document.createElement('div');
+  bar.className = 'wa-lightbox-bar';
+
+  const titleEl = document.createElement('div');
+  titleEl.className = 'wa-lightbox-title';
+  titleEl.textContent = title || 'Video';
+
+  const actionsEl = document.createElement('div');
+  actionsEl.className = 'wa-lightbox-actions';
+
+  const dlBtn = document.createElement('a');
+  dlBtn.className = 'wa-lightbox-btn';
+  dlBtn.href = src;
+  dlBtn.download = WalletStore.sanitizeFileName(title || 'video', 'video');
+  dlBtn.rel = 'noopener noreferrer';
+  dlBtn.title = 'Download video';
+  dlBtn.setAttribute('aria-label', 'Download video');
+  dlBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'wa-lightbox-btn';
+  closeBtn.title = 'Close';
+  closeBtn.setAttribute('aria-label', 'Close video player');
+  closeBtn.textContent = '✕';
+  closeBtn.onclick = closePlayer;
+
+  actionsEl.appendChild(dlBtn);
+  actionsEl.appendChild(closeBtn);
+  bar.appendChild(titleEl);
+  bar.appendChild(actionsEl);
+
+  const stage = document.createElement('div');
+  stage.className = 'wa-lightbox-stage';
+  stage.addEventListener('click', (e) => {
+    if (e.target === stage) closePlayer();
+  });
+
+  video.className = 'wa-lightbox-img';
+  video.src = src;
+  video.controls = true;
+  video.playsInline = true;
+  video.autoplay = true;
+  video.addEventListener('click', (e) => e.stopPropagation());
+
+  stage.appendChild(video);
+  overlay.appendChild(bar);
+  overlay.appendChild(stage);
+  document.body.appendChild(overlay);
+  closeBtn.focus();
+}
+
 function openMediaPreviewModal({ kind, blob, fileName, mimeType }) {
   const objectUrl = URL.createObjectURL(blob);
   const cleanupUrl = () => {

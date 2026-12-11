@@ -480,12 +480,26 @@
             const x = B64U_COORD_RE.test(String(item.x || '')) ? String(item.x) : ''
             const y = B64U_COORD_RE.test(String(item.y || '')) ? String(item.y) : ''
             const status = item.status === 'blocked' ? 'blocked' : 'accepted'
+            const rawLinks = item.links && typeof item.links === 'object' && !Array.isArray(item.links) ? item.links : {}
+            const pinned = item.pinned === true
+            const rawPinnedAt = Number(item.pinnedAt)
+            const pinnedAt = pinned && Number.isFinite(rawPinnedAt) && rawPinnedAt > 0 ? Math.floor(rawPinnedAt) : 0
             out.push({
                 id,
                 x,
                 y,
                 nickname: cleanText(item.nickname || '', 80),
                 avatar: sanitizeAvatarUrl(item.avatar || ''),
+                bio: cleanText(item.bio || '', 300),
+                publicEmail: cleanText(item.publicEmail || '', 120),
+                links: {
+                    website: sanitizeHttpUrl(rawLinks.website || '', 256),
+                    github: sanitizeHttpUrl(rawLinks.github || '', 256),
+                    social: sanitizeHttpUrl(rawLinks.social || '', 256)
+                },
+                pinned,
+                pinnedAt,
+                notes: cleanText(item.notes || '', 1000),
                 status,
                 addedAt: isSafeString(item.addedAt, 64) ? item.addedAt : new Date().toISOString()
             })
@@ -1280,10 +1294,27 @@
     }
 
     /**
-     * Project a message record into lightweight media metadata without retaining Blobs or encrypted chunks.
+     * Project a message record into lightweight media (and optional text) metadata without retaining Blobs or encrypted chunks.
      */
-    function projectMediaMetadata(msg) {
-        if (!msg || !['audio', 'video', 'file'].includes(msg.kind)) return null
+    function projectMediaMetadata(msg, includeText = false) {
+        if (!msg) return null
+        if (msg.kind === 'text') {
+            if (!includeText) return null
+            return {
+                msgId: msg.msgId,
+                peerId: msg.peerId,
+                direction: msg.direction,
+                kind: 'text',
+                text: typeof msg.text === 'string' ? msg.text : '',
+                createdAt: Number.isFinite(msg.createdAt) ? msg.createdAt : 0,
+                hasBlob: false,
+                blobSize: 0,
+                storageVersion: msg.storageVersion || 0,
+                storageIv: msg.storageIv || null,
+                storageCiphertext: msg.storageCiphertext || null
+            }
+        }
+        if (!['audio', 'video', 'file'].includes(msg.kind)) return null
         const hasEncryptedBlob = Array.isArray(msg.storageBlobChunks) && msg.storageBlobChunks.length > 0
         const rawBlobSize = (typeof Blob !== 'undefined' && msg.blob instanceof Blob) ? msg.blob.size : 0
         const rawBlobType = (typeof Blob !== 'undefined' && msg.blob instanceof Blob) ? msg.blob.type : ''
@@ -1293,6 +1324,7 @@
             peerId: msg.peerId,
             direction: msg.direction,
             kind: msg.kind,
+            text: typeof msg.text === 'string' ? msg.text : '',
             fileName: msg.fileName || '',
             mimeType: resolvedMime,
             dataUrl: msg.dataUrl || '',
@@ -1306,9 +1338,9 @@
     }
 
     /**
-     * List lightweight media metadata entries for one peer in reverse chronological order without loading Blob chunks.
+     * List lightweight media (and optional text) metadata entries for one peer in reverse chronological order without loading Blob chunks.
      */
-    async function dbListMediaMetadataByPeer(peerId) {
+    async function dbListMediaMetadataByPeer(peerId, { includeText = false } = {}) {
         const db = await openDb()
         return new Promise((resolve, reject) => {
             const tx = db.transaction('messages', 'readonly')
@@ -1319,7 +1351,7 @@
                 req.onsuccess = () => {
                     const all = (req.result || []).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
                     for (const val of all) {
-                        const meta = projectMediaMetadata(val)
+                        const meta = projectMediaMetadata(val, includeText)
                         if (meta) items.push(meta)
                     }
                     resolve(items)
@@ -1336,7 +1368,7 @@
                     resolve(items)
                     return
                 }
-                const meta = projectMediaMetadata(cursor.value)
+                const meta = projectMediaMetadata(cursor.value, includeText)
                 if (meta) items.push(meta)
                 cursor.continue()
             }
@@ -2075,7 +2107,7 @@
             listAll: () => dbGetAll('messages'),
             listByPeer: (peerId) => dbGetByIndex('messages', 'peerId', peerId),
             listRecentByPeer: (peerId, limit = 50, beforeCreatedAt = null, excludeIds = null) => dbListRecentMessages(peerId, limit, beforeCreatedAt, excludeIds),
-            listMediaMetadataByPeer: (peerId) => dbListMediaMetadataByPeer(peerId),
+            listMediaMetadataByPeer: (peerId, opts) => dbListMediaMetadataByPeer(peerId, opts),
             getPeerSummary: (peerId) => dbGetPeerSummary(peerId),
             markInboundRead: (peerId) => dbMarkPeerInboundRead(peerId),
             remove: (msgId) => dbDelete('messages', msgId),

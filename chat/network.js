@@ -382,17 +382,8 @@ export async function queueAndSendMessage(kind, payloadFields) {
 }
 
 async function initiateCallToPeer(targetId) {
-  const profPkg = await WalletStore.buildSignedProfilePackage(
-    state.keyBundle.signingKey,
-    state.wallet,
-    ['nickname', 'avatar'],
-    'authchain-p2p'
-  );
-  state.client.sendCallRequest(targetId, {
-    profile: profPkg.filteredProfile,
-    profileText: profPkg.profileText,
-    profileSignature: profPkg.profileSignature
-  });
+  const ownProfile = await buildOwnProfilePayload();
+  state.client.sendCallRequest(targetId, ownProfile);
 }
 
 export function clearPendingDial(normId) {
@@ -602,13 +593,30 @@ export async function enterMessengerWithBundle(bundle) {
         const peerPub = await resolvePeerPublicKey(fromId);
         let verifiedNick = (existing && existing.nickname) || `Contact ${fromId.slice(0, 6)}`;
         let verifiedAvatar = (existing && existing.avatar) || '';
+        let verifiedBio = (existing && existing.bio) || '';
+        let verifiedEmail = (existing && existing.publicEmail) || '';
+        let verifiedLinks = (existing && existing.links) || { website: '', github: '', social: '' };
         if (req.profileText && req.profileSignature) {
           const ok = await AuthChainClient.verifyPayload(peerPub, req.profileText, req.profileSignature);
           if (ok) {
             const parsed = JSON.parse(req.profileText);
             if (parsed && parsed.profile && (!parsed.id || String(parsed.id).toLowerCase() === fromId)) {
-              verifiedNick = WalletStore.cleanText(parsed.profile.nickname || '', 80) || verifiedNick;
-              verifiedAvatar = WalletStore.sanitizeAvatarUrl(parsed.profile.avatar || '') || verifiedAvatar;
+              const p = parsed.profile;
+              verifiedNick = WalletStore.cleanText(p.nickname || '', 80) || verifiedNick;
+              verifiedAvatar = WalletStore.sanitizeAvatarUrl(p.avatar || '') || verifiedAvatar;
+              if (Object.prototype.hasOwnProperty.call(p, 'bio')) {
+                verifiedBio = WalletStore.cleanText(p.bio || '', 300);
+              }
+              if (Object.prototype.hasOwnProperty.call(p, 'publicEmail')) {
+                verifiedEmail = WalletStore.cleanText(p.publicEmail || '', 120);
+              }
+              if (p.links && typeof p.links === 'object' && !Array.isArray(p.links)) {
+                verifiedLinks = {
+                  website: WalletStore.sanitizeHttpUrl(p.links.website || '', 256),
+                  github: WalletStore.sanitizeHttpUrl(p.links.github || '', 256),
+                  social: WalletStore.sanitizeHttpUrl(p.links.social || '', 256)
+                };
+              }
             }
           }
         }
@@ -624,7 +632,10 @@ export async function enterMessengerWithBundle(bundle) {
           x: peerPub.x,
           y: peerPub.y,
           nickname: verifiedNick,
-          avatar: verifiedAvatar
+          avatar: verifiedAvatar,
+          bio: verifiedBio,
+          publicEmail: verifiedEmail,
+          links: verifiedLinks
         };
         document.getElementById('incomingCallText').textContent = `${verifiedNick} wants to chat with you.`;
         document.getElementById('incomingCallBanner').classList.remove('hidden');

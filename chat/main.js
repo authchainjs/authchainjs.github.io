@@ -441,6 +441,43 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('focus', handleReturnToForeground);
 window.addEventListener('online', handleReturnToForeground);
 
+window.addEventListener('storage', async (ev) => {
+  if (ev.key && ev.key !== 'authchain_wallet_v1') return;
+  state.wallet = WalletStore.loadWallet();
+  if (!state.keyBundle || state.isManuallyLocked || !state.wallet.identity) return;
+  const selfName = (state.wallet.profile && state.wallet.profile.nickname) || 'My account';
+  const headerEl = document.getElementById('selfHeaderInfo');
+  if (headerEl) headerEl.textContent = selfName;
+  const avatarBox = document.getElementById('selfAvatarBox');
+  if (avatarBox) {
+    const safe = WalletStore.sanitizeAvatarUrl((state.wallet.profile && state.wallet.profile.avatar) || '');
+    avatarBox.textContent = '';
+    if (safe) {
+      const img = document.createElement('img');
+      img.src = safe;
+      img.alt = selfName;
+      img.referrerPolicy = 'no-referrer';
+      avatarBox.appendChild(img);
+    } else {
+      avatarBox.textContent = selfName.slice(0, 2).toUpperCase();
+    }
+  }
+  await renderContactsSidebar();
+  if (state.client) {
+    try {
+      const ownProfile = await buildOwnProfilePayload();
+      if (ownProfile && ownProfile.profileText) {
+        const targets = (state.wallet.contacts || [])
+          .filter(c => c.status === 'accepted' && state.client.isPeerOpen(c.id))
+          .map(c => c.id);
+        for (const pid of targets) {
+          state.client.sendChunkedEnvelope(pid, { type: 'profile', ...ownProfile }).catch(() => {});
+        }
+      }
+    } catch (_) {}
+  }
+});
+
 wireCallControls();
 wireMediaAndRecorderHandlers();
 

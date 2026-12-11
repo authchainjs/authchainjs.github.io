@@ -241,12 +241,23 @@ export function ensureContactInWallet(peerId, extra = {}) {
   state.wallet = WalletStore.loadWallet();
   const idx = state.wallet.contacts.findIndex(c => c.id === normId);
   if (idx === -1) {
+    const rawLinks = extra.links && typeof extra.links === 'object' ? extra.links : {};
     state.wallet.contacts.push({
       id: normId,
       x: extra.x || '',
       y: extra.y || '',
       nickname: WalletStore.cleanText(extra.nickname || '', 80) || `Contact ${normId.slice(0, 6)}`,
       avatar: WalletStore.sanitizeAvatarUrl(extra.avatar || ''),
+      bio: WalletStore.cleanText(extra.bio || '', 300),
+      publicEmail: WalletStore.cleanText(extra.publicEmail || '', 120),
+      links: {
+        website: WalletStore.sanitizeHttpUrl(rawLinks.website || '', 256),
+        github: WalletStore.sanitizeHttpUrl(rawLinks.github || '', 256),
+        social: WalletStore.sanitizeHttpUrl(rawLinks.social || '', 256)
+      },
+      pinned: false,
+      pinnedAt: 0,
+      notes: '',
       status: 'accepted',
       addedAt: new Date().toISOString()
     });
@@ -301,10 +312,11 @@ export function prefetchContactPublicKeys() {
 
 export async function buildOwnProfilePayload() {
   try {
+    state.wallet = WalletStore.loadWallet();
     const pkg = await WalletStore.buildSignedProfilePackage(
       state.keyBundle.signingKey,
       state.wallet,
-      ['nickname', 'avatar'],
+      ['nickname', 'avatar', 'bio', 'publicEmail', 'links'],
       'authchain-p2p'
     );
     return {
@@ -326,16 +338,33 @@ export async function applyPeerProfile(peerId, payload) {
   if (!ok) return null;
   const parsed = JSON.parse(payload.profileText);
   if (!parsed || !parsed.profile || (parsed.id && String(parsed.id).toLowerCase() !== normId)) return null;
-  const nickname = WalletStore.cleanText(parsed.profile.nickname || '', 80);
-  const avatar = WalletStore.sanitizeAvatarUrl(parsed.profile.avatar || '');
+  const rawProf = parsed.profile;
+  const nickname = WalletStore.cleanText(rawProf.nickname || '', 80);
+  const avatar = WalletStore.sanitizeAvatarUrl(rawProf.avatar || '');
+  const hasBio = Object.prototype.hasOwnProperty.call(rawProf, 'bio');
+  const bio = hasBio ? WalletStore.cleanText(rawProf.bio || '', 300) : undefined;
+  const hasEmail = Object.prototype.hasOwnProperty.call(rawProf, 'publicEmail');
+  const publicEmail = hasEmail ? WalletStore.cleanText(rawProf.publicEmail || '', 120) : undefined;
+  const hasLinks = Boolean(rawProf.links && typeof rawProf.links === 'object' && !Array.isArray(rawProf.links));
+  const links = hasLinks
+    ? {
+        website: WalletStore.sanitizeHttpUrl(rawProf.links.website || '', 256),
+        github: WalletStore.sanitizeHttpUrl(rawProf.links.github || '', 256),
+        social: WalletStore.sanitizeHttpUrl(rawProf.links.social || '', 256)
+      }
+    : undefined;
+
   state.wallet = WalletStore.loadWallet();
   const idx = state.wallet.contacts.findIndex(c => c.id === normId);
   if (idx >= 0) {
     if (nickname) state.wallet.contacts[idx].nickname = nickname;
     if (avatar) state.wallet.contacts[idx].avatar = avatar;
+    if (hasBio) state.wallet.contacts[idx].bio = bio;
+    if (hasEmail) state.wallet.contacts[idx].publicEmail = publicEmail;
+    if (hasLinks) state.wallet.contacts[idx].links = links;
     WalletStore.saveWallet(state.wallet);
   }
-  return { nickname, avatar };
+  return { nickname, avatar, bio, publicEmail, links };
 }
 
 export function syncCallButtons() {

@@ -3,7 +3,7 @@
  * @description New conversation / QR scanner modal, contact info modal with calls & safety number & lazy files, contact sharing, and message menus.
  */
 
-import { enterVideoFullscreen, openImageViewer } from './media.js';
+import { openImageViewer, openVideoViewer } from './media.js';
 import {
   SHARE_ICON_SVG,
   actions,
@@ -26,6 +26,7 @@ import {
   clearConversation,
   decryptMessageFromStorage,
   deleteMessageLocal,
+  deleteMessagesLocal,
   restoreMessageFromStorage
 } from './storage.js';
 import { renderContactsSidebar, renderThread, selectPeer } from './ui.js';
@@ -590,8 +591,22 @@ async function downloadConversationFileLazy(peerId, item, downloadBtn) {
 function formatMediaDateShort(ts) {
   if (!ts) return '';
   try {
-    return new Date(ts).toLocaleDateString([], { day: '2-digit', month: '2-digit', year: '2-digit' }) +
-      ' ' + formatShortTime(ts);
+    return new Date(ts).toLocaleDateString([], { day: '2-digit', month: '2-digit', year: '2-digit' });
+  } catch (_) {
+    return formatShortTime(ts);
+  }
+}
+
+function formatMediaDateFull(ts) {
+  if (!ts) return '';
+  try {
+    return new Date(ts).toLocaleString([], {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
   } catch (_) {
     return formatShortTime(ts);
   }
@@ -613,6 +628,27 @@ function getFileExtensionBadge(fileName, safeMime) {
   return 'DOC';
 }
 
+function extractSafeUrlsFromText(rawText) {
+  if (typeof rawText !== 'string' || !rawText) return [];
+  const matches = rawText.match(/(?:https?:\/\/|www\.)[^\s<>"'`]+/gi);
+  if (!matches || !matches.length) return [];
+  const seen = new Set();
+  const urls = [];
+  for (let raw of matches) {
+    raw = raw.replace(/[.,;!?:'"]+$/, '');
+    while (raw.endsWith(')') && (raw.match(/\(/g) || []).length < (raw.match(/\)/g) || []).length) {
+      raw = raw.slice(0, -1);
+    }
+    const candidate = /^www\./i.test(raw) ? `https://${raw}` : raw;
+    const safeUrl = WalletStore.sanitizeHttpUrl(candidate, 1024);
+    if (safeUrl && !seen.has(safeUrl)) {
+      seen.add(safeUrl);
+      urls.push(safeUrl);
+    }
+  }
+  return urls;
+}
+
 export function openConversationMediaModal(peerId, contactName = '') {
   if (!peerId) return;
   const contact = findContact(peerId);
@@ -621,7 +657,18 @@ export function openConversationMediaModal(peerId, contactName = '') {
   let isClosed = false;
   let userPickedTab = false;
   let activeTab = 'images';
-  let activeMediaEl = null;
+  let selectionMode = false;
+  const selectedKeys = new Set();
+  const galleryAudioEl = new Audio();
+  galleryAudioEl.preload = 'auto';
+  const SILENT_AUDIO_PRIMER = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+  const AUDIO_PLAY_ICON_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20 7 4"></polygon></svg>';
+  const AUDIO_PAUSE_ICON_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>';
+  let activeAudioKey = '';
+  let activeAudioEntry = null;
+  let audioPlaySeq = 0;
+  let isSeekingAudio = false;
+  let activeSheetCleanup = null;
   const cachedHrefs = new Map();
   const inflightLoads = new Map();
   let observer = null;
@@ -630,15 +677,16 @@ export function openConversationMediaModal(peerId, contactName = '') {
     { id: 'images', label: 'Imagens', empty: 'Nenhuma imagem compartilhada nesta conversa.' },
     { id: 'videos', label: 'Vídeos', empty: 'Nenhum vídeo compartilhado nesta conversa.' },
     { id: 'audio', label: 'Áudio', empty: 'Nenhum áudio compartilhado nesta conversa.' },
-    { id: 'documents', label: 'Documentos', empty: 'Nenhum documento compartilhado nesta conversa.' }
+    { id: 'documents', label: 'Documentos', empty: 'Nenhum documento compartilhado nesta conversa.' },
+    { id: 'links', label: 'Links', empty: 'Nenhum link compartilhado nesta conversa.' }
   ];
-  const buckets = { images: [], videos: [], audio: [], documents: [] };
+  const buckets = { images: [], videos: [], audio: [], documents: [], links: [] };
 
   const card = document.createElement('div');
   card.className = 'wa-media-gallery-modal';
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-modal', 'true');
-  card.setAttribute('aria-label', `Mídias de ${displayName}`);
+  card.setAttribute('aria-label', `Mídia, links e documentos de ${displayName}`);
 
   const header = document.createElement('header');
   header.className = 'wa-mg-header';
@@ -658,9 +706,17 @@ export function openConversationMediaModal(peerId, contactName = '') {
   titleEl.textContent = displayName;
   const subtitleEl = document.createElement('div');
   subtitleEl.className = 'wa-mg-subtitle';
-  subtitleEl.textContent = 'Mídia, áudios e documentos · carregando…';
+  subtitleEl.textContent = 'Mídia, links e documentos · carregando…';
   headerText.appendChild(titleEl);
   headerText.appendChild(subtitleEl);
+
+  const selectToggleBtn = document.createElement('button');
+  selectToggleBtn.type = 'button';
+  selectToggleBtn.className = 'wa-mg-header-text-btn hidden';
+  selectToggleBtn.textContent = 'Selecionar';
+  selectToggleBtn.onclick = () => {
+    enterSelectionMode();
+  };
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
@@ -670,9 +726,54 @@ export function openConversationMediaModal(peerId, contactName = '') {
   closeBtn.textContent = '✕';
   closeBtn.onclick = closeOverlay;
 
+  // Selection-mode contextual bar controls
+  const exitSelectBtn = document.createElement('button');
+  exitSelectBtn.type = 'button';
+  exitSelectBtn.className = 'wa-mg-icon-btn hidden';
+  exitSelectBtn.setAttribute('aria-label', 'Sair da seleção');
+  exitSelectBtn.title = 'Cancelar seleção';
+  exitSelectBtn.textContent = '✕';
+  exitSelectBtn.onclick = () => exitSelectionMode();
+
+  const selectCountEl = document.createElement('div');
+  selectCountEl.className = 'wa-mg-select-count hidden';
+  selectCountEl.textContent = '0 selecionado(s)';
+
+  const selectAllBtn = document.createElement('button');
+  selectAllBtn.type = 'button';
+  selectAllBtn.className = 'wa-mg-header-text-btn hidden';
+  selectAllBtn.textContent = 'Todos';
+  selectAllBtn.onclick = () => {
+    const list = buckets[activeTab] || [];
+    if (!list.length) return;
+    const allSelected = list.every(entry => selectedKeys.has(entry.key));
+    if (allSelected) {
+      list.forEach(entry => selectedKeys.delete(entry.key));
+    } else {
+      list.forEach(entry => selectedKeys.add(entry.key));
+    }
+    syncHeaderSelectionUI();
+    syncVisibleSelectionCheckmarks();
+  };
+
+  const deleteSelectedBtn = document.createElement('button');
+  deleteSelectedBtn.type = 'button';
+  deleteSelectedBtn.className = 'wa-mg-header-text-btn danger hidden';
+  deleteSelectedBtn.textContent = 'Excluir';
+  deleteSelectedBtn.onclick = () => {
+    const entries = getSelectedEntries();
+    if (!entries.length) return;
+    openDeleteConfirmSheet(entries);
+  };
+
   header.appendChild(backBtn);
   header.appendChild(headerText);
+  header.appendChild(selectToggleBtn);
   header.appendChild(closeBtn);
+  header.appendChild(exitSelectBtn);
+  header.appendChild(selectCountEl);
+  header.appendChild(selectAllBtn);
+  header.appendChild(deleteSelectedBtn);
   card.appendChild(header);
 
   const tabBar = document.createElement('div');
@@ -694,6 +795,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
       if (activeTab !== cat.id) {
         activeTab = cat.id;
         syncTabsUI();
+        syncHeaderSelectionUI();
         renderActiveTab();
       }
     };
@@ -711,11 +813,260 @@ export function openConversationMediaModal(peerId, contactName = '') {
   body.appendChild(loadingState);
   card.appendChild(body);
 
-  function stopActivePlayback(exceptEl = null) {
-    if (activeMediaEl && activeMediaEl !== exceptEl) {
-      try { activeMediaEl.pause(); } catch (_) {}
+  const audioBar = document.createElement('div');
+  audioBar.className = 'wa-mg-audio-bar hidden';
+  audioBar.setAttribute('aria-label', 'Reprodutor de áudio');
+
+  const audioBarPlayBtn = document.createElement('button');
+  audioBarPlayBtn.type = 'button';
+  audioBarPlayBtn.className = 'wa-mg-audio-bar-btn';
+  audioBarPlayBtn.setAttribute('aria-label', 'Reproduzir ou pausar áudio');
+  audioBarPlayBtn.innerHTML = AUDIO_PLAY_ICON_SVG;
+
+  const audioBarMain = document.createElement('div');
+  audioBarMain.className = 'wa-mg-audio-bar-main';
+
+  const audioBarTitle = document.createElement('div');
+  audioBarTitle.className = 'wa-mg-audio-bar-title';
+  audioBarTitle.textContent = 'Áudio';
+
+  const audioBarTrack = document.createElement('div');
+  audioBarTrack.className = 'wa-mg-audio-bar-track';
+
+  const audioBarRange = document.createElement('input');
+  audioBarRange.type = 'range';
+  audioBarRange.className = 'wa-mg-audio-bar-range';
+  audioBarRange.min = '0';
+  audioBarRange.max = '1000';
+  audioBarRange.value = '0';
+  audioBarRange.setAttribute('aria-label', 'Progresso da reprodução');
+
+  const audioBarTime = document.createElement('span');
+  audioBarTime.className = 'wa-mg-audio-bar-time';
+  audioBarTime.textContent = '0:00';
+
+  audioBarTrack.appendChild(audioBarRange);
+  audioBarTrack.appendChild(audioBarTime);
+  audioBarMain.appendChild(audioBarTitle);
+  audioBarMain.appendChild(audioBarTrack);
+
+  const audioBarCloseBtn = document.createElement('button');
+  audioBarCloseBtn.type = 'button';
+  audioBarCloseBtn.className = 'wa-mg-audio-bar-close';
+  audioBarCloseBtn.setAttribute('aria-label', 'Fechar reprodutor de áudio');
+  audioBarCloseBtn.textContent = '✕';
+
+  audioBar.appendChild(audioBarPlayBtn);
+  audioBar.appendChild(audioBarMain);
+  audioBar.appendChild(audioBarCloseBtn);
+  card.appendChild(audioBar);
+
+  function closeActionSheet() {
+    if (typeof activeSheetCleanup === 'function') {
+      const fn = activeSheetCleanup;
+      activeSheetCleanup = null;
+      fn();
     }
-    activeMediaEl = exceptEl;
+  }
+
+  function isRealAudioLoaded() {
+    return Boolean(galleryAudioEl.src && galleryAudioEl.src !== SILENT_AUDIO_PRIMER);
+  }
+
+  function syncAudioUiState() {
+    const hasTrack = Boolean(activeAudioKey && activeAudioEntry);
+    audioBar.classList.toggle('hidden', !hasTrack);
+    if (hasTrack) {
+      audioBarTitle.textContent = activeAudioEntry.fileName || 'Áudio';
+      const playing = isRealAudioLoaded() && !galleryAudioEl.paused && !galleryAudioEl.ended;
+      audioBarPlayBtn.innerHTML = playing ? AUDIO_PAUSE_ICON_SVG : AUDIO_PLAY_ICON_SVG;
+      audioBarPlayBtn.setAttribute('aria-label', playing ? 'Pausar áudio' : 'Reproduzir áudio');
+      const dur = Number.isFinite(galleryAudioEl.duration) && galleryAudioEl.duration > 0 ? galleryAudioEl.duration : 0;
+      const cur = Number.isFinite(galleryAudioEl.currentTime) ? galleryAudioEl.currentTime : 0;
+      if (!isSeekingAudio) {
+        audioBarRange.value = dur > 0 ? String(Math.round((cur / dur) * 1000)) : '0';
+      }
+      audioBarTime.textContent = dur > 0
+        ? `${formatAudioTime(cur)} / ${formatAudioTime(dur)}`
+        : formatAudioTime(cur);
+    }
+    body.querySelectorAll('.wa-mg-square-tile.is-audio').forEach((tile) => {
+      const key = tile.getAttribute('data-entry-key');
+      const isActive = hasTrack && key === activeAudioKey;
+      const isPlaying = isActive && isRealAudioLoaded() && !galleryAudioEl.paused && !galleryAudioEl.ended;
+      tile.classList.toggle('playing', isPlaying);
+      tile.classList.toggle('active-audio', isActive);
+      const iconBox = tile.querySelector('.wa-mg-audio-tile-icon');
+      if (iconBox) {
+        iconBox.innerHTML = isPlaying ? AUDIO_PAUSE_ICON_SVG : AUDIO_PLAY_ICON_SVG;
+      }
+      const corner = tile.querySelector('.wa-mg-square-corner.audio');
+      if (corner) {
+        if (isActive && isRealAudioLoaded()) {
+          const cur = Number.isFinite(galleryAudioEl.currentTime) ? galleryAudioEl.currentTime : 0;
+          corner.textContent = formatAudioTime(cur);
+        } else {
+          const defText = tile.getAttribute('data-default-corner') || '';
+          if (defText) corner.textContent = defText;
+        }
+      }
+    });
+  }
+
+  function stopActiveAudio() {
+    audioPlaySeq += 1;
+    try { galleryAudioEl.pause(); } catch (_) {}
+    galleryAudioEl.removeAttribute('src');
+    try { galleryAudioEl.load(); } catch (_) {}
+    activeAudioKey = '';
+    activeAudioEntry = null;
+    isSeekingAudio = false;
+    syncAudioUiState();
+  }
+
+  galleryAudioEl.addEventListener('loadedmetadata', () => {
+    if (!isRealAudioLoaded() || isClosed) return;
+    syncAudioUiState();
+  });
+  galleryAudioEl.addEventListener('timeupdate', () => {
+    if (!isRealAudioLoaded() || isClosed) return;
+    syncAudioUiState();
+  });
+  galleryAudioEl.addEventListener('play', () => {
+    if (!isRealAudioLoaded() || isClosed) return;
+    syncAudioUiState();
+  });
+  galleryAudioEl.addEventListener('pause', () => {
+    if (!isRealAudioLoaded() || isClosed) return;
+    syncAudioUiState();
+  });
+  galleryAudioEl.addEventListener('ended', () => {
+    if (!isRealAudioLoaded() || isClosed) return;
+    galleryAudioEl.currentTime = 0;
+    syncAudioUiState();
+  });
+  galleryAudioEl.addEventListener('error', () => {
+    if (!isRealAudioLoaded() || isClosed) return;
+    stopActiveAudio();
+    setToast('Não foi possível reproduzir este áudio.');
+    setTimeout(() => setToast(''), 2400);
+  });
+
+  audioBarPlayBtn.addEventListener('click', () => {
+    if (!activeAudioKey || !activeAudioEntry) return;
+    if (!isRealAudioLoaded()) {
+      playAudioEntry(activeAudioEntry);
+      return;
+    }
+    if (galleryAudioEl.paused) {
+      const p = galleryAudioEl.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          setToast('Não foi possível reproduzir este áudio.');
+          setTimeout(() => setToast(''), 2400);
+        });
+      }
+    } else {
+      galleryAudioEl.pause();
+    }
+    syncAudioUiState();
+  });
+
+  audioBarRange.addEventListener('pointerdown', () => { isSeekingAudio = true; });
+  audioBarRange.addEventListener('pointerup', () => { isSeekingAudio = false; });
+  audioBarRange.addEventListener('input', () => {
+    if (!isRealAudioLoaded()) return;
+    const dur = Number.isFinite(galleryAudioEl.duration) && galleryAudioEl.duration > 0 ? galleryAudioEl.duration : 0;
+    if (dur > 0) {
+      const nextTime = (Number(audioBarRange.value) / 1000) * dur;
+      galleryAudioEl.currentTime = nextTime;
+      audioBarTime.textContent = `${formatAudioTime(nextTime)} / ${formatAudioTime(dur)}`;
+    }
+  });
+  audioBarRange.addEventListener('change', () => { isSeekingAudio = false; });
+  audioBarCloseBtn.addEventListener('click', stopActiveAudio);
+
+  async function playAudioEntry(entry) {
+    if (!entry || !entry.hasMedia || isClosed) return;
+    if (activeAudioKey === entry.key && isRealAudioLoaded()) {
+      if (galleryAudioEl.paused) {
+        const resumeP = galleryAudioEl.play();
+        if (resumeP && typeof resumeP.catch === 'function') {
+          resumeP.catch(() => {
+            setToast('Não foi possível retomar este áudio.');
+            setTimeout(() => setToast(''), 2400);
+          });
+        }
+      } else {
+        galleryAudioEl.pause();
+      }
+      syncAudioUiState();
+      return;
+    }
+
+    const seq = ++audioPlaySeq;
+    activeAudioKey = entry.key;
+    activeAudioEntry = entry;
+    syncAudioUiState();
+
+    const cached = cachedHrefs.get(entry.item.msgId);
+    if (cached && cached.href) {
+      try {
+        galleryAudioEl.pause();
+        galleryAudioEl.src = cached.href;
+        galleryAudioEl.currentTime = 0;
+        const playPromise = galleryAudioEl.play();
+        syncAudioUiState();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            if (audioPlaySeq !== seq || isClosed) return;
+            stopActiveAudio();
+            setToast('Não foi possível reproduzir este áudio.');
+            setTimeout(() => setToast(''), 2400);
+          });
+        }
+      } catch (_) {
+        if (audioPlaySeq === seq && !isClosed) {
+          stopActiveAudio();
+          setToast('Não foi possível reproduzir este áudio.');
+          setTimeout(() => setToast(''), 2400);
+        }
+      }
+      return;
+    }
+
+    try {
+      galleryAudioEl.pause();
+      galleryAudioEl.src = SILENT_AUDIO_PRIMER;
+      const unlockPromise = galleryAudioEl.play();
+      if (unlockPromise && typeof unlockPromise.catch === 'function') {
+        unlockPromise.catch(() => {});
+      }
+    } catch (_) {}
+
+    try {
+      const res = await getCachedMediaUrl(entry.item);
+      if (isClosed || audioPlaySeq !== seq || activeAudioKey !== entry.key) return;
+      if (!res || !res.href) {
+        stopActiveAudio();
+        setToast('Áudio indisponível.');
+        setTimeout(() => setToast(''), 2200);
+        return;
+      }
+      galleryAudioEl.pause();
+      galleryAudioEl.src = res.href;
+      galleryAudioEl.currentTime = 0;
+      galleryAudioEl.load();
+      await galleryAudioEl.play();
+      if (isClosed || audioPlaySeq !== seq) return;
+      syncAudioUiState();
+    } catch (_) {
+      if (audioPlaySeq === seq && !isClosed) {
+        stopActiveAudio();
+        setToast('Não foi possível reproduzir este áudio.');
+        setTimeout(() => setToast(''), 2400);
+      }
+    }
   }
 
   function getCachedMediaUrl(item) {
@@ -743,6 +1094,83 @@ export function openConversationMediaModal(peerId, contactName = '') {
     return p;
   }
 
+  function totalAllItemsCount() {
+    return categories.reduce((sum, cat) => sum + buckets[cat.id].length, 0);
+  }
+
+  function updateHeaderSubtitle() {
+    const totalCount = totalAllItemsCount();
+    subtitleEl.textContent = totalCount === 1
+      ? 'Mídia, links e documentos · 1 item'
+      : `Mídia, links e documentos · ${totalCount} itens`;
+    selectToggleBtn.classList.toggle('hidden', selectionMode || (buckets[activeTab] || []).length === 0);
+  }
+
+  function getSelectedEntries() {
+    const found = [];
+    for (const cat of categories) {
+      for (const entry of buckets[cat.id]) {
+        if (selectedKeys.has(entry.key)) found.push(entry);
+      }
+    }
+    return found;
+  }
+
+  function syncHeaderSelectionUI() {
+    header.classList.toggle('selecting', selectionMode);
+    backBtn.classList.toggle('hidden', selectionMode);
+    headerText.classList.toggle('hidden', selectionMode);
+    closeBtn.classList.toggle('hidden', selectionMode);
+    selectToggleBtn.classList.toggle('hidden', selectionMode || (buckets[activeTab] || []).length === 0);
+
+    exitSelectBtn.classList.toggle('hidden', !selectionMode);
+    selectCountEl.classList.toggle('hidden', !selectionMode);
+    selectAllBtn.classList.toggle('hidden', !selectionMode);
+    deleteSelectedBtn.classList.toggle('hidden', !selectionMode);
+
+    if (selectionMode) {
+      const count = selectedKeys.size;
+      selectCountEl.textContent = count === 1 ? '1 selecionado' : `${count} selecionados`;
+      deleteSelectedBtn.disabled = count === 0;
+      const list = buckets[activeTab] || [];
+      const allSelected = list.length > 0 && list.every(e => selectedKeys.has(e.key));
+      selectAllBtn.textContent = allSelected ? 'Desmarcar' : 'Todos';
+    }
+  }
+
+  function syncVisibleSelectionCheckmarks() {
+    body.querySelectorAll('[data-entry-key]').forEach((el) => {
+      const key = el.getAttribute('data-entry-key');
+      const checked = selectionMode && selectedKeys.has(key);
+      el.classList.toggle('selected', checked);
+      el.classList.toggle('selecting-mode', selectionMode);
+      const box = el.querySelector('.wa-mg-check');
+      if (box) box.textContent = checked ? '✓' : '';
+    });
+  }
+
+  function enterSelectionMode(initialEntry = null) {
+    stopActiveAudio();
+    selectionMode = true;
+    if (initialEntry) selectedKeys.add(initialEntry.key);
+    syncHeaderSelectionUI();
+    syncVisibleSelectionCheckmarks();
+  }
+
+  function exitSelectionMode() {
+    selectionMode = false;
+    selectedKeys.clear();
+    syncHeaderSelectionUI();
+    syncVisibleSelectionCheckmarks();
+  }
+
+  function toggleSelection(entry) {
+    if (selectedKeys.has(entry.key)) selectedKeys.delete(entry.key);
+    else selectedKeys.add(entry.key);
+    syncHeaderSelectionUI();
+    syncVisibleSelectionCheckmarks();
+  }
+
   function syncTabsUI() {
     categories.forEach(cat => {
       const btn = tabButtons.get(cat.id);
@@ -762,9 +1190,296 @@ export function openConversationMediaModal(peerId, contactName = '') {
     }
   }
 
+  async function executeDeleteEntries(entries) {
+    const uniqueMsgIds = Array.from(new Set(entries.map(e => e.msgId).filter(Boolean)));
+    if (!uniqueMsgIds.length) return;
+    const msgIdSet = new Set(uniqueMsgIds);
+
+    stopActiveAudio();
+    await deleteMessagesLocal(uniqueMsgIds, peerId);
+    if (isClosed) return;
+
+    for (const id of uniqueMsgIds) {
+      const cached = cachedHrefs.get(id);
+      if (cached && cached.isTempObjectUrl && cached.href) {
+        try { URL.revokeObjectURL(cached.href); } catch (_) {}
+      }
+      cachedHrefs.delete(id);
+    }
+
+    for (const cat of categories) {
+      buckets[cat.id] = buckets[cat.id].filter(entry => !msgIdSet.has(entry.msgId));
+    }
+    selectedKeys.clear();
+    selectionMode = false;
+    updateHeaderSubtitle();
+    syncTabsUI();
+    syncHeaderSelectionUI();
+    renderActiveTab();
+    setToast(uniqueMsgIds.length === 1 ? 'Item excluído' : `${uniqueMsgIds.length} itens excluídos`);
+    setTimeout(() => setToast(''), 2200);
+  }
+
+  function openSheet(renderFn) {
+    closeActionSheet();
+    const backdrop = document.createElement('div');
+    backdrop.className = 'wa-mg-sheet-backdrop';
+    const sheet = document.createElement('div');
+    sheet.className = 'wa-mg-sheet';
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    backdrop.appendChild(sheet);
+
+    const dismiss = () => {
+      if (backdrop.parentNode) backdrop.remove();
+      if (activeSheetCleanup === dismiss) activeSheetCleanup = null;
+    };
+    activeSheetCleanup = dismiss;
+    backdrop.addEventListener('click', (ev) => {
+      if (ev.target === backdrop) dismiss();
+    });
+    renderFn(sheet, dismiss);
+    card.appendChild(backdrop);
+  }
+
+  function openDeleteConfirmSheet(entries) {
+    const uniqueCount = new Set(entries.map(e => e.msgId)).size;
+    const hasLinkOrCaption = entries.some(e => e.category === 'links');
+    openSheet((sheet, dismiss) => {
+      const title = document.createElement('div');
+      title.className = 'wa-mg-sheet-title';
+      title.textContent = uniqueCount === 1
+        ? 'Excluir item deste dispositivo?'
+        : `Excluir ${uniqueCount} itens deste dispositivo?`;
+
+      const desc = document.createElement('p');
+      desc.className = 'wa-mg-sheet-desc';
+      desc.textContent = hasLinkOrCaption
+        ? 'A mensagem correspondente será removida localmente do seu histórico.'
+        : 'Os arquivos selecionados serão removidos do seu histórico local.';
+
+      const actionsRow = document.createElement('div');
+      actionsRow.className = 'wa-mg-sheet-confirm-actions';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'wa-mg-sheet-btn';
+      cancelBtn.textContent = 'Cancelar';
+      cancelBtn.onclick = dismiss;
+
+      const confirmBtn = document.createElement('button');
+      confirmBtn.type = 'button';
+      confirmBtn.className = 'wa-mg-sheet-btn danger-solid';
+      confirmBtn.textContent = 'Excluir';
+      confirmBtn.onclick = async () => {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'Excluindo…';
+        try {
+          await executeDeleteEntries(entries);
+          dismiss();
+        } catch (_) {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = 'Excluir';
+          setToast('Não foi possível excluir.');
+          setTimeout(() => setToast(''), 2200);
+        }
+      };
+
+      actionsRow.appendChild(cancelBtn);
+      actionsRow.appendChild(confirmBtn);
+      sheet.appendChild(title);
+      sheet.appendChild(desc);
+      sheet.appendChild(actionsRow);
+    });
+  }
+
+  function openInfoSheet(entry) {
+    openSheet((sheet, dismiss) => {
+      const title = document.createElement('div');
+      title.className = 'wa-mg-sheet-title';
+      title.textContent = 'Informações';
+
+      const infoList = document.createElement('div');
+      infoList.className = 'wa-mg-info-rows';
+      const addInfoRow = (label, value) => {
+        if (!value) return;
+        const row = document.createElement('div');
+        row.className = 'wa-mg-info-item';
+        const lEl = document.createElement('span');
+        lEl.className = 'wa-mg-info-k';
+        lEl.textContent = label;
+        const vEl = document.createElement('span');
+        vEl.className = 'wa-mg-info-v';
+        vEl.textContent = value;
+        row.appendChild(lEl);
+        row.appendChild(vEl);
+        infoList.appendChild(row);
+      };
+
+      const catNames = {
+        images: 'Imagem',
+        videos: 'Vídeo',
+        audio: 'Áudio',
+        documents: 'Documento',
+        links: 'Link compartilhado'
+      };
+      addInfoRow(entry.category === 'links' ? 'URL' : 'Arquivo', entry.category === 'links' ? entry.url : entry.fileName);
+      addInfoRow('Categoria', catNames[entry.category] || 'Arquivo');
+      if (entry.category !== 'links') {
+        addInfoRow('Tipo MIME', entry.safeMime || 'Desconhecido');
+        addInfoRow('Tamanho', entry.sizeText || '—');
+      }
+      addInfoRow(
+        'Origem',
+        entry.item.direction === 'out' ? 'Enviado por você' : `Recebido de ${displayName}`
+      );
+      addInfoRow('Data e hora', formatMediaDateFull(entry.item.createdAt));
+      if (entry.item.text && entry.item.text.trim()) {
+        addInfoRow(entry.category === 'links' ? 'Mensagem' : 'Legenda', entry.item.text.trim());
+      }
+
+      const closeInfoBtn = document.createElement('button');
+      closeInfoBtn.type = 'button';
+      closeInfoBtn.className = 'wa-mg-sheet-btn';
+      closeInfoBtn.textContent = 'Fechar';
+      closeInfoBtn.onclick = dismiss;
+
+      sheet.appendChild(title);
+      sheet.appendChild(infoList);
+      sheet.appendChild(closeInfoBtn);
+    });
+  }
+
+  function openItemContextMenu(entry) {
+    openSheet((sheet, dismiss) => {
+      const head = document.createElement('div');
+      head.className = 'wa-mg-sheet-head';
+      const title = document.createElement('div');
+      title.className = 'wa-mg-sheet-title';
+      title.textContent = entry.category === 'links' ? (entry.host || entry.url) : entry.fileName;
+      const sub = document.createElement('div');
+      sub.className = 'wa-mg-sheet-sub';
+      sub.textContent = entry.metaText;
+      head.appendChild(title);
+      head.appendChild(sub);
+      sheet.appendChild(head);
+
+      const addBtn = (label, onClick, extraClass = '') => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `wa-mg-sheet-item ${extraClass}`.trim();
+        b.textContent = label;
+        b.onclick = () => onClick(b);
+        sheet.appendChild(b);
+        return b;
+      };
+
+      addBtn('Ver informações', () => {
+        openInfoSheet(entry);
+      });
+
+      if (entry.category === 'links') {
+        addBtn('Copiar link', () => {
+          dismiss();
+          copyText(entry.url, 'Link copiado');
+        });
+      } else if (entry.hasMedia) {
+        addBtn('Baixar arquivo', (btn) => {
+          downloadConversationFileLazy(peerId, entry.item, btn).then(dismiss);
+        });
+      }
+
+      addBtn('Selecionar', () => {
+        dismiss();
+        enterSelectionMode(entry);
+      });
+
+      addBtn('Excluir', () => {
+        openDeleteConfirmSheet([entry]);
+      }, 'danger');
+
+      addBtn('Cancelar', dismiss, 'cancel');
+    });
+  }
+
+  function bindTileGestures(el, entry, onShortTap) {
+    let pressTimer = null;
+    let longPressed = false;
+    let startX = 0;
+    let startY = 0;
+
+    const clearTimer = () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    };
+
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      longPressed = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      clearTimer();
+      pressTimer = setTimeout(() => {
+        pressTimer = null;
+        longPressed = true;
+        if (selectionMode) {
+          toggleSelection(entry);
+        } else {
+          openItemContextMenu(entry);
+        }
+      }, 450);
+    });
+
+    el.addEventListener('pointermove', (e) => {
+      if (!pressTimer) return;
+      if (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10) {
+        clearTimer();
+      }
+    });
+
+    el.addEventListener('pointerup', clearTimer);
+    el.addEventListener('pointercancel', clearTimer);
+    el.addEventListener('pointerleave', clearTimer);
+
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      clearTimer();
+      if (selectionMode) toggleSelection(entry);
+      else openItemContextMenu(entry);
+    });
+
+    el.addEventListener('click', (e) => {
+      if (longPressed) {
+        longPressed = false;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (selectionMode) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleSelection(entry);
+        return;
+      }
+      if (typeof onShortTap === 'function') {
+        onShortTap(e);
+      }
+    });
+  }
+
+  function createSelectionBadge() {
+    const check = document.createElement('span');
+    check.className = 'wa-mg-check';
+    check.setAttribute('aria-hidden', 'true');
+    return check;
+  }
+
   function renderActiveTab() {
     disconnectObserver();
-    stopActivePlayback(null);
+    stopActiveAudio();
     body.textContent = '';
 
     const catMeta = categories.find(c => c.id === activeTab) || categories[0];
@@ -778,29 +1493,9 @@ export function openConversationMediaModal(peerId, contactName = '') {
       return;
     }
 
-    if (activeTab === 'images') {
+    if (activeTab === 'images' || activeTab === 'videos' || activeTab === 'audio') {
       const grid = document.createElement('div');
-      grid.className = 'wa-mg-image-grid';
-
-      const loadImageCard = async (entry, imgEl, fallbackEl) => {
-        if (!entry.hasMedia || isClosed) return;
-        try {
-          const res = await getCachedMediaUrl(entry.item);
-          if (!res || isClosed || !imgEl.isConnected) return;
-          imgEl.onload = () => {
-            if (!imgEl.isConnected) return;
-            imgEl.classList.remove('hidden');
-            fallbackEl.classList.add('hidden');
-          };
-          imgEl.onerror = () => {
-            if (!fallbackEl.isConnected) return;
-            fallbackEl.textContent = 'Imagem indisponível';
-          };
-          imgEl.src = res.href;
-        } catch (_) {
-          if (fallbackEl.isConnected) fallbackEl.textContent = 'Erro ao carregar';
-        }
-      };
+      grid.className = 'wa-mg-square-grid';
 
       if (typeof IntersectionObserver !== 'undefined') {
         observer = new IntersectionObserver((entries) => {
@@ -812,243 +1507,210 @@ export function openConversationMediaModal(peerId, contactName = '') {
               target._loadThumb();
             }
           });
-        }, { root: body, rootMargin: '160px' });
+        }, { root: body, rootMargin: '180px' });
       }
 
       list.forEach((entry) => {
-        const tile = document.createElement('div');
-        tile.className = 'wa-mg-image-card';
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = `wa-mg-square-tile is-${activeTab}`;
+        tile.setAttribute('data-entry-key', entry.key);
 
-        const imgBtn = document.createElement('button');
-        imgBtn.type = 'button';
-        imgBtn.className = 'wa-mg-image-trigger';
-        imgBtn.setAttribute('aria-label', `Abrir imagem ${entry.fileName}`);
+        if (activeTab === 'images') {
+          tile.setAttribute('aria-label', `Imagem ${entry.fileName}`);
+          const img = document.createElement('img');
+          img.className = 'wa-mg-square-thumb hidden';
+          img.alt = entry.fileName;
+          img.loading = 'lazy';
+          img.referrerPolicy = 'no-referrer';
 
-        const img = document.createElement('img');
-        img.className = 'wa-mg-image-thumb hidden';
-        img.alt = entry.fileName;
-        img.loading = 'lazy';
-        img.referrerPolicy = 'no-referrer';
+          const fallback = document.createElement('div');
+          fallback.className = 'wa-mg-square-fallback';
+          fallback.textContent = entry.hasMedia ? '' : 'Indisponível';
 
-        const fallback = document.createElement('div');
-        fallback.className = 'wa-mg-image-fallback';
-        fallback.textContent = entry.hasMedia ? 'Carregando…' : 'Indisponível';
+          tile.appendChild(img);
+          tile.appendChild(fallback);
+          tile.appendChild(createSelectionBadge());
 
-        imgBtn.appendChild(img);
-        imgBtn.appendChild(fallback);
-        imgBtn.onclick = async () => {
-          if (!entry.hasMedia) return;
-          const res = await getCachedMediaUrl(entry.item).catch(() => null);
-          if (res && res.href && !isClosed) {
-            openImageViewer(res.href, entry.fileName);
-          } else {
-            setToast('Não foi possível abrir a imagem.');
-            setTimeout(() => setToast(''), 2200);
-          }
-        };
-
-        const scrim = document.createElement('div');
-        scrim.className = 'wa-mg-image-scrim';
-        const metaTxt = document.createElement('span');
-        metaTxt.className = 'wa-mg-image-meta';
-        metaTxt.textContent = entry.sizeText || formatMediaDateShort(entry.item.createdAt);
-        scrim.appendChild(metaTxt);
-
-        if (entry.hasMedia) {
-          const dlBtn = document.createElement('button');
-          dlBtn.type = 'button';
-          dlBtn.className = 'wa-mg-mini-dl';
-          dlBtn.title = `Baixar ${entry.fileName}`;
-          dlBtn.setAttribute('aria-label', `Baixar ${entry.fileName}`);
-          dlBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
-          dlBtn.onclick = (e) => {
-            e.stopPropagation();
-            downloadConversationFileLazy(peerId, entry.item, dlBtn);
-          };
-          scrim.appendChild(dlBtn);
-        }
-
-        tile.appendChild(imgBtn);
-        tile.appendChild(scrim);
-        grid.appendChild(tile);
-
-        tile._loadThumb = () => loadImageCard(entry, img, fallback);
-        if (observer) observer.observe(tile);
-        else tile._loadThumb();
-      });
-
-      body.appendChild(grid);
-      return;
-    }
-
-    const listEl = document.createElement('div');
-    listEl.className = activeTab === 'videos' ? 'wa-mg-video-grid' : 'wa-mg-list';
-
-    list.forEach((entry) => {
-      const row = document.createElement('div');
-      row.className = activeTab === 'videos' ? 'wa-mg-video-card' : 'wa-mg-row';
-
-      if (activeTab === 'videos') {
-        const playerBox = document.createElement('div');
-        playerBox.className = 'wa-mg-video-stage';
-        const placeholder = document.createElement('div');
-        placeholder.className = 'wa-mg-video-placeholder';
-        placeholder.innerHTML = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="m16 10 5-3v10l-5-3z"></path></svg>';
-        playerBox.appendChild(placeholder);
-
-        const infoRow = document.createElement('div');
-        infoRow.className = 'wa-mg-row-main';
-        const title = document.createElement('div');
-        title.className = 'wa-mg-item-name';
-        title.textContent = entry.fileName;
-        const meta = document.createElement('div');
-        meta.className = 'wa-mg-item-meta';
-        meta.textContent = entry.metaText;
-        infoRow.appendChild(title);
-        infoRow.appendChild(meta);
-
-        const actionsBar = document.createElement('div');
-        actionsBar.className = 'wa-mg-row-actions';
-
-        if (entry.hasMedia) {
-          const playBtn = document.createElement('button');
-          playBtn.type = 'button';
-          playBtn.className = 'wa-mg-action-btn primary';
-          playBtn.textContent = 'Reproduzir';
-          playBtn.onclick = async () => {
-            playBtn.disabled = true;
-            playBtn.textContent = 'Carregando…';
+          tile._loadThumb = async () => {
+            if (!entry.hasMedia || isClosed) return;
             try {
               const res = await getCachedMediaUrl(entry.item);
-              if (!res || isClosed || !playerBox.isConnected) return;
-              playerBox.textContent = '';
-              const video = document.createElement('video');
-              video.className = 'wa-mg-video-el';
-              video.src = res.href;
-              video.controls = true;
-              video.playsInline = true;
-              video.preload = 'metadata';
-              video.addEventListener('play', () => stopActivePlayback(video));
-              playerBox.appendChild(video);
-              stopActivePlayback(video);
-              video.play().catch(() => {});
-
-              playBtn.textContent = 'Tela cheia';
-              playBtn.disabled = false;
-              playBtn.onclick = () => enterVideoFullscreen(video);
+              if (!res || isClosed || !img.isConnected) return;
+              img.onload = () => {
+                if (!img.isConnected) return;
+                img.classList.remove('hidden');
+                fallback.classList.add('hidden');
+              };
+              img.onerror = () => {
+                if (fallback.isConnected) fallback.textContent = 'Indisponível';
+              };
+              img.src = res.href;
             } catch (_) {
-              if (playBtn.isConnected) {
-                playBtn.textContent = 'Reproduzir';
-                playBtn.disabled = false;
-              }
-              setToast('Não foi possível reproduzir este vídeo.');
-              setTimeout(() => setToast(''), 2500);
+              if (fallback.isConnected) fallback.textContent = 'Indisponível';
             }
           };
 
-          const dlBtn = document.createElement('button');
-          dlBtn.type = 'button';
-          dlBtn.className = 'wa-mg-action-btn';
-          dlBtn.textContent = 'Baixar';
-          dlBtn.onclick = () => downloadConversationFileLazy(peerId, entry.item, dlBtn);
+          bindTileGestures(tile, entry, async () => {
+            if (!entry.hasMedia) return;
+            const res = await getCachedMediaUrl(entry.item).catch(() => null);
+            if (res && res.href && !isClosed) {
+              openImageViewer(res.href, entry.fileName);
+            } else {
+              setToast('Não foi possível abrir a imagem.');
+              setTimeout(() => setToast(''), 2200);
+            }
+          });
+        } else if (activeTab === 'videos') {
+          tile.setAttribute('aria-label', `Vídeo ${entry.fileName}`);
+          const videoThumb = document.createElement('video');
+          videoThumb.className = 'wa-mg-square-thumb hidden';
+          videoThumb.muted = true;
+          videoThumb.playsInline = true;
+          videoThumb.preload = 'metadata';
 
-          actionsBar.appendChild(playBtn);
-          actionsBar.appendChild(dlBtn);
+          const fallback = document.createElement('div');
+          fallback.className = 'wa-mg-square-fallback wa-mg-square-video-bg';
+
+          const playBadge = document.createElement('span');
+          playBadge.className = 'wa-mg-square-play';
+          playBadge.setAttribute('aria-hidden', 'true');
+          playBadge.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>';
+
+          const corner = document.createElement('div');
+          corner.className = 'wa-mg-square-corner';
+          corner.textContent = entry.sizeText || formatMediaDateShort(entry.item.createdAt);
+
+          tile.appendChild(videoThumb);
+          tile.appendChild(fallback);
+          tile.appendChild(playBadge);
+          tile.appendChild(corner);
+          tile.appendChild(createSelectionBadge());
+
+          tile._loadThumb = async () => {
+            if (!entry.hasMedia || isClosed) return;
+            try {
+              const res = await getCachedMediaUrl(entry.item);
+              if (!res || isClosed || !videoThumb.isConnected) return;
+              videoThumb.addEventListener('loadeddata', () => {
+                if (!videoThumb.isConnected) return;
+                videoThumb.classList.remove('hidden');
+                fallback.classList.add('hidden');
+                if (Number.isFinite(videoThumb.duration) && videoThumb.duration > 0.25) {
+                  try { videoThumb.currentTime = 0.15; } catch (_) {}
+                }
+              }, { once: true });
+              videoThumb.src = res.href;
+            } catch (_) {}
+          };
+
+          bindTileGestures(tile, entry, async () => {
+            if (!entry.hasMedia) return;
+            const res = await getCachedMediaUrl(entry.item).catch(() => null);
+            if (res && res.href && !isClosed) {
+              openVideoViewer(res.href, entry.fileName);
+            } else {
+              setToast('Não foi possível reproduzir este vídeo.');
+              setTimeout(() => setToast(''), 2200);
+            }
+          });
         } else {
-          const unavail = document.createElement('span');
-          unavail.className = 'wa-mg-item-meta';
-          unavail.textContent = 'Indisponível';
-          actionsBar.appendChild(unavail);
+          // Audio tile (quadradinho)
+          tile.setAttribute('aria-label', `Áudio ${entry.fileName}`);
+          const defaultCornerText = entry.sizeText || formatMediaDateShort(entry.item.createdAt);
+          tile.setAttribute('data-default-corner', defaultCornerText);
+
+          const centerIcon = document.createElement('div');
+          centerIcon.className = 'wa-mg-audio-tile-icon';
+          centerIcon.setAttribute('aria-hidden', 'true');
+          centerIcon.innerHTML = AUDIO_PLAY_ICON_SVG;
+
+          const audioLabel = document.createElement('div');
+          audioLabel.className = 'wa-mg-audio-tile-name';
+          audioLabel.textContent = entry.fileName;
+
+          const corner = document.createElement('div');
+          corner.className = 'wa-mg-square-corner audio';
+          corner.textContent = defaultCornerText;
+
+          tile.appendChild(centerIcon);
+          tile.appendChild(audioLabel);
+          tile.appendChild(corner);
+          tile.appendChild(createSelectionBadge());
+
+          tile._loadThumb = () => {
+            if (!entry.hasMedia || isClosed) return;
+            getCachedMediaUrl(entry.item).catch(() => null);
+          };
+
+          bindTileGestures(tile, entry, () => {
+            if (!entry.hasMedia) {
+              setToast('Áudio indisponível.');
+              setTimeout(() => setToast(''), 2000);
+              return;
+            }
+            playAudioEntry(entry);
+          });
         }
 
-        row.appendChild(playerBox);
-        row.appendChild(infoRow);
-        row.appendChild(actionsBar);
-        listEl.appendChild(row);
-        return;
-      }
+        grid.appendChild(tile);
+        if (observer && typeof tile._loadThumb === 'function') observer.observe(tile);
+        else if (typeof tile._loadThumb === 'function') tile._loadThumb();
+      });
 
-      if (activeTab === 'audio') {
+      body.appendChild(grid);
+      syncVisibleSelectionCheckmarks();
+      return;
+    }
+
+    // Documents & Links clean lists (sem botões extras em cada linha)
+    const listEl = document.createElement('div');
+    listEl.className = 'wa-mg-clean-list';
+
+    list.forEach((entry) => {
+      if (activeTab === 'links') {
+        const row = document.createElement('a');
+        row.className = 'wa-mg-clean-row is-link';
+        row.href = entry.url;
+        row.target = '_blank';
+        row.rel = 'noopener noreferrer';
+        row.setAttribute('data-entry-key', entry.key);
+
         const iconBox = document.createElement('div');
-        iconBox.className = 'wa-mg-item-icon';
+        iconBox.className = 'wa-mg-doc-ext is-link';
         iconBox.setAttribute('aria-hidden', 'true');
-        iconBox.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>';
+        iconBox.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>';
 
         const infoCol = document.createElement('div');
         infoCol.className = 'wa-mg-row-main';
         const title = document.createElement('div');
         title.className = 'wa-mg-item-name';
-        title.textContent = entry.fileName;
+        title.textContent = entry.host || entry.url;
+        const urlLine = document.createElement('div');
+        urlLine.className = 'wa-mg-link-url';
+        urlLine.textContent = entry.url;
         const meta = document.createElement('div');
         meta.className = 'wa-mg-item-meta';
         meta.textContent = entry.metaText;
-        const playerSlot = document.createElement('div');
-        playerSlot.className = 'wa-mg-audio-slot hidden';
+
         infoCol.appendChild(title);
+        infoCol.appendChild(urlLine);
         infoCol.appendChild(meta);
-        infoCol.appendChild(playerSlot);
 
-        const actionsBar = document.createElement('div');
-        actionsBar.className = 'wa-mg-row-actions';
-
-        if (entry.hasMedia) {
-          const playBtn = document.createElement('button');
-          playBtn.type = 'button';
-          playBtn.className = 'wa-mg-action-btn primary';
-          playBtn.textContent = 'Ouvir';
-          playBtn.onclick = async () => {
-            playBtn.disabled = true;
-            playBtn.textContent = 'Carregando…';
-            try {
-              const res = await getCachedMediaUrl(entry.item);
-              if (!res || isClosed || !playerSlot.isConnected) return;
-              playerSlot.textContent = '';
-              playerSlot.classList.remove('hidden');
-              const audioEl = document.createElement('audio');
-              audioEl.controls = true;
-              audioEl.preload = 'metadata';
-              audioEl.src = res.href;
-              audioEl.className = 'wa-mg-audio-el';
-              audioEl.addEventListener('play', () => stopActivePlayback(audioEl));
-              playerSlot.appendChild(audioEl);
-              stopActivePlayback(audioEl);
-              audioEl.play().catch(() => {});
-              playBtn.remove();
-            } catch (_) {
-              if (playBtn.isConnected) {
-                playBtn.textContent = 'Ouvir';
-                playBtn.disabled = false;
-              }
-              setToast('Não foi possível reproduzir este áudio.');
-              setTimeout(() => setToast(''), 2500);
-            }
-          };
-
-          const dlBtn = document.createElement('button');
-          dlBtn.type = 'button';
-          dlBtn.className = 'wa-mg-action-btn';
-          dlBtn.setAttribute('aria-label', `Baixar ${entry.fileName}`);
-          dlBtn.title = 'Baixar';
-          dlBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
-          dlBtn.onclick = () => downloadConversationFileLazy(peerId, entry.item, dlBtn);
-
-          actionsBar.appendChild(playBtn);
-          actionsBar.appendChild(dlBtn);
-        } else {
-          const unavail = document.createElement('span');
-          unavail.className = 'wa-mg-item-meta';
-          unavail.textContent = 'Indisponível';
-          actionsBar.appendChild(unavail);
-        }
-
+        row.appendChild(createSelectionBadge());
         row.appendChild(iconBox);
         row.appendChild(infoCol);
-        row.appendChild(actionsBar);
+
+        bindTileGestures(row, entry, null);
         listEl.appendChild(row);
         return;
       }
 
-      // Documents tab
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'wa-mg-clean-row';
+      row.setAttribute('data-entry-key', entry.key);
+
       const extBox = document.createElement('div');
       extBox.className = 'wa-mg-doc-ext';
       extBox.setAttribute('aria-hidden', 'true');
@@ -1061,39 +1723,44 @@ export function openConversationMediaModal(peerId, contactName = '') {
       title.textContent = entry.fileName;
       const meta = document.createElement('div');
       meta.className = 'wa-mg-item-meta';
-      meta.textContent = entry.metaText;
+      meta.textContent = entry.hasMedia ? entry.metaText : `${entry.metaText} · Indisponível`;
+
       infoCol.appendChild(title);
       infoCol.appendChild(meta);
 
+      row.appendChild(createSelectionBadge());
       row.appendChild(extBox);
       row.appendChild(infoCol);
 
-      if (entry.hasMedia) {
-        const dlBtn = document.createElement('button');
-        dlBtn.type = 'button';
-        dlBtn.className = 'wa-info-file-download';
-        dlBtn.setAttribute('aria-label', `Baixar ${entry.fileName}`);
-        dlBtn.title = 'Baixar arquivo';
-        dlBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
-        dlBtn.onclick = () => downloadConversationFileLazy(peerId, entry.item, dlBtn);
-        row.appendChild(dlBtn);
-      } else {
-        const unavail = document.createElement('span');
-        unavail.className = 'wa-mg-item-meta';
-        unavail.textContent = 'Indisponível';
-        row.appendChild(unavail);
-      }
-
+      bindTileGestures(row, entry, () => {
+        if (!entry.hasMedia) {
+          setToast('Arquivo indisponível.');
+          setTimeout(() => setToast(''), 2000);
+          return;
+        }
+        downloadConversationFileLazy(peerId, entry.item, row);
+      });
       listEl.appendChild(row);
     });
 
     body.appendChild(listEl);
+    syncVisibleSelectionCheckmarks();
   }
 
   const onKeyDown = (ev) => {
     if (ev.key === 'Escape') {
       if (document.getElementById('waImageLightbox')) {
         ev.stopPropagation();
+        return;
+      }
+      if (activeSheetCleanup) {
+        ev.stopPropagation();
+        closeActionSheet();
+        return;
+      }
+      if (selectionMode) {
+        ev.stopPropagation();
+        exitSelectionMode();
         return;
       }
       closeOverlay();
@@ -1104,9 +1771,10 @@ export function openConversationMediaModal(peerId, contactName = '') {
   openOverlay(card, {
     onClose: () => {
       isClosed = true;
+      closeActionSheet();
       document.removeEventListener('keydown', onKeyDown);
       disconnectObserver();
-      stopActivePlayback(null);
+      stopActiveAudio();
       for (const res of cachedHrefs.values()) {
         if (res && res.isTempObjectUrl && res.href) {
           try { URL.revokeObjectURL(res.href); } catch (_) {}
@@ -1119,37 +1787,68 @@ export function openConversationMediaModal(peerId, contactName = '') {
 
   (async () => {
     try {
-      const metadataList = await WalletStore.messages.listMediaMetadataByPeer(peerId);
-      let totalCount = 0;
+      const metadataList = await WalletStore.messages.listMediaMetadataByPeer(peerId, { includeText: true });
       for (const metaRec of metadataList) {
         if (isClosed) return;
         try {
           const decryptedMeta = await decryptMessageFromStorage(metaRec, peerId, { metadataOnly: true });
-          const { kind, fileName, safeMime } = resolveItemMimeAndKind(decryptedMeta);
-          const hasMedia = Boolean(safeMime && (decryptedMeta.hasBlob || decryptedMeta.dataUrl));
-          const category = classifyMediaCategory(decryptedMeta, safeMime);
-          const typeLabel = safeMime || (kind === 'audio' ? 'Áudio' : (kind === 'video' ? 'Vídeo' : 'Documento'));
-          const sizeText = decryptedMeta.fileSize > 0 ? formatFileSize(decryptedMeta.fileSize) : '';
           const dateText = formatMediaDateShort(decryptedMeta.createdAt || Date.now());
-          const metaText = [typeLabel, sizeText, dateText].filter(Boolean).join(' · ');
 
-          buckets[category].push({
-            item: decryptedMeta,
-            kind,
-            fileName,
-            safeMime,
-            hasMedia,
-            sizeText,
-            metaText
-          });
-          totalCount += 1;
+          if (decryptedMeta.kind !== 'text') {
+            const { kind, fileName, safeMime } = resolveItemMimeAndKind(decryptedMeta);
+            const hasMedia = Boolean(safeMime && (decryptedMeta.hasBlob || decryptedMeta.dataUrl));
+            const category = classifyMediaCategory(decryptedMeta, safeMime);
+            const typeLabel = safeMime || (kind === 'audio' ? 'Áudio' : (kind === 'video' ? 'Vídeo' : 'Documento'));
+            const sizeText = decryptedMeta.fileSize > 0 ? formatFileSize(decryptedMeta.fileSize) : '';
+            const metaText = [typeLabel, sizeText, dateText].filter(Boolean).join(' · ');
+
+            buckets[category].push({
+              key: decryptedMeta.msgId,
+              msgId: decryptedMeta.msgId,
+              category,
+              item: decryptedMeta,
+              kind,
+              fileName,
+              safeMime,
+              hasMedia,
+              sizeText,
+              metaText
+            });
+          }
+
+          if (typeof decryptedMeta.text === 'string' && decryptedMeta.text.trim()) {
+            const urls = extractSafeUrlsFromText(decryptedMeta.text);
+            urls.forEach((url, idx) => {
+              let host = url;
+              try {
+                host = new URL(url).hostname.replace(/^www\./i, '');
+              } catch (_) {}
+              const snippet = decryptedMeta.text.trim();
+              const metaText = [
+                decryptedMeta.direction === 'out' ? 'Você' : displayName,
+                dateText
+              ].filter(Boolean).join(' · ');
+              buckets.links.push({
+                key: `${decryptedMeta.msgId}::link_${idx}`,
+                msgId: decryptedMeta.msgId,
+                category: 'links',
+                item: decryptedMeta,
+                url,
+                host,
+                snippet,
+                fileName: host,
+                safeMime: 'text/uri-list',
+                hasMedia: true,
+                sizeText: '',
+                metaText
+              });
+            });
+          }
         } catch (_) {}
       }
 
       if (isClosed) return;
-      subtitleEl.textContent = totalCount === 1
-        ? 'Mídia, áudios e documentos · 1 item'
-        : `Mídia, áudios e documentos · ${totalCount} itens`;
+      updateHeaderSubtitle();
 
       if (!userPickedTab && buckets[activeTab].length === 0) {
         const firstNonEmpty = categories.find(c => buckets[c.id].length > 0);
@@ -1157,10 +1856,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
       }
 
       syncTabsUI();
+      syncHeaderSelectionUI();
       renderActiveTab();
     } catch (_) {
       if (isClosed) return;
-      subtitleEl.textContent = 'Mídia, áudios e documentos';
+      subtitleEl.textContent = 'Mídia, links e documentos';
       body.textContent = '';
       const errEl = document.createElement('div');
       errEl.className = 'wa-mg-state';
@@ -1173,9 +1873,18 @@ export function openConversationMediaModal(peerId, contactName = '') {
 export function openContactInfo() {
   if (!state.activePeerId) return;
   const peerId = state.activePeerId;
+  state.wallet = WalletStore.loadWallet();
   const contact = findContact(peerId);
   const name = (contact && contact.nickname) || `Contact ${peerId.slice(0, 6)}`;
   const blocked = Boolean(contact && contact.status === 'blocked');
+  const bio = WalletStore.cleanText((contact && contact.bio) || '', 300);
+  const publicEmail = WalletStore.cleanText((contact && contact.publicEmail) || '', 120);
+  const rawLinks = (contact && contact.links && typeof contact.links === 'object') ? contact.links : {};
+  const profileLinks = [
+    { label: 'Website', url: WalletStore.sanitizeHttpUrl(rawLinks.website || '', 256) },
+    { label: 'GitHub', url: WalletStore.sanitizeHttpUrl(rawLinks.github || '', 256) },
+    { label: 'Social', url: WalletStore.sanitizeHttpUrl(rawLinks.social || '', 256) }
+  ].filter(item => Boolean(item.url));
 
   const card = document.createElement('div');
   card.className = 'wa-contact-info-modal';
@@ -1217,6 +1926,13 @@ export function openContactInfo() {
   nameEl.className = 'wa-info-name';
   nameEl.textContent = name;
   card.appendChild(nameEl);
+
+  if (bio) {
+    const bioEl = document.createElement('p');
+    bioEl.className = 'wa-info-bio';
+    bioEl.textContent = bio;
+    card.appendChild(bioEl);
+  }
 
   const iconRow = document.createElement('div');
   iconRow.className = 'wa-info-actions';
@@ -1264,6 +1980,52 @@ export function openContactInfo() {
   iconRow.appendChild(shareBtn);
   card.appendChild(iconRow);
 
+  if (publicEmail || profileLinks.length > 0) {
+    const publicLabel = document.createElement('div');
+    publicLabel.className = 'wa-info-label';
+    publicLabel.textContent = 'Perfil público';
+    card.appendChild(publicLabel);
+
+    const publicCard = document.createElement('div');
+    publicCard.className = 'wa-info-public-card';
+
+    if (publicEmail) {
+      const emailBtn = document.createElement('button');
+      emailBtn.type = 'button';
+      emailBtn.className = 'wa-info-public-row is-copy';
+      emailBtn.setAttribute('aria-label', `Copiar e-mail público ${publicEmail}`);
+      const emailTag = document.createElement('span');
+      emailTag.className = 'wa-info-public-k';
+      emailTag.textContent = 'E-mail';
+      const emailVal = document.createElement('span');
+      emailVal.className = 'wa-info-public-v';
+      emailVal.textContent = publicEmail;
+      emailBtn.appendChild(emailTag);
+      emailBtn.appendChild(emailVal);
+      emailBtn.onclick = () => copyText(publicEmail, 'E-mail copiado');
+      publicCard.appendChild(emailBtn);
+    }
+
+    profileLinks.forEach((item) => {
+      const linkRow = document.createElement('a');
+      linkRow.className = 'wa-info-public-row is-link';
+      linkRow.href = item.url;
+      linkRow.target = '_blank';
+      linkRow.rel = 'noopener noreferrer';
+      const linkTag = document.createElement('span');
+      linkTag.className = 'wa-info-public-k';
+      linkTag.textContent = item.label;
+      const linkVal = document.createElement('span');
+      linkVal.className = 'wa-info-public-v';
+      linkVal.textContent = item.url.replace(/^https?:\/\//i, '');
+      linkRow.appendChild(linkTag);
+      linkRow.appendChild(linkVal);
+      publicCard.appendChild(linkRow);
+    });
+
+    card.appendChild(publicCard);
+  }
+
   const idLabel = document.createElement('div');
   idLabel.className = 'wa-info-label';
   idLabel.textContent = 'Blockchain ID (tap to copy)';
@@ -1290,11 +2052,98 @@ export function openContactInfo() {
     if (code) safetyEl.onclick = () => copyText(code, 'Safety number copied');
   });
 
+  const pinBtn = document.createElement('button');
+  pinBtn.type = 'button';
+  pinBtn.className = 'wa-modal-btn wa-info-pin-btn';
+  const pinLabelSpan = document.createElement('span');
+  const pinBadgeIcon = document.createElement('span');
+  pinBadgeIcon.setAttribute('aria-hidden', 'true');
+  pinBadgeIcon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>';
+  let isPinned = Boolean(contact && contact.pinned);
+  const syncPinBtn = () => {
+    pinBtn.classList.toggle('is-pinned', isPinned);
+    pinLabelSpan.textContent = isPinned ? 'Desafixar conversa' : 'Fixar conversa no topo';
+  };
+  syncPinBtn();
+  pinBtn.appendChild(pinBadgeIcon);
+  pinBtn.appendChild(pinLabelSpan);
+  pinBtn.onclick = () => {
+    ensureContactInWallet(peerId);
+    state.wallet = WalletStore.loadWallet();
+    const target = state.wallet.contacts.find(c => c.id === peerId);
+    if (!target) return;
+    isPinned = !Boolean(target.pinned);
+    target.pinned = isPinned;
+    target.pinnedAt = isPinned ? Date.now() : 0;
+    WalletStore.saveWallet(state.wallet);
+    syncPinBtn();
+    renderContactsSidebar();
+    setToast(isPinned ? 'Conversa fixada no topo' : 'Conversa desafixada');
+    setTimeout(() => setToast(''), 2000);
+  };
+  card.appendChild(pinBtn);
+
+  const notesLabel = document.createElement('label');
+  notesLabel.className = 'wa-info-label';
+  notesLabel.textContent = 'Notas privadas (salvas apenas neste dispositivo)';
+
+  const notesBox = document.createElement('div');
+  notesBox.className = 'wa-info-notes-box';
+
+  const notesInput = document.createElement('textarea');
+  notesInput.className = 'wa-info-notes-input';
+  notesInput.rows = 3;
+  notesInput.maxLength = 1000;
+  notesInput.placeholder = 'Adicione anotações privadas sobre este contato…';
+  notesInput.value = WalletStore.cleanText((contact && contact.notes) || '', 1000);
+  notesLabel.htmlFor = '';
+  notesInput.setAttribute('aria-label', 'Notas privadas sobre este contato');
+
+  const notesFoot = document.createElement('div');
+  notesFoot.className = 'wa-info-notes-foot';
+  const notesStatus = document.createElement('span');
+  notesStatus.className = 'wa-info-notes-status';
+  notesStatus.setAttribute('aria-live', 'polite');
+
+  const notesSaveBtn = document.createElement('button');
+  notesSaveBtn.type = 'button';
+  notesSaveBtn.className = 'wa-info-notes-save';
+  notesSaveBtn.textContent = 'Salvar nota';
+
+  let lastSavedNote = notesInput.value;
+  let noteFeedbackTimer = null;
+  const persistPrivateNote = (explicitSave = false) => {
+    const cleaned = WalletStore.cleanText(notesInput.value, 1000);
+    if (!explicitSave && cleaned === lastSavedNote) return;
+    ensureContactInWallet(peerId);
+    state.wallet = WalletStore.loadWallet();
+    const target = state.wallet.contacts.find(c => c.id === peerId);
+    if (!target) return;
+    target.notes = cleaned;
+    WalletStore.saveWallet(state.wallet);
+    lastSavedNote = cleaned;
+    notesInput.value = cleaned;
+    notesStatus.textContent = 'Nota salva localmente';
+    clearTimeout(noteFeedbackTimer);
+    noteFeedbackTimer = setTimeout(() => {
+      if (notesStatus.isConnected) notesStatus.textContent = '';
+    }, 2000);
+  };
+  notesSaveBtn.onclick = () => persistPrivateNote(true);
+  notesInput.addEventListener('blur', () => persistPrivateNote(false));
+
+  notesFoot.appendChild(notesStatus);
+  notesFoot.appendChild(notesSaveBtn);
+  notesBox.appendChild(notesInput);
+  notesBox.appendChild(notesFoot);
+  card.appendChild(notesLabel);
+  card.appendChild(notesBox);
+
   const mediaBtn = document.createElement('button');
   mediaBtn.type = 'button';
   mediaBtn.className = 'wa-modal-btn wa-info-media-btn';
   const mediaBtnLabel = document.createElement('span');
-  mediaBtnLabel.textContent = 'Mídia, áudios e documentos';
+  mediaBtnLabel.textContent = 'Mídia, links e documentos';
   const mediaBtnArrow = document.createElement('span');
   mediaBtnArrow.setAttribute('aria-hidden', 'true');
   mediaBtnArrow.textContent = '›';

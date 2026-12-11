@@ -56,9 +56,13 @@ export async function renderContactsSidebar() {
   const contacts = (state.wallet.contacts || [])
     .filter(c => !query || (c.nickname || '').toLowerCase().includes(query) || c.id.includes(query))
     .sort((a, b) => {
+      const ap = a.pinned === true ? 1 : 0;
+      const bp = b.pinned === true ? 1 : 0;
+      if (ap !== bp) return bp - ap;
       const ta = (lastMsgByPeer.get(a.id) && lastMsgByPeer.get(a.id).createdAt) || 0;
       const tb = (lastMsgByPeer.get(b.id) && lastMsgByPeer.get(b.id).createdAt) || 0;
-      return tb - ta;
+      if (tb !== ta) return tb - ta;
+      return (b.pinnedAt || 0) - (a.pinnedAt || 0);
     });
 
   if (!contacts.length) {
@@ -78,7 +82,7 @@ export async function renderContactsSidebar() {
   contacts.forEach(c => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `wa-chat-item ${state.activePeerId === c.id ? 'active' : ''}`;
+    btn.className = `wa-chat-item ${state.activePeerId === c.id ? 'active' : ''} ${c.pinned ? 'pinned' : ''}`.trim();
 
     const displayName = c.nickname || `Contact ${c.id.slice(0, 6)}`;
     const avatar = document.createElement('div');
@@ -124,11 +128,25 @@ export async function renderContactsSidebar() {
     bottom.appendChild(preview);
 
     const unread = unreadCountByPeer.get(c.id) || 0;
-    if (unread > 0 && c.id !== state.activePeerId) {
-      const badge = document.createElement('span');
-      badge.className = 'wa-unread-badge';
-      badge.textContent = unread > 99 ? '99+' : String(unread);
-      bottom.appendChild(badge);
+    const showUnread = unread > 0 && c.id !== state.activePeerId;
+    if (c.pinned || showUnread) {
+      const metaBadges = document.createElement('span');
+      metaBadges.className = 'wa-chat-badges';
+      if (c.pinned) {
+        const pinEl = document.createElement('span');
+        pinEl.className = 'wa-chat-pin';
+        pinEl.title = 'Conversa fixada';
+        pinEl.setAttribute('aria-label', 'Conversa fixada');
+        pinEl.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>';
+        metaBadges.appendChild(pinEl);
+      }
+      if (showUnread) {
+        const badge = document.createElement('span');
+        badge.className = 'wa-unread-badge';
+        badge.textContent = unread > 99 ? '99+' : String(unread);
+        metaBadges.appendChild(badge);
+      }
+      bottom.appendChild(metaBadges);
     }
 
     body.appendChild(top);

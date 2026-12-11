@@ -530,30 +530,51 @@ export async function clearConversation(peerId) {
   await actions.renderThread();
 }
 
-export async function deleteMessageLocal(msgId) {
-  revokeObjectUrlForMessage(msgId);
-  ephemeralEncryptedMedia.delete(msgId);
-  let affectedPeer = '';
+export async function deleteMessagesLocal(msgIds, peerIdHint = '') {
+  const uniqueIds = Array.from(new Set((Array.isArray(msgIds) ? msgIds : []).filter(id => typeof id === 'string' && id.length > 0)));
+  if (!uniqueIds.length) return;
+  const idSet = new Set(uniqueIds);
+  const affectedPeers = new Set();
+  if (peerIdHint) affectedPeers.add(peerIdHint);
+
+  for (const msgId of uniqueIds) {
+    revokeObjectUrlForMessage(msgId);
+    ephemeralEncryptedMedia.delete(msgId);
+  }
+
   for (const [pid, list] of threadMessagesCache.entries()) {
-    const idx = list.findIndex(item => item.msgId === msgId);
-    if (idx >= 0) {
-      affectedPeer = pid;
-      list.splice(idx, 1);
-      if (list.length) lastMsgByPeer.set(pid, toSummaryMsg(list[list.length - 1]));
+    const prevLen = list.length;
+    const filtered = list.filter(item => !idSet.has(item.msgId));
+    if (filtered.length !== prevLen) {
+      affectedPeers.add(pid);
+      threadMessagesCache.set(pid, filtered);
+      if (filtered.length) lastMsgByPeer.set(pid, toSummaryMsg(filtered[filtered.length - 1]));
       else lastMsgByPeer.delete(pid);
-      break;
     }
   }
-  await WalletStore.messages.remove(msgId);
-  await WalletStore.outbox.remove(msgId).catch(() => {});
-  if (affectedPeer && !lastMsgByPeer.has(affectedPeer)) {
-    try {
-      const summary = await WalletStore.messages.getPeerSummary(affectedPeer);
-      const lastMsg = await resolveDecryptedLastMsg(summary, affectedPeer);
-      if (lastMsg) lastMsgByPeer.set(affectedPeer, lastMsg);
-    } catch (_) {}
+
+  await Promise.all(uniqueIds.map(async (msgId) => {
+    await WalletStore.messages.remove(msgId).catch(() => {});
+    await WalletStore.outbox.remove(msgId).catch(() => {});
+  }));
+
+  for (const pid of affectedPeers) {
+    if (!lastMsgByPeer.has(pid)) {
+      try {
+        const summary = await WalletStore.messages.getPeerSummary(pid);
+        const lastMsg = await resolveDecryptedLastMsg(summary, pid);
+        if (lastMsg) lastMsgByPeer.set(pid, lastMsg);
+      } catch (_) {}
+    }
+    const remainingOut = await WalletStore.outbox.listByPeer(pid).catch(() => []);
+    if (!remainingOut.length) state.outboxPeerIds.delete(pid);
+    broadcastSyncEvent({ type: 'storage-sync', peerId: pid });
   }
-  broadcastSyncEvent({ type: 'storage-sync', peerId: affectedPeer });
+
   await actions.renderContactsSidebar();
   await actions.renderThread();
+}
+
+export async function deleteMessageLocal(msgId) {
+  return deleteMessagesLocal([msgId]);
 }

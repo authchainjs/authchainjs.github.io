@@ -131,6 +131,39 @@
           </div>
           <span id="cardFeedback" class="card-feedback" aria-live="polite"></span>
         </article>
+
+        <form id="walletProfileForm" class="wallet-profile-card" novalidate>
+          <div class="wallet-profile-head">
+            <h2 class="wallet-profile-title">Public profile</h2>
+            <p class="wallet-profile-sub">Shown in your P2P chat contact profile when defined.</p>
+          </div>
+          <div class="field">
+            <label for="walletBioInput">Bio <span class="optional">(up to 300 characters)</span></label>
+            <textarea id="walletBioInput" rows="3" maxlength="300" placeholder="Short description about you..."></textarea>
+          </div>
+          <div class="field">
+            <label for="walletPublicEmailInput">Public email <span class="optional">(optional)</span></label>
+            <input id="walletPublicEmailInput" type="email" maxlength="120" autocomplete="email" placeholder="you@example.com" />
+          </div>
+          <div class="wallet-profile-links">
+            <div class="field">
+              <label for="walletLinkWebsite">Website <span class="optional">(optional)</span></label>
+              <input id="walletLinkWebsite" type="url" maxlength="256" placeholder="https://yoursite.com" />
+            </div>
+            <div class="field">
+              <label for="walletLinkGithub">GitHub <span class="optional">(optional)</span></label>
+              <input id="walletLinkGithub" type="url" maxlength="256" placeholder="https://github.com/username" />
+            </div>
+            <div class="field">
+              <label for="walletLinkSocial">Social <span class="optional">(optional)</span></label>
+              <input id="walletLinkSocial" type="url" maxlength="256" placeholder="https://social.example/@username" />
+            </div>
+          </div>
+          <div class="wallet-profile-foot">
+            <span id="profileFeedback" class="wallet-profile-feedback" role="status" aria-live="polite"></span>
+            <button type="submit" id="btnSaveProfile" class="btn btn-primary">Save profile</button>
+          </div>
+        </form>
       </div>
 
       <dialog id="qrFullscreenDialog" class="qr-fullscreen-dialog" aria-labelledby="qrFullscreenTitle">
@@ -499,6 +532,57 @@
     if (e.key === 'Enter') aliasInput.blur();
   });
 
+  const walletProfileForm = document.getElementById('walletProfileForm');
+  const bioInput = document.getElementById('walletBioInput');
+  const publicEmailInput = document.getElementById('walletPublicEmailInput');
+  const websiteInput = document.getElementById('walletLinkWebsite');
+  const githubInput = document.getElementById('walletLinkGithub');
+  const socialInput = document.getElementById('walletLinkSocial');
+  const profileFeedbackEl = document.getElementById('profileFeedback');
+
+  function normalizeProfileLinkInput(rawVal, label) {
+    const trimmed = String(rawVal || '').trim();
+    if (!trimmed) return '';
+    const candidate = (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) && !/\s/.test(trimmed) && trimmed.includes('.'))
+      ? `https://${trimmed}`
+      : trimmed;
+    const safe = WalletStore.sanitizeHttpUrl(candidate, 256);
+    if (!safe) {
+      throw new Error(`Invalid ${label} link. Use an http:// or https:// URL.`);
+    }
+    return safe;
+  }
+
+  walletProfileForm.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const w = WalletStore.loadWallet();
+    if (!w.identity) return;
+    try {
+      const bio = WalletStore.cleanText(bioInput.value, 300);
+      const publicEmail = WalletStore.cleanText(publicEmailInput.value, 120);
+      const website = normalizeProfileLinkInput(websiteInput.value, 'Website');
+      const github = normalizeProfileLinkInput(githubInput.value, 'GitHub');
+      const social = normalizeProfileLinkInput(socialInput.value, 'Social');
+
+      w.profile.bio = bio;
+      w.profile.publicEmail = publicEmail;
+      w.profile.links = { website, github, social };
+      WalletStore.saveWallet(w);
+
+      bioInput.value = bio;
+      publicEmailInput.value = publicEmail;
+      websiteInput.value = website;
+      githubInput.value = github;
+      socialInput.value = social;
+
+      profileFeedbackEl.classList.remove('is-error');
+      flash(profileFeedbackEl, 'Profile saved');
+    } catch (err) {
+      profileFeedbackEl.classList.add('is-error');
+      flash(profileFeedbackEl, (err && err.message) || 'Could not save profile');
+    }
+  });
+
   /**
 
    * Retrieve and display the identity creation timestamp when the node provides it.
@@ -654,9 +738,15 @@
 
     if (hasWallet) {
       const name = w.profile.nickname || '';
+      const links = w.profile.links || {};
       document.getElementById('headerIdentityMeta').textContent = `Block #${w.identity.block} · ${w.identity.id.slice(0, 12)}...`;
       document.getElementById('walletIdDisplay').textContent = formatCardId(w.identity.id);
       if (document.activeElement !== aliasInput) aliasInput.value = name;
+      if (document.activeElement !== bioInput) bioInput.value = w.profile.bio || '';
+      if (document.activeElement !== publicEmailInput) publicEmailInput.value = w.profile.publicEmail || '';
+      if (document.activeElement !== websiteInput) websiteInput.value = links.website || '';
+      if (document.activeElement !== githubInput) githubInput.value = links.github || '';
+      if (document.activeElement !== socialInput) socialInput.value = links.social || '';
       renderAvatar(document.getElementById('walletAvatarBox'), w.profile.avatar, name || 'Avatar');
       loadCreatedAt(w);
       ensureCardQrCode(w);
