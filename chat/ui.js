@@ -928,6 +928,9 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
       const isRasterImage = /^image\/(?:png|jpeg|jpg|webp|gif|avif|bmp)$/i.test(mime) ||
         (typeof m.dataUrl === 'string' && /^data:image\/(?:png|jpeg|jpg|webp|gif|avif|bmp);base64,/i.test(m.dataUrl));
       if (safeFileUrl && isRasterImage) {
+        bubble.classList.add('wa-bubble-image');
+        const imageWrap = document.createElement('div');
+        imageWrap.className = 'wa-image-wrap';
         const img = document.createElement('img');
         img.src = safeFileUrl;
         img.alt = safeName;
@@ -941,7 +944,9 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
           e.stopPropagation();
           openImageViewer(safeFileUrl, safeName);
         });
-        bubble.appendChild(img);
+        imageWrap.appendChild(img);
+        imageWrap.appendChild(meta);
+        bubble.appendChild(imageWrap);
       } else if (safeFileUrl) {
         const link = document.createElement('a');
         link.href = safeFileUrl;
