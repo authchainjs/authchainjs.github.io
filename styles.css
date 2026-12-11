@@ -3527,3 +3527,55 @@ body {
     min-height: 104px;
   }
 }
+
+/* Open Graph cards in the shared-links list */
+.wa-mg-clean-row.is-link.has-link-preview {
+    align-items: flex-start;
+    gap: 12px;
+    min-height: 104px;
+    padding: 12px;
+}
+.wa-mg-link-preview-image {
+    width: 88px;
+    height: 88px;
+    flex: 0 0 88px;
+    object-fit: cover;
+    border-radius: 8px;
+    background: var(--wa-surface-2, rgba(127, 127, 127, .12));
+}
+.wa-mg-link-preview-image.hidden,
+.wa-mg-link-description.hidden {
+    display: none;
+}
+.wa-mg-link-info {
+    min-width: 0;
+    align-self: center;
+}
+.wa-mg-link-description {
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    opacity: .78;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+.wa-mg-clean-row.is-link.has-link-preview .wa-mg-link-url {
+    margin-top: 5px;
+    overflow-wrap: anywhere;
+}
+.wa-mg-link-preview-no-image {
+    display: none !important;
+}
+@media (max-width: 420px) {
+    .wa-mg-link-preview-image {
+        width: 76px;
+        height: 76px;
+        flex-basis: 76px;
+    }
+    .wa-mg-clean-row.is-link.has-link-preview {
+        gap: 10px;
+        padding: 10px;
+    }
+}
