@@ -3702,3 +3702,49 @@ body {
     font-size: 22px;
     cursor: pointer;
 }
+
+/* Conversation message selection */
+.wa-selection-hidden { display: none !important; }
+.wa-selection-bar {
+  position: relative; width: 100%; min-height: 60px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 4px; padding: 0 8px;
+  background: var(--wa-header); border-bottom: 1px solid #d8e1e7; flex-shrink: 0;
+}
+.wa-selection-bar.hidden { display: none; }
+.wa-selection-count {
+  flex: 1; min-width: 0; padding: 0 6px; font-size: 15px; font-weight: 600;
+  color: #111b21; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wa-selection-icon {
+  width: 48px; height: 48px; flex: 0 0 48px; border: 0; border-radius: 50%;
+  background: transparent; color: #34454f; display: inline-flex; align-items: center;
+  justify-content: center; font-size: 25px; cursor: pointer; padding: 0;
+}
+.wa-selection-icon:hover { background: rgba(15, 23, 42, .08); }
+.wa-selection-icon svg {
+  width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.wa-selection-icon.danger { color: #d93025; }
+.wa-selection-emoji {
+  position: absolute; right: 52px; top: 54px; z-index: 30; display: flex;
+  flex-wrap: wrap; gap: 5px; max-width: 250px; padding: 8px;
+  border: 1px solid #d8e1e7; border-radius: 12px; background: #fff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .18);
+}
+.wa-selection-emoji.hidden { display: none; }
+.wa-selection-emoji button {
+  width: 38px; height: 38px; border: 0; border-radius: 8px;
+  background: transparent; font-size: 22px;
+}
+.wa-message-row { position: relative; touch-action: pan-y; transition: background-color .12s ease; }
+.wa-message-row.wa-message-selected::after {
+  content: ''; position: absolute; inset: 0; border-radius: 10px;
+  background: rgba(235, 242, 245, .58); pointer-events: none; z-index: 5;
+}
+.wa-editor-box .wa-reply-bar {
+  position: relative; inset: auto; width: 100%; margin: 0 0 6px;
+  border: 0; border-left: 3px solid var(--wa-accent-dark); border-radius: 8px;
+  background: #edf7f5; box-shadow: none; box-sizing: border-box;
+}
+.wa-editor-box .wa-reply-bar-close { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; }
