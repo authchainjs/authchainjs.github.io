@@ -1,5 +1,5 @@
 /**
- * @file chat/emoji-picker.js
+ * @file chat/emoji-picker.js?v=20261211-message-features-4
  * @description Searchable emoji picker, skin-tone selector, and composer insertion helpers.
  */
 
