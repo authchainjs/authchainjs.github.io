@@ -77,10 +77,6 @@ export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
   audio.src = url;
   audio.style.display = 'none';
 
-  const timeEl = document.createElement('span');
-  timeEl.className = 'wa-audio-time';
-  timeEl.textContent = '0:00';
-
   const durationEl = document.createElement('span');
   durationEl.className = 'wa-audio-duration';
   durationEl.textContent = '0:00';
@@ -89,10 +85,6 @@ export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
     metaEl.classList.add('wa-bubble-meta-audio');
     metaEl.insertBefore(durationEl, metaEl.firstChild);
   }
-
-  const footer = document.createElement('div');
-  footer.className = 'wa-audio-foot';
-  footer.appendChild(timeEl);
 
   const top = document.createElement('div');
   top.className = 'wa-audio-top';
@@ -107,7 +99,6 @@ export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
   }
 
   card.appendChild(top);
-  card.appendChild(footer);
   card.appendChild(audio);
 
   const hasDuration = () => Number.isFinite(audio.duration) && audio.duration > 0;
@@ -115,19 +106,18 @@ export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
     const r = Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0;
     bars.forEach((b, i) => b.classList.toggle('played', (i + 0.5) / BARS <= r));
   };
-  const showTotal = () => {
-    const total = formatAudioTime(hasDuration() ? audio.duration : 0);
-    timeEl.textContent = total;
-    durationEl.textContent = total;
+  const showRemaining = () => {
+    const remaining = hasDuration() ? Math.max(0, audio.duration - audio.currentTime) : 0;
+    durationEl.textContent = formatAudioTime(remaining);
   };
 
-  audio.addEventListener('loadedmetadata', showTotal);
-  audio.addEventListener('durationchange', showTotal);
-  audio.addEventListener('loadeddata', showTotal);
+  audio.addEventListener('loadedmetadata', showRemaining);
+  audio.addEventListener('durationchange', showRemaining);
+  audio.addEventListener('loadeddata', showRemaining);
 
   audio.addEventListener('timeupdate', () => {
     if (!audio.paused) {
-      timeEl.textContent = formatAudioTime(audio.currentTime);
+      showRemaining();
       if (hasDuration()) setProgress(audio.currentTime / audio.duration);
     }
   });
@@ -139,14 +129,14 @@ export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
   audio.addEventListener('pause', () => {
     btn.textContent = '▶';
     btn.setAttribute('aria-label', 'Play');
-    if (hasDuration()) timeEl.textContent = formatAudioTime(audio.currentTime);
+    showRemaining();
   });
   audio.addEventListener('ended', () => {
     audio.currentTime = 0;
     btn.textContent = '▶';
     btn.setAttribute('aria-label', 'Play');
     setProgress(0);
-    showTotal();
+    showRemaining();
   });
 
   btn.addEventListener('click', () => {
@@ -164,7 +154,7 @@ export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
     const clamped = Math.max(0, Math.min(1, ratio));
     audio.currentTime = clamped * audio.duration;
     setProgress(clamped);
-    timeEl.textContent = formatAudioTime(audio.currentTime);
+    showRemaining();
   });
 
   return card;
