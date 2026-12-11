@@ -1359,14 +1359,61 @@ body {
       overflow-wrap: anywhere;
     }
 
+    .wa-bubble.wa-bubble-image {
+      position: relative;
+      padding: 0;
+      overflow: hidden;
+      background: var(--wa-in);
+      box-shadow: none;
+      border-radius: 12px;
+    }
+
+    .wa-bubble.wa-bubble-image.mine {
+      background: var(--wa-out);
+      border-radius: 12px;
+    }
+
+    .wa-image-wrap {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+      line-height: 0;
+      vertical-align: top;
+    }
+
     .wa-bubble img.wa-media-img {
+      display: block;
       max-width: 100%;
       max-height: 260px;
-      border-radius: 8px;
-      display: block;
-      margin-bottom: 4px;
+      width: auto;
+      height: auto;
+      margin: 0;
+      border-radius: 0;
       cursor: zoom-in;
       transition: opacity 0.15s ease;
+    }
+
+    .wa-bubble .wa-image-wrap .wa-bubble-meta {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      margin: 0;
+      padding: 15px 8px 5px;
+      color: #ffffff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, .75);
+      background: linear-gradient(to top, rgba(0, 0, 0, .58), transparent);
+      box-sizing: border-box;
+      pointer-events: none;
+    }
+
+    .wa-bubble.wa-bubble-image .wa-bubble-caption {
+      padding: 7px 10px 8px;
+      margin: 0;
     }
 
     .wa-bubble img.wa-media-img:hover {
