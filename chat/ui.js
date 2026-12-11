@@ -1200,6 +1200,7 @@ export function selectPeer(id) {
     stopLocalTyping(state.localTypingPeerId);
   }
   state.activePeerId = nextPeerId;
+  state.renderedPeerId = null;
   syncCallButtons();
   document.getElementById('chatWorkspace').setAttribute('data-mobile-view', 'thread');
   renderContactsSidebar();
