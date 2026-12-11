@@ -640,7 +640,6 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     let swiping = false;
     const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
     messageRow.addEventListener('pointerdown', event => {
-      if (event.target.closest('button, a')) return;
       longPressed = false;
       swiping = false;
       startX = event.clientX;
