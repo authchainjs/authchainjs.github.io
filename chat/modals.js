@@ -3,7 +3,7 @@
  * @description New conversation / QR scanner modal, contact info modal with calls & safety number & lazy files, contact sharing, and message menus.
  */
 
-import { openAudioViewer, openImageViewer, openVideoViewer } from './media.js';
+import { openAudioViewer, openImageViewer, openVideoViewer } from './media.js?v=20261211-audio-viewer';
 import {
   SHARE_ICON_SVG,
   actions,
