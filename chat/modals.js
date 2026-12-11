@@ -650,6 +650,61 @@ function extractSafeUrlsFromText(rawText) {
   return urls;
 }
 
+async function fetchOpenGraphPreview(rawUrl) {
+  const safeUrl = WalletStore.sanitizeHttpUrl(rawUrl, 1024);
+  if (!safeUrl || typeof fetch !== 'function' || typeof DOMParser === 'undefined') return null;
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 7000) : null;
+  try {
+    const response = await fetch(safeUrl, {
+      method: 'GET',
+      mode: 'cors',
+      credentials: 'omit',
+      redirect: 'follow',
+      signal: controller ? controller.signal : undefined,
+      headers: { Accept: 'text/html,application/xhtml+xml' }
+    });
+    if (!response.ok) return null;
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    if (contentType && !contentType.includes('text/html') && !contentType.includes('application/xhtml+xml')) return null;
+    const html = await response.text();
+    if (!html || html.length > 2 * 1024 * 1024) return null;
+
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const readMeta = (property) => {
+      const node = doc.querySelector(
+        `meta[property="${property}"], meta[name="${property}"]`
+      );
+      return node ? String(node.getAttribute('content') || '').trim() : '';
+    };
+    const baseUrl = response.url || safeUrl;
+    const title = readMeta('og:title');
+    const description = readMeta('og:description');
+    const rawImage = readMeta('og:image');
+    const rawCanonical = readMeta('og:url');
+    const resolveSafeUrl = (value) => {
+      if (!value) return '';
+      try {
+        const resolved = new URL(value, baseUrl);
+        return /^https?:$/.test(resolved.protocol)
+          ? WalletStore.sanitizeHttpUrl(resolved.href, 2048)
+          : '';
+      } catch (_) {
+        return '';
+      }
+    };
+    const image = resolveSafeUrl(rawImage);
+    const canonicalUrl = resolveSafeUrl(rawCanonical) || safeUrl;
+    if (!title && !description && !image) return null;
+    return { title, description, image, canonicalUrl };
+  } catch (_) {
+    return null;
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
 export function openConversationMediaModal(peerId, contactName = '') {
   if (!peerId) return;
   const contact = findContact(peerId);
@@ -671,6 +726,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   let isSeekingAudio = false;
   let activeSheetCleanup = null;
   const cachedHrefs = new Map();
+  const linkPreviewCache = new Map();
   const inflightLoads = new Map();
   let observer = null;
 
@@ -1717,15 +1773,23 @@ export function openConversationMediaModal(peerId, contactName = '') {
         row.setAttribute('data-entry-key', entry.key);
 
         const iconBox = document.createElement('div');
-        iconBox.className = 'wa-mg-doc-ext is-link';
+        iconBox.className = 'wa-mg-doc-ext is-link wa-mg-link-fallback';
         iconBox.setAttribute('aria-hidden', 'true');
         iconBox.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>';
 
+        const previewImage = document.createElement('img');
+        previewImage.className = 'wa-mg-link-preview-image hidden';
+        previewImage.alt = '';
+        previewImage.loading = 'lazy';
+        previewImage.referrerPolicy = 'no-referrer';
+
         const infoCol = document.createElement('div');
-        infoCol.className = 'wa-mg-row-main';
+        infoCol.className = 'wa-mg-row-main wa-mg-link-info';
         const title = document.createElement('div');
         title.className = 'wa-mg-item-name';
         title.textContent = entry.host || entry.url;
+        const description = document.createElement('div');
+        description.className = 'wa-mg-link-description hidden';
         const urlLine = document.createElement('div');
         urlLine.className = 'wa-mg-link-url';
         urlLine.textContent = entry.url;
@@ -1734,15 +1798,50 @@ export function openConversationMediaModal(peerId, contactName = '') {
         meta.textContent = entry.metaText;
 
         infoCol.appendChild(title);
+        infoCol.appendChild(description);
         infoCol.appendChild(urlLine);
         infoCol.appendChild(meta);
 
         row.appendChild(createSelectionBadge());
         row.appendChild(iconBox);
+        row.appendChild(previewImage);
         row.appendChild(infoCol);
 
         bindTileGestures(row, entry, null);
         listEl.appendChild(row);
+
+        const previewTask = linkPreviewCache.get(entry.url) ||
+          fetchOpenGraphPreview(entry.url).then(preview => {
+            linkPreviewCache.set(entry.url, preview || null);
+            return preview || null;
+          });
+        linkPreviewCache.set(entry.url, previewTask);
+        previewTask.then(preview => {
+          if (!preview || isClosed || !row.isConnected) return;
+          if (preview.title) title.textContent = preview.title;
+          if (preview.description) {
+            description.textContent = preview.description;
+            description.classList.remove('hidden');
+          }
+          urlLine.textContent = preview.canonicalUrl || entry.url;
+          if (preview.image) {
+            previewImage.onload = () => {
+              if (!previewImage.isConnected) return;
+              previewImage.classList.remove('hidden');
+              iconBox.classList.add('hidden');
+              row.classList.add('has-link-preview');
+            };
+            previewImage.onerror = () => {
+              previewImage.classList.add('hidden');
+              iconBox.classList.remove('hidden');
+              row.classList.remove('has-link-preview');
+            };
+            previewImage.src = preview.image;
+          } else {
+            row.classList.add('has-link-preview');
+            iconBox.classList.add('wa-mg-link-preview-no-image');
+          }
+        }).catch(() => {});
         return;
       }
 
