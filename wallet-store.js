@@ -1183,9 +1183,9 @@
             contactId: msg.contactId || '',
             contactName: msg.contactName || '',
             contactAvatar: msg.contactAvatar || '',
-            storageVersion: (msg.kind === 'text' || msg.kind === 'contact') ? (msg.storageVersion || 0) : 0,
-            storageIv: (msg.kind === 'text' || msg.kind === 'contact') ? (msg.storageIv || null) : null,
-            storageCiphertext: (msg.kind === 'text' || msg.kind === 'contact') ? (msg.storageCiphertext || null) : null
+            storageVersion: msg.storageVersion || 0,
+            storageIv: msg.storageIv || null,
+            storageCiphertext: msg.storageCiphertext || null
         }
     }
 
