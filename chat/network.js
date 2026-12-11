@@ -3,7 +3,7 @@
  * @description Outbox flushing, E2EE binary/block encryption, signaling connection, ICE state routing, and inbound message handling.
  */
 
-import { finishVoiceCall, handleVoicePeerConnectionState, handleVoiceSignal } from './calls.js?v=20261211-inbound-fixes-1';
+import { finishVoiceCall, handleVoicePeerConnectionState, handleVoiceSignal } from './calls.js';
 import {
   MAX_MEDIA_BYTES,
   MAX_TRANSFER_BYTES,
@@ -39,7 +39,7 @@ import {
   syncSelfStatusUI,
   unreadCountByPeer,
   isSelfConversation
-} from './state.js?v=20261211-inbound-fixes-1';
+} from './state.js';
 import {
   applyOutgoingReadReceipts,
   decryptMessageFromStorage,
@@ -53,8 +53,8 @@ import {
   setPeerTyping,
   notifyLocalTypingActivity,
   stopLocalTyping
-} from './storage.js?v=20261211-inbound-fixes-1';
-import { renderContactsSidebar, renderThread, selectPeer, updateJumpButton } from './ui.js?v=20261211-inbound-fixes-1';
+} from './storage.js';
+import { renderContactsSidebar, renderThread, selectPeer, updateJumpButton } from './ui.js';
 
 function sanitizeReplyToPayload(rawReply) {
   if (!rawReply || typeof rawReply !== 'object') return null;
