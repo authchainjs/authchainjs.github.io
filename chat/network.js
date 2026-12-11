@@ -25,6 +25,7 @@ import {
   notifyHostUnreadCount,
   peerPresence,
   peerTypingState,
+  pinnedMessagesByPeer,
   pendingDialTimers,
   prefetchContactPublicKeys,
   processedInboundIds,
@@ -49,7 +50,8 @@ import {
   restoreMessageFromStorage,
   saveMessageToStorage,
   setPeerTyping,
-  notifyLocalTypingActivity
+  notifyLocalTypingActivity,
+  stopLocalTyping
 } from './storage.js?v=20261211-message-features-2';
 import { renderContactsSidebar, renderThread, selectPeer, updateJumpButton } from './ui.js?v=20261211-message-features-2';
 
@@ -466,6 +468,7 @@ async function applyIncomingMessageUpdate(peerId, update) {
     target.pinnedAt = Number.isFinite(update.pinnedAt) && update.pinnedAt > 0 ? update.pinnedAt : 0;
     target.pinnedBy = target.pinnedAt ? peerId : '';
   }
+  if (update.action === 'pin') pinnedMessagesByPeer.delete(peerId);
   await saveMessageToStorage(target);
   recordMessageInCache(target);
   if (state.activePeerId === peerId) await renderThread();
@@ -515,6 +518,7 @@ export async function setMessagePinned(message, pinned) {
   if (!target) return;
   target.pinnedAt = pinnedAt;
   target.pinnedBy = pinned ? ownId : '';
+  pinnedMessagesByPeer.delete(peerId);
   await saveMessageToStorage(target);
   recordMessageInCache(target);
   if (state.activePeerId === peerId) await renderThread();
@@ -801,6 +805,7 @@ export async function enterMessengerWithBundle(bundle) {
       peerPresence.set(normPeer, true);
       renderContactsSidebar();
       if (state.activePeerId === normPeer) {
+        stopLocalTyping(normPeer);
         syncActivePeerMetaUI();
         if (document.getElementById('msgInput').value.trim()) notifyLocalTypingActivity();
       }
@@ -818,7 +823,10 @@ export async function enterMessengerWithBundle(bundle) {
       handleVoicePeerConnectionState(String(peerId || '').toLowerCase(), info);
     },
     onDataChannelClose: (peerId) => {
-      if (peerId) setPeerTyping(peerId.toLowerCase(), false);
+      if (peerId) {
+        stopLocalTyping(peerId.toLowerCase());
+        setPeerTyping(peerId.toLowerCase(), false);
+      }
       if (state.voiceCall && state.voiceCall.peerId === String(peerId || '').toLowerCase()) {
         finishVoiceCall({ notify: false, message: 'Connection closed' });
       }
