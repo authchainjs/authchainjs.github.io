@@ -4116,6 +4116,17 @@ body {
   opacity: 1;
   background: rgba(255,255,255,.2);
 }
+.wa-capture-modes button svg,
+.wa-capture-rotate svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: block;
+}
 .wa-capture-shutter {
   position: absolute;
   z-index: 4;
