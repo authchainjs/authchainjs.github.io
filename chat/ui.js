@@ -768,7 +768,7 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
         video.src = safeVideoUrl;
         video.style.maxWidth = '100%';
         video.style.maxHeight = '260px';
-        video.style.borderRadius = '8px';
+        video.style.borderRadius = '0';
         video.style.display = 'block';
         video.style.cursor = 'pointer';
         video.setAttribute('aria-label', 'Open video in fullscreen');
@@ -815,6 +815,7 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
         }
 
         videoWrap.appendChild(video);
+        videoWrap.appendChild(meta);
         bubble.appendChild(videoWrap);
       } else {
         appendBlockedMediaNotice(bubble, safeName);
