@@ -21,6 +21,7 @@ import {
   pinnedMessagesByPeer,
   renderedBubbles,
   resolvePeerPublicKey,
+  recordPeerActivity,
   revokeObjectUrlForMessage,
   setTickState,
   state,
@@ -318,7 +319,7 @@ export async function loadOlderMessages(peerId) {
   }
 }
 
-export function recordMessageInCache(msg) {
+export function recordMessageInCache(msg, { activity = true, activityAt = Date.now() } = {}) {
   if (threadMessagesCache.has(msg.peerId)) {
     const list = threadMessagesCache.get(msg.peerId);
     const idx = list.findIndex(item => item.msgId === msg.msgId);
@@ -331,6 +332,7 @@ export function recordMessageInCache(msg) {
   if (!prev || (msg.createdAt || 0) >= (prev.createdAt || 0) || prev.msgId === msg.msgId) {
     lastMsgByPeer.set(msg.peerId, toSummaryMsg(msg));
   }
+  if (activity) recordPeerActivity(msg.peerId, activityAt);
 }
 
 export async function saveVoiceCallHistory(peerId, callId, direction, status, details = {}) {
@@ -380,7 +382,7 @@ export async function saveVoiceCallHistory(peerId, callId, direction, status, de
     read: true
   };
   await saveMessageToStorage(record);
-  recordMessageInCache(record);
+  recordMessageInCache(record, { activity: !existing });
   broadcastSyncEvent({ type: 'storage-sync', peerId });
   await actions.renderContactsSidebar().catch(() => {});
   if (state.activePeerId === peerId) await actions.renderThread().catch(() => {});
@@ -508,7 +510,7 @@ export async function applyOutgoingReadReceipts(peerId, rawMsgIds) {
       ephemeralEncryptedMedia.delete(m.msgId);
       await WalletStore.outbox.remove(m.msgId).catch(() => {});
       await saveMessageToStorage(m).catch(() => {});
-      recordMessageInCache(m);
+      recordMessageInCache(m, { activity: false });
       if (state.activePeerId === peerId) {
         const existing = renderedBubbles.get(m.msgId);
         if (existing) {
