@@ -17,7 +17,7 @@ import {
   setToast,
   state,
   syncComposerActionButtons
-} from './state.js?v=20261211-message-features';
+} from './state.js?v=20261211-message-features-4';
 
 function audioWaveSeed(str) {
   let h = 2166136261;
