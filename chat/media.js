@@ -316,6 +316,137 @@ export function openVideoViewer(src, title = 'Video') {
   closeBtn.focus();
 }
 
+export function openAudioViewer(loadAudio, title = 'Audio') {
+  if (typeof loadAudio !== 'function') return;
+  closeImageViewer();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'waImageLightbox';
+  overlay.className = 'wa-lightbox-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', title || 'Audio player');
+
+  const bar = document.createElement('div');
+  bar.className = 'wa-lightbox-bar';
+
+  const titleEl = document.createElement('div');
+  titleEl.className = 'wa-lightbox-title';
+  titleEl.textContent = title || 'Audio';
+
+  const actionsEl = document.createElement('div');
+  actionsEl.className = 'wa-lightbox-actions';
+
+  const downloadBtn = document.createElement('a');
+  downloadBtn.className = 'wa-lightbox-btn';
+  downloadBtn.hidden = true;
+  downloadBtn.download = WalletStore.sanitizeFileName(title || 'audio', 'audio');
+  downloadBtn.rel = 'noopener noreferrer';
+  downloadBtn.title = 'Download audio';
+  downloadBtn.setAttribute('aria-label', 'Download audio');
+  downloadBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'wa-lightbox-btn';
+  closeBtn.title = 'Close';
+  closeBtn.setAttribute('aria-label', 'Close audio player');
+  closeBtn.textContent = '✕';
+
+  const closePlayer = () => {
+    try { audio.pause(); } catch (_) {}
+    closeImageViewer();
+  };
+  closeBtn.addEventListener('click', closePlayer);
+  actionsEl.appendChild(downloadBtn);
+  actionsEl.appendChild(closeBtn);
+  bar.appendChild(titleEl);
+  bar.appendChild(actionsEl);
+
+  const stage = document.createElement('div');
+  stage.className = 'wa-lightbox-stage';
+  stage.style.flexDirection = 'column';
+  stage.style.justifyContent = 'center';
+  stage.style.gap = '22px';
+  stage.addEventListener('click', (event) => {
+    if (event.target === stage) closePlayer();
+  });
+
+  const artwork = document.createElement('div');
+  artwork.setAttribute('aria-hidden', 'true');
+  artwork.style.width = 'min(58vw, 220px)';
+  artwork.style.height = 'min(58vw, 220px)';
+  artwork.style.borderRadius = '50%';
+  artwork.style.display = 'grid';
+  artwork.style.placeItems = 'center';
+  artwork.style.background = 'var(--wa-surface, rgba(255,255,255,.08))';
+  artwork.style.color = 'var(--wa-accent, #38bdf8)';
+  artwork.innerHTML = '<svg width="76" height="76" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>';
+
+  const status = document.createElement('div');
+  status.className = 'wa-lightbox-title';
+  status.textContent = 'Descriptografando áudio…';
+  status.style.textAlign = 'center';
+
+  const spinner = document.createElement('div');
+  spinner.setAttribute('role', 'status');
+  spinner.setAttribute('aria-label', 'Loading audio');
+  spinner.style.width = '34px';
+  spinner.style.height = '34px';
+  spinner.style.border = '3px solid rgba(148,163,184,.28)';
+  spinner.style.borderTopColor = 'var(--wa-accent, #38bdf8)';
+  spinner.style.borderRadius = '50%';
+  spinner.style.animation = 'waAudioViewerSpin .8s linear infinite';
+  const spinnerStyle = document.createElement('style');
+  spinnerStyle.textContent = '@keyframes waAudioViewerSpin{to{transform:rotate(360deg)}}';
+  overlay.appendChild(spinnerStyle);
+
+  const audio = document.createElement('audio');
+  audio.controls = true;
+  audio.preload = 'auto';
+  audio.style.width = 'min( min(88vw, 560px), 100%)';
+  audio.style.display = 'none';
+
+  stage.appendChild(artwork);
+  stage.appendChild(spinner);
+  stage.appendChild(status);
+  stage.appendChild(audio);
+  overlay.appendChild(bar);
+  overlay.appendChild(stage);
+  document.body.appendChild(overlay);
+  closeBtn.focus();
+
+  Promise.resolve()
+    .then(() => loadAudio())
+    .then((result) => {
+      if (!overlay.isConnected) return;
+      const src = typeof result === 'string' ? result : (result && result.href);
+      if (!src) throw new Error('Audio content is unavailable.');
+      audio.src = src;
+      audio.style.display = 'block';
+      downloadBtn.href = src;
+      downloadBtn.hidden = false;
+      spinner.remove();
+      status.textContent = 'Reproduzindo áudio…';
+      audio.addEventListener('playing', () => { status.textContent = ''; }, { once: true });
+      audio.addEventListener('error', () => {
+        if (overlay.isConnected) status.textContent = 'Não foi possível carregar este áudio.';
+      }, { once: true });
+      audio.load();
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          if (overlay.isConnected) status.textContent = 'Toque em reproduzir para iniciar o áudio.';
+        });
+      }
+    })
+    .catch((error) => {
+      if (!overlay.isConnected) return;
+      spinner.remove();
+      status.textContent = (error && error.message) || 'Não foi possível carregar este áudio.';
+    });
+}
+
 function openMediaPreviewModal({ kind, blob, fileName, mimeType }) {
   const objectUrl = URL.createObjectURL(blob);
   const cleanupUrl = () => {
