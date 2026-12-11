@@ -4094,7 +4094,7 @@ body {
   position: absolute;
   z-index: 4;
   left: 18px;
-  bottom: max(28px, calc(env(safe-area-inset-bottom) + 18px));
+  bottom: max(112px, calc(env(safe-area-inset-bottom) + 104px));
   display: flex;
   align-items: center;
   gap: 18px;
@@ -4118,7 +4118,7 @@ body {
 }
 .wa-capture-modes button svg,
 .wa-capture-rotate svg {
-  width: 24px;
+  width: 26px;
   height: 24px;
   fill: none;
   stroke: currentColor;
@@ -4140,8 +4140,10 @@ body {
   background: #fff;
   box-shadow: 0 2px 10px rgba(0,0,0,.35);
 }
-.wa-capture-shutter.is-video { background: #e53935; }
-.wa-capture-shutter.recording { background: #e53935; }
+.wa-capture-modal .wa-capture-shutter.is-video,
+.wa-capture-modal .wa-capture-shutter.recording {
+  background-color: #e53935 !important;
+}
 .wa-capture-shutter.recording::after {
   content: '';
   display: block;
