@@ -392,10 +392,19 @@ export function syncComposerActionButtons() {
   const hasTarget = Boolean(state.activePeerId);
   const hasText = document.getElementById('msgInput').value.trim().length > 0;
   const isRecording = Boolean(state.mediaRecorder && state.mediaRecorder.state === 'recording');
-  document.getElementById('btnSendText').disabled = !hasTarget || !hasText || isRecording;
-  document.getElementById('btnRecordAudio').disabled = !hasTarget;
+  const showSend = hasText && !isRecording;
+  const sendButton = document.getElementById('btnSendText');
+  const recordButton = document.getElementById('btnRecordAudio');
+  sendButton.disabled = !hasTarget || !hasText || isRecording;
+  sendButton.hidden = !showSend;
+  recordButton.disabled = !hasTarget;
+  recordButton.hidden = showSend;
   document.getElementById('btnEmojiPicker').disabled = !hasTarget;
   document.getElementById('attachBtnLabel').classList.toggle('disabled', !hasTarget);
+  const cameraButton = document.getElementById('btnOpenCamera');
+  const cameraInput = document.getElementById('cameraFileInput');
+  if (cameraButton) cameraButton.disabled = !hasTarget;
+  if (cameraInput) cameraInput.disabled = !hasTarget;
 }
 
 export function syncSelfStatusUI() {
