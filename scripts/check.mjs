@@ -54,7 +54,7 @@ function checkChatModuleWiring() {
     if (!file.endsWith('.js')) continue;
     const src = fs.readFileSync(path.join(chatDir, file), 'utf8');
     for (const m of src.matchAll(/import\s*\{([^}]+)\}\s*from\s*['"](\.\/[^'"]+)['"]/g)) {
-      const target = m[2];
+      const target = m[2].split('?')[0];
       const exported = exportsMap.get(target);
       if (!exported) {
         errors.push(`${file}: missing target module ${target}`);
