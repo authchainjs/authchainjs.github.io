@@ -68,7 +68,7 @@ import {
   renderContactsSidebar,
   renderThread,
   selectPeer
-} from './ui.js?v=20261211-self-profile';
+} from './ui.js?v=20261211-linkify';
 
 // Register cross-module actions cleanly
 Object.assign(actions, {
