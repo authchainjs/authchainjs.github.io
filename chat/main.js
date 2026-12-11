@@ -65,7 +65,7 @@ import {
   notifyLocalTypingActivity,
   resolveDecryptedLastMsg,
   stopLocalTyping
-} from './storage.js?v=20261211-message-features-2';
+} from './storage.js?v=20261211-message-features-3';
 import {
   leaveActiveConversation,
   renderContactsSidebar,
