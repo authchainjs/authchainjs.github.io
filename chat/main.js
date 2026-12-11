@@ -21,6 +21,8 @@ import {
   flushOutboxForPeer,
   maybeConnectToPeer,
   queueAndSendMessage,
+  setMessageReaction,
+  setMessagePinned,
   reclaimSessionInThisTab,
   scheduleReconnect,
   syncContactsPresence
@@ -89,6 +91,8 @@ Object.assign(actions, {
   flushOutboxForPeer,
   enterMessengerWithBundle,
   queueAndSendMessage,
+  setMessageReaction,
+  setMessagePinned,
   handleVoiceSignal,
   finishVoiceCall,
   encryptMessageForStorage
