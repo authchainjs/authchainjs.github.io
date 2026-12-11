@@ -1774,10 +1774,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
         listEl.appendChild(row);
 
         const previewTask = linkPreviewCache.get(entry.url) ||
-          fetchOpenGraphPreview(entry.url).then(preview => {
-            linkPreviewCache.set(entry.url, preview || null);
-            return preview || null;
-          });
+          fetchOpenGraphPreview(entry.url).then(preview => preview || null);
         linkPreviewCache.set(entry.url, previewTask);
 
         previewTask.then(preview => {
