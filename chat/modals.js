@@ -2479,6 +2479,82 @@ export function openShareContactPicker(sharedPeerId) {
   openOverlay(card);
 }
 
+async function forwardMessageToPeer(message, targetPeerId) {
+  const payload = {
+    text: typeof message.text === 'string' ? message.text : '',
+    forwarded: true
+  };
+  if (message.kind === 'contact') {
+    payload.contactId = message.contactId || '';
+    payload.contactName = message.contactName || '';
+    payload.contactAvatar = message.contactAvatar || '';
+  }
+  if (['audio', 'video', 'file'].includes(message.kind)) {
+    let source = message;
+    if (!(source.blob instanceof Blob) && !source.dataUrl) {
+      const raw = await WalletStore.messages.get(message.msgId);
+      if (raw) source = await restoreMessageFromStorage(raw, message.peerId);
+    }
+    if (source.blob instanceof Blob) {
+      payload.blob = source.blob;
+      payload.mimeType = source.mimeType || source.blob.type || '';
+    } else if (source.dataUrl) {
+      payload.dataUrl = source.dataUrl;
+      payload.mimeType = source.mimeType || '';
+    } else {
+      throw new Error('The original media is unavailable on this device.');
+    }
+    payload.fileName = source.fileName || '';
+  }
+  closeOverlay();
+  selectPeer(targetPeerId);
+  await actions.queueAndSendMessage(message.kind, payload);
+}
+
+function openForwardMessagePicker(message) {
+  const card = document.createElement('div');
+  const title = document.createElement('div');
+  title.className = 'wa-info-label';
+  title.textContent = 'Forward message to';
+  card.appendChild(title);
+
+  const contacts = (state.wallet.contacts || [])
+    .filter(contact => contact && contact.status === 'accepted' && WalletStore.isValidHexId(contact.id))
+    .sort((a, b) => (a.nickname || '').localeCompare(b.nickname || ''));
+
+  if (!contacts.length) {
+    const empty = document.createElement('p');
+    empty.textContent = 'No accepted contacts available.';
+    card.appendChild(empty);
+  }
+
+  contacts.forEach(contact => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'wa-modal-btn';
+    button.textContent = contact.nickname || ('Contact ' + contact.id.slice(0, 6));
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        await forwardMessageToPeer(message, contact.id);
+      } catch (error) {
+        button.disabled = false;
+        setToast(error && error.message ? error.message : 'Could not forward this message.');
+        setTimeout(() => setToast(''), 3000);
+      }
+    };
+    card.appendChild(button);
+  });
+
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'wa-modal-btn';
+  cancel.textContent = 'Cancel';
+  cancel.onclick = closeOverlay;
+  card.appendChild(cancel);
+  openOverlay(card);
+}
+
 export function openMessageMenu(m) {
   const card = document.createElement('div');
 
@@ -2488,6 +2564,56 @@ export function openMessageMenu(m) {
   card.appendChild(title);
 
   if (m.kind !== 'call') {
+    const reactBtn = document.createElement('button');
+    reactBtn.type = 'button';
+    reactBtn.className = 'wa-modal-btn';
+    reactBtn.textContent = 'React';
+    reactBtn.onclick = () => {
+      card.textContent = '';
+      const pickerTitle = document.createElement('div');
+      pickerTitle.className = 'wa-info-label';
+      pickerTitle.textContent = 'Choose a reaction';
+      card.appendChild(pickerTitle);
+      const picker = document.createElement('div');
+      picker.className = 'wa-message-reaction-picker';
+      ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '🎉', '👏', '😡'].forEach(emoji => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = emoji;
+        button.setAttribute('aria-label', 'React with ' + emoji);
+        button.onclick = async () => {
+          closeOverlay();
+          await actions.setMessageReaction(m, emoji);
+        };
+        picker.appendChild(button);
+      });
+      card.appendChild(picker);
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'wa-modal-btn';
+      back.textContent = 'Back';
+      back.onclick = () => openMessageMenu(m);
+      card.appendChild(back);
+    };
+    card.appendChild(reactBtn);
+
+    const forwardBtn = document.createElement('button');
+    forwardBtn.type = 'button';
+    forwardBtn.className = 'wa-modal-btn';
+    forwardBtn.textContent = 'Forward';
+    forwardBtn.onclick = () => openForwardMessagePicker(m);
+    card.appendChild(forwardBtn);
+
+    const pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    pinBtn.className = 'wa-modal-btn';
+    pinBtn.textContent = m.pinnedAt ? 'Unpin message' : 'Pin message';
+    pinBtn.onclick = async () => {
+      closeOverlay();
+      await actions.setMessagePinned(m, !m.pinnedAt);
+    };
+    card.appendChild(pinBtn);
+
     const replyBtn = document.createElement('button');
     replyBtn.type = 'button';
     replyBtn.className = 'wa-modal-btn';
