@@ -476,22 +476,22 @@ function openCameraCaptureModal() {
   const rotateBtn = document.createElement('button');
   rotateBtn.type = 'button';
   rotateBtn.className = 'wa-capture-rotate';
-  rotateBtn.textContent = '↻';
+  rotateBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 1M4 17l2-1a7 7 0 0 0 12.4-3"/></svg>'; 
   rotateBtn.setAttribute('aria-label', 'Switch camera');
   const modeBar = document.createElement('div');
   modeBar.className = 'wa-capture-modes';
   const galleryBtn = document.createElement('button');
   galleryBtn.type = 'button';
-  galleryBtn.textContent = '▧';
+  galleryBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>'; 
   galleryBtn.setAttribute('aria-label', 'Choose from gallery');
   const photoBtn = document.createElement('button');
   photoBtn.type = 'button';
-  photoBtn.textContent = '◎';
+  photoBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h-4L8 7H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg>'; 
   photoBtn.setAttribute('aria-label', 'Photo mode');
   photoBtn.className = 'active';
   const videoBtn = document.createElement('button');
   videoBtn.type = 'button';
-  videoBtn.textContent = '▣';
+  videoBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>'; 
   videoBtn.setAttribute('aria-label', 'Video mode');
   modeBar.append(galleryBtn, photoBtn, videoBtn);
   const captureBtn = document.createElement('button');
@@ -548,6 +548,7 @@ function openCameraCaptureModal() {
   };
   closeBtn.onclick = closeOverlay;
   rotateBtn.onclick = async () => {
+    if (recorder && recorder.state === 'recording') return;
     facingMode = facingMode === 'environment' ? 'user' : 'environment';
     await startCamera();
   };
