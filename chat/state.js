@@ -93,6 +93,7 @@ export const flushingPeers = new Set();
 export const lastMsgByPeer = new Map();
 export const unreadCountByPeer = new Map();
 export const threadMessagesCache = new Map();
+export const pinnedMessagesByPeer = new Map();
 export const threadHasMoreByPeer = new Map();
 export const loadingOlderPeers = new Set();
 export const activeObjectUrls = new Map();
