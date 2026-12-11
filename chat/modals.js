@@ -3,7 +3,7 @@
  * @description New conversation / QR scanner modal, contact info modal with calls & safety number & lazy files, contact sharing, and message menus.
  */
 
-import { openImageViewer, openVideoViewer } from './media.js';
+import { openAudioViewer, openImageViewer, openVideoViewer } from './media.js';
 import {
   SHARE_ICON_SVG,
   actions,
@@ -1677,34 +1677,18 @@ export function openConversationMediaModal(peerId, contactName = '') {
           };
 
           bindTileGestures(tile, entry, () => {
-            if (!entry.hasMedia) {
+            if (!entry.hasMedia || isClosed) {
               setToast('Áudio indisponível.');
               setTimeout(() => setToast(''), 2000);
               return;
             }
-
-            const cached = cachedHrefs.get(entry.item.msgId);
-            if (!cached || !cached.href) {
-              setToast('Carregando áudio. Toque novamente para reproduzir.');
-              getCachedMediaUrl(entry.item).then((res) => {
-                if (!res || !res.href || isClosed) {
-                  setToast('Áudio indisponível.');
-                  setTimeout(() => setToast(''), 2200);
-                  return;
-                }
-                activeAudioKey = entry.key;
-                activeAudioEntry = entry;
-                syncAudioUiState();
-                setToast('Áudio pronto para reproduzir.');
-                setTimeout(() => setToast(''), 1800);
-              }).catch(() => {
-                setToast('Não foi possível carregar este áudio.');
-                setTimeout(() => setToast(''), 2200);
-              });
-              return;
-            }
-
-            playAudioEntry(entry);
+            openAudioViewer(async () => {
+              const res = await getCachedMediaUrl(entry.item);
+              if (!res || !res.href || isClosed) {
+                throw new Error('Áudio indisponível.');
+              }
+              return res;
+            }, entry.fileName);
           });
         }
 
