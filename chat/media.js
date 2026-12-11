@@ -476,7 +476,7 @@ function openCameraCaptureModal() {
   const rotateBtn = document.createElement('button');
   rotateBtn.type = 'button';
   rotateBtn.className = 'wa-capture-rotate';
-  rotateBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 1M4 17l2-1a7 7 0 0 0 12.4-3"/></svg>'; 
+  rotateBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-5V2M4 17h5v5"/><path d="M4.9 9A8 8 0 0 1 18.4 5.6L20 7M4 17l1.6 1.4A8 8 0 0 0 19.1 15"/></svg>'; 
   rotateBtn.setAttribute('aria-label', 'Switch camera');
   const modeBar = document.createElement('div');
   modeBar.className = 'wa-capture-modes';
