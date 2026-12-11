@@ -30,7 +30,7 @@ import {
   deleteMessagesLocal,
   restoreMessageFromStorage
 } from './storage.js?v=20261211-message-features-3';
-import { renderContactsSidebar, renderThread, selectPeer } from './ui.js?v=20261211-message-features-2';
+import { renderContactsSidebar, renderThread, selectPeer } from './ui.js?v=20261211-message-features-3';
 
 export function parsePeerInput(raw) {
   const clean = String(raw || '').trim();
