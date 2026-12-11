@@ -145,15 +145,22 @@ export async function renderContactsSidebar() {
   const contacts = (state.wallet.contacts || [])
     .filter(c => c.id !== ownId)
     .filter(c => !query || (c.nickname || '').toLowerCase().includes(query) || c.id.includes(query))
+    .map((contact, index) => ({ contact, index }))
     .sort((a, b) => {
-      const ap = a.pinned === true ? 1 : 0;
-      const bp = b.pinned === true ? 1 : 0;
+      const ap = a.contact.pinned === true ? 1 : 0;
+      const bp = b.contact.pinned === true ? 1 : 0;
       if (ap !== bp) return bp - ap;
-      const ta = (lastMsgByPeer.get(a.id) && lastMsgByPeer.get(a.id).createdAt) || 0;
-      const tb = (lastMsgByPeer.get(b.id) && lastMsgByPeer.get(b.id).createdAt) || 0;
-      if (tb !== ta) return tb - ta;
-      return (b.pinnedAt || 0) - (a.pinnedAt || 0);
-    });
+      if (ap) {
+        const pinOrder = (b.contact.pinnedAt || 0) - (a.contact.pinnedAt || 0);
+        return pinOrder || a.index - b.index;
+      }
+      const activityA = Number(a.contact.lastActivityAt) ||
+        ((lastMsgByPeer.get(a.contact.id) && lastMsgByPeer.get(a.contact.id).createdAt) || 0);
+      const activityB = Number(b.contact.lastActivityAt) ||
+        ((lastMsgByPeer.get(b.contact.id) && lastMsgByPeer.get(b.contact.id).createdAt) || 0);
+      return activityB - activityA || a.index - b.index;
+    })
+    .map(item => item.contact);
 
   if (!contacts.length) {
     if (ownId && ownMatch) {
