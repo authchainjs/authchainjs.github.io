@@ -50,8 +50,8 @@ import {
   saveMessageToStorage,
   setPeerTyping,
   notifyLocalTypingActivity
-} from './storage.js?v=20261211-message-features';
-import { renderContactsSidebar, renderThread, selectPeer, updateJumpButton } from './ui.js?v=20261211-message-features';
+} from './storage.js?v=20261211-message-features-2';
+import { renderContactsSidebar, renderThread, selectPeer, updateJumpButton } from './ui.js?v=20261211-message-features-2';
 
 function sanitizeReplyToPayload(rawReply) {
   if (!rawReply || typeof rawReply !== 'object') return null;
