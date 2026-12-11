@@ -311,9 +311,10 @@ function updateSelectionToolbar() {
   if (!count) return;
   document.getElementById('waSelectionCount').textContent =
     count + (count === 1 ? ' message selected' : ' messages selected');
+  const only = selectedMessages.values().next().value;
   ['waSelectionForward', 'waSelectionPin', 'waSelectionReact'].forEach(id => {
     const button = document.getElementById(id);
-    if (button) button.classList.toggle('hidden', count !== 1);
+    if (button) button.classList.toggle('hidden', count !== 1 || (only && only.kind === 'call'));
   });
 }
 
@@ -363,6 +364,14 @@ function bindSelectionToolbar() {
     if (!message || !picker) return;
     picker.classList.toggle('hidden');
     picker.dataset.msgId = message.msgId;
+    const row = Array.from(document.querySelectorAll('.wa-message-row[data-msg-id]')).find(item => item.dataset.msgId === message.msgId);
+    if (row) {
+      const rect = row.getBoundingClientRect();
+      picker.style.position = 'fixed';
+      picker.style.top = Math.max(8, rect.top - 54) + 'px';
+      picker.style.left = Math.max(8, Math.min(window.innerWidth - 258, rect.left + 12)) + 'px';
+      picker.style.right = 'auto';
+    }
   });
   const picker = document.getElementById('waSelectionEmojiPicker');
   if (picker && picker.dataset.bound !== 'true') {
@@ -631,7 +640,7 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     let swiping = false;
     const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
     messageRow.addEventListener('pointerdown', event => {
-      if (event.target.closest('button, a, video, audio')) return;
+      if (event.target.closest('button, a')) return;
       longPressed = false;
       swiping = false;
       startX = event.clientX;
