@@ -120,6 +120,8 @@ export const actions = {
   flushOutboxForPeer: async () => {},
   enterMessengerWithBundle: async () => {},
   queueAndSendMessage: async () => {},
+  setMessageReaction: async () => {},
+  setMessagePinned: async () => {},
   handleVoiceSignal: async () => {},
   finishVoiceCall: async () => {}
 };
