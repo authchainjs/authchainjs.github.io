@@ -42,6 +42,7 @@ import {
   notifyBackgroundUnavailable,
   notifyHostUnreadCount,
   peerTypingState,
+  pinnedMessagesByPeer,
   pendingDialTimers,
   pendingReadReceipts,
   revokeAllObjectUrls,
@@ -390,6 +391,7 @@ if (syncChannel) {
       const changedPeer = data.peerId;
       if (changedPeer) {
         threadMessagesCache.delete(changedPeer);
+        pinnedMessagesByPeer.delete(changedPeer);
         try {
           const summary = await WalletStore.messages.getPeerSummary(changedPeer);
           const lastMsg = await resolveDecryptedLastMsg(summary, changedPeer);
