@@ -1079,6 +1079,21 @@
     }
 
     /**
+     * Persist an encrypted message and its outbox entry in one IndexedDB transaction.
+     */
+    async function dbSaveMessageAndOutbox(message, outboxItem) {
+        const db = await openDb()
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(['messages', 'outbox'], 'readwrite')
+            tx.objectStore('messages').put(message)
+            tx.objectStore('outbox').put(outboxItem)
+            tx.oncomplete = () => resolve(message)
+            tx.onerror = () => reject(tx.error)
+            tx.onabort = () => reject(tx.error || new Error('Message queue transaction aborted.'))
+        })
+    }
+
+    /**
      * Delete a record from the selected IndexedDB object store.
      */
     async function dbDelete(storeName, key) {
@@ -1377,6 +1392,38 @@
     }
 
     /**
+     * Read message headers without loading attachment payloads.
+     */
+    async function dbListPeerMessageHeaders(peerId) {
+        const db = await openDb()
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction('messages', 'readonly')
+            const store = tx.objectStore('messages')
+            const useComposite = store.indexNames.contains('peerCreated')
+            const idx = useComposite ? store.index('peerCreated') : store.index('peerId')
+            const range = useComposite
+                ? IDBKeyRange.bound([peerId, 0], [peerId, Number.MAX_SAFE_INTEGER], false, false)
+                : IDBKeyRange.only(peerId)
+            const items = []
+            const req = idx.openCursor(range)
+            req.onsuccess = (ev) => {
+                const cursor = ev.target.result
+                if (!cursor) {
+                    resolve(items)
+                    return
+                }
+                const header = { ...cursor.value }
+                delete header.storageBlobChunks
+                delete header.blob
+                delete header.dataUrl
+                items.push(header)
+                cursor.continue()
+            }
+            req.onerror = () => reject(req.error)
+        })
+    }
+
+    /**
      * Mark unread inbound messages for a peer as read and return the raw wire message IDs that transitioned.
      */
     async function dbMarkPeerInboundRead(peerId) {
@@ -1391,14 +1438,11 @@
                 ? IDBKeyRange.bound([peerId, 0], [peerId, Number.MAX_SAFE_INTEGER], false, false)
                 : IDBKeyRange.only(peerId)
             const req = idx.openCursor(range, 'prev')
-            let steps = 0
             req.onsuccess = (ev) => {
                 const cursor = ev.target.result
-                if (!cursor || steps >= 250) return
-                steps++
+                if (!cursor) return
                 const val = cursor.value
-                if (val && val.direction === 'in') {
-                    if (val.read) return
+                if (val && val.direction === 'in' && !val.read) {
                     val.read = true
                     cursor.update(val)
                     const rawId = typeof val.msgId === 'string' && val.msgId.startsWith(prefix)
@@ -2103,9 +2147,11 @@
         },
         messages: {
             save: (msg) => dbPut('messages', msg),
+            saveAndQueue: (msg, outboxItem) => dbSaveMessageAndOutbox(msg, outboxItem),
             get: (msgId) => dbGet('messages', msgId),
             listAll: () => dbGetAll('messages'),
             listByPeer: (peerId) => dbGetByIndex('messages', 'peerId', peerId),
+            listHeadersByPeer: (peerId) => dbListPeerMessageHeaders(peerId),
             listRecentByPeer: (peerId, limit = 50, beforeCreatedAt = null, excludeIds = null) => dbListRecentMessages(peerId, limit, beforeCreatedAt, excludeIds),
             listMediaMetadataByPeer: (peerId, opts) => dbListMediaMetadataByPeer(peerId, opts),
             getPeerSummary: (peerId) => dbGetPeerSummary(peerId),
