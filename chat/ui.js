@@ -370,7 +370,7 @@ async function scrollToQuotedMessage(listEl, targetMsgId) {
   const findTarget = () => {
     const rows = listEl.querySelectorAll('.wa-message-row[data-msg-id]');
     for (const row of rows) {
-      if (row.dataset.msgId === targetMsgId) return row;
+      if (row.dataset.msgId === targetMsgId || row.dataset.wireMsgId === targetMsgId) return row;
     }
     return null;
   };
@@ -518,6 +518,7 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     const messageRow = document.createElement('div');
     messageRow.className = `wa-message-row ${m.direction === 'out' ? 'mine' : 'theirs'}`;
     messageRow.dataset.msgId = m.msgId;
+    messageRow.dataset.wireMsgId = m.wireMsgId || m.msgId;
     const bubble = document.createElement('div');
     bubble.className = `wa-bubble ${m.direction === 'out' ? 'mine' : ''}`;
     if (m.forwarded) {
