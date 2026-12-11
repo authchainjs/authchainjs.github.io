@@ -3767,3 +3767,86 @@ body {
 }
 
 /* Touch selection polish complete. */
+
+
+/* WhatsApp-style composer capsule */
+.wa-composer {
+  align-items: flex-end;
+  gap: 8px;
+}
+.wa-editor-box {
+  min-height: 48px;
+  padding: 4px 6px 4px 8px;
+  border-radius: 26px;
+  align-items: stretch;
+}
+.wa-composer-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+}
+.wa-composer-input-row .wa-icon-btn {
+  width: 36px;
+  height: 38px;
+  flex: 0 0 36px;
+}
+.wa-composer-input-row .wa-msg-input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  align-self: center;
+}
+.wa-composer-input-row #attachBtnLabel {
+  cursor: pointer;
+}
+.wa-composer-input-row #attachBtnLabel.disabled {
+  pointer-events: none;
+}
+.wa-composer-input-row #btnOpenCamera:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+.wa-composer .wa-mic-btn,
+.wa-composer .wa-send-btn {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  border-radius: 50%;
+}
+.wa-composer .wa-mic-btn {
+  background: var(--wa-accent-dark);
+  color: #ffffff;
+}
+.wa-composer .wa-mic-btn:hover {
+  background: #016b58;
+  color: #ffffff;
+}
+.wa-composer .wa-send-btn {
+  background: var(--wa-accent-dark);
+}
+.wa-composer .wa-send-btn:hover {
+  background: #016b58;
+}
+.wa-composer .wa-mic-btn[hidden],
+.wa-composer .wa-send-btn[hidden] {
+  display: none !important;
+}
+.wa-editor-box .wa-reply-bar {
+  margin: 0 0 4px;
+}
+@media (max-width: 420px) {
+  .wa-composer {
+    gap: 6px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .wa-composer-input-row {
+    gap: 0;
+  }
+  .wa-composer-input-row .wa-icon-btn {
+    width: 32px;
+    flex-basis: 32px;
+  }
+}
