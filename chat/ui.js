@@ -638,6 +638,7 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     let startY = 0;
     let longPressed = false;
     let swiping = false;
+    let didSwipe = false;
     const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
     messageRow.addEventListener('pointerdown', event => {
       longPressed = false;
@@ -667,6 +668,7 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
       if (swiping) {
         const dx = event.clientX - startX;
         messageRow.style.transform = '';
+        didSwipe = true;
         if (dx >= 56 && m.kind !== 'call') {
           const senderName = m.direction === 'out' ? 'You' : ((contact && contact.nickname) || ('Contact ' + String(m.peerId || '').slice(0, 6)));
           setReplyTo({ msgId: m.wireMsgId || m.msgId, senderName, kind: m.kind, previewText: previewTextForMessage(m) });
@@ -678,14 +680,19 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     messageRow.addEventListener('pointercancel', () => { cancelPress(); messageRow.style.transform = ''; swiping = false; });
     messageRow.addEventListener('contextmenu', event => event.preventDefault());
     messageRow.addEventListener('click', event => {
-      if (longPressed) {
+      if (longPressed || didSwipe) {
         longPressed = false;
+        didSwipe = false;
         event.preventDefault();
         event.stopPropagation();
         return;
       }
-      if (selectedMessages.size && !event.target.closest('button, a')) toggleMessageSelection(m, messageRow);
-    });
+      if (selectedMessages.size) {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleMessageSelection(m, messageRow);
+      }
+    }, true);
 
     if (m.kind !== 'call' && m.replyTo && m.replyTo.msgId) {
       const quoteBtn = document.createElement('button');
