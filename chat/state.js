@@ -237,6 +237,15 @@ export function findContact(id) {
   return (state.wallet.contacts || []).find(c => c.id === id) || null;
 }
 
+export function recordPeerActivity(peerId, activityAt = Date.now()) {
+  const normalizedId = String(peerId || '').toLowerCase();
+  const contact = findContact(normalizedId);
+  const timestamp = Number.isFinite(activityAt) && activityAt > 0 ? activityAt : Date.now();
+  if (!contact || contact.status === 'blocked' || timestamp <= (Number(contact.lastActivityAt) || 0)) return;
+  contact.lastActivityAt = timestamp;
+  WalletStore.saveWallet(state.wallet);
+}
+
 export function isSelfConversation(peerId = state.activePeerId) {
   const ownId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').toLowerCase();
   return Boolean(ownId && WalletStore.isValidHexId(peerId) && String(peerId).toLowerCase() === ownId);
