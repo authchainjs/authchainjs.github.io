@@ -555,6 +555,9 @@ export function setReplyTo(replyObj) {
   const textEl = document.getElementById('replyPreviewText');
   const closeBtn = document.getElementById('btnCancelReply');
   if (!bar || !senderEl || !textEl || !closeBtn) return;
+  const previousTile = bar.querySelector('.wa-reply-media-thumb');
+  if (previousTile) previousTile.remove();
+  bar.appendChild(closeBtn);
   if (!state.replyTo) {
     senderEl.textContent = '';
     textEl.textContent = '';
