@@ -223,6 +223,7 @@
             this.dataChannels = new Map()
             this.pendingCandidates = new Map()
             this.peerConnectTimers = new Map()
+            this.iceDisconnectTimers = new Map()
             this.remoteRooms = new Map()
             this.incomingChunks = new Map()
             this._manualDisconnect = false
@@ -231,6 +232,7 @@
             this.onPeerLeft = options.onPeerLeft || (() => {})
             this.onDataChannelOpen = options.onDataChannelOpen || (() => {})
             this.onDataChannelClose = options.onDataChannelClose || (() => {})
+            this.onPeerConnectionState = options.onPeerConnectionState || (() => {})
             this.onDataMessage = options.onDataMessage || (() => {})
             this.onCallRequest = options.onCallRequest || (() => {})
             this.onCallAccept = options.onCallAccept || (() => {})
@@ -1177,7 +1179,7 @@
         /**
          * Verify the remote identity signature and exact SDP/fingerprint binding.
          */
-        async verifyPeerDescription(peerId, scope, envelope, expectedContext = null) {
+        async verifyPeerDescription(peerId, scope, envelope, expectedContext = null, cachedPeerPublicKey = null) {
             const from = String(peerId || '').toLowerCase()
             const to = String(this._getSelfSignalId() || '').toLowerCase()
             if (!envelope || envelope.version !== 1 || envelope.scope !== scope ||
@@ -1206,18 +1208,24 @@
             if (replayKey && this.seenPeerNegotiations.has(replayKey)) {
                 throw new Error('The WebRTC offer nonce has already been used.')
             }
-            const response = await fetch(`${this.serverUrl}/api/keys/${encodeURIComponent(from)}`)
-            if (!response.ok) throw new Error('The peer public key could not be resolved from the blockchain.')
-            const data = await response.json()
-            if (!data || String(data.id || '').toLowerCase() !== from || !data.publicKey ||
-                typeof data.publicKey.x !== 'string' || typeof data.publicKey.y !== 'string') {
-                throw new Error('The blockchain returned an invalid peer identity.')
+            let peerPublicKey = null
+            if (cachedPeerPublicKey && typeof cachedPeerPublicKey.x === 'string' && typeof cachedPeerPublicKey.y === 'string') {
+                peerPublicKey = { x: cachedPeerPublicKey.x, y: cachedPeerPublicKey.y }
+            } else {
+                const response = await fetch(`${this.serverUrl}/api/keys/${encodeURIComponent(from)}`)
+                if (!response.ok) throw new Error('The peer public key could not be resolved from the blockchain.')
+                const data = await response.json()
+                if (!data || String(data.id || '').toLowerCase() !== from || !data.publicKey ||
+                    typeof data.publicKey.x !== 'string' || typeof data.publicKey.y !== 'string') {
+                    throw new Error('The blockchain returned an invalid peer identity.')
+                }
+                peerPublicKey = data.publicKey
             }
             const payload = JSON.stringify([
                 envelope.version, envelope.scope, envelope.from, envelope.to,
                 envelope.context, envelope.description.type, envelope.description.sdp
             ])
-            if (!await AuthChainClient.verifyPayload(data.publicKey, payload, envelope.signature)) {
+            if (!await AuthChainClient.verifyPayload(peerPublicKey, payload, envelope.signature)) {
                 throw new Error('The WebRTC SDP signature is invalid.')
             }
             if (replayKey) {
@@ -1476,12 +1484,68 @@
                 this._wireDataChannel(remoteId, event.channel)
             }
 
+            const clearDisconnectTimer = () => {
+                const dt = this.iceDisconnectTimers.get(remoteId)
+                if (dt) {
+                    clearTimeout(dt)
+                    this.iceDisconnectTimers.delete(remoteId)
+                }
+            }
+
+            const scheduleDisconnectGrace = () => {
+                if (this.iceDisconnectTimers.has(remoteId)) return
+                const timer = setTimeout(() => {
+                    this.iceDisconnectTimers.delete(remoteId)
+                    if (this.peers.get(remoteId) !== pc) return
+                    const conn = pc.connectionState
+                    const ice = pc.iceConnectionState
+                    if (conn === 'disconnected' || ice === 'disconnected') {
+                        this.onPeerConnectionState(remoteId, {
+                            connectionState: conn,
+                            iceConnectionState: ice,
+                            needsIceRestart: true
+                        })
+                    }
+                }, 3500)
+                this.iceDisconnectTimers.set(remoteId, timer)
+            }
+
             pc.onconnectionstatechange = () => {
                 if (this.peers.get(remoteId) !== pc) return
-                if (pc.connectionState === 'connected') {
+                const conn = pc.connectionState
+                const ice = pc.iceConnectionState
+                if (conn === 'connected') {
                     const t = this.peerConnectTimers.get(remoteId)
                     if (t) { clearTimeout(t); this.peerConnectTimers.delete(remoteId) }
-                } else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+                    clearDisconnectTimer()
+                    this.onPeerConnectionState(remoteId, { connectionState: conn, iceConnectionState: ice })
+                } else if (conn === 'disconnected') {
+                    this.onPeerConnectionState(remoteId, { connectionState: conn, iceConnectionState: ice })
+                    scheduleDisconnectGrace()
+                } else if (conn === 'failed') {
+                    clearDisconnectTimer()
+                    this.onPeerConnectionState(remoteId, {
+                        connectionState: conn,
+                        iceConnectionState: ice,
+                        needsIceRestart: true
+                    })
+                    const ch = this.dataChannels.get(remoteId)
+                    if (ch && ch.readyState === 'open') {
+                        const fallback = setTimeout(() => {
+                            this.iceDisconnectTimers.delete(remoteId)
+                            if (this.peers.get(remoteId) === pc && pc.connectionState === 'failed') {
+                                this._cleanupPeer(remoteId)
+                                this.onDataChannelClose(remoteId)
+                            }
+                        }, 4500)
+                        this.iceDisconnectTimers.set(remoteId, fallback)
+                    } else {
+                        this._cleanupPeer(remoteId)
+                        this.onDataChannelClose(remoteId)
+                    }
+                } else if (conn === 'closed') {
+                    clearDisconnectTimer()
+                    this.onPeerConnectionState(remoteId, { connectionState: conn, iceConnectionState: ice })
                     this._cleanupPeer(remoteId)
                     this.onDataChannelClose(remoteId)
                 }
@@ -1489,9 +1553,35 @@
 
             pc.oniceconnectionstatechange = () => {
                 if (this.peers.get(remoteId) !== pc) return
-                if (pc.iceConnectionState === 'failed') {
-                    this._cleanupPeer(remoteId)
-                    this.onDataChannelClose(remoteId)
+                const conn = pc.connectionState
+                const ice = pc.iceConnectionState
+                if (ice === 'connected' || ice === 'completed') {
+                    clearDisconnectTimer()
+                    this.onPeerConnectionState(remoteId, { connectionState: conn, iceConnectionState: ice })
+                } else if (ice === 'disconnected') {
+                    this.onPeerConnectionState(remoteId, { connectionState: conn, iceConnectionState: ice })
+                    scheduleDisconnectGrace()
+                } else if (ice === 'failed') {
+                    clearDisconnectTimer()
+                    this.onPeerConnectionState(remoteId, {
+                        connectionState: conn,
+                        iceConnectionState: ice,
+                        needsIceRestart: true
+                    })
+                    const ch = this.dataChannels.get(remoteId)
+                    if (ch && ch.readyState === 'open') {
+                        const fallback = setTimeout(() => {
+                            this.iceDisconnectTimers.delete(remoteId)
+                            if (this.peers.get(remoteId) === pc && pc.iceConnectionState === 'failed') {
+                                this._cleanupPeer(remoteId)
+                                this.onDataChannelClose(remoteId)
+                            }
+                        }, 4500)
+                        this.iceDisconnectTimers.set(remoteId, fallback)
+                    } else {
+                        this._cleanupPeer(remoteId)
+                        this.onDataChannelClose(remoteId)
+                    }
                 }
             }
 
@@ -1702,6 +1792,11 @@
                 clearTimeout(stallTimer)
                 this.peerConnectTimers.delete(remoteId)
             }
+            const disconnectTimer = this.iceDisconnectTimers.get(remoteId)
+            if (disconnectTimer) {
+                clearTimeout(disconnectTimer)
+                this.iceDisconnectTimers.delete(remoteId)
+            }
             if (clearCandidates) {
                 this.pendingCandidates.delete(remoteId)
             }
@@ -1729,6 +1824,10 @@
                 clearTimeout(timer)
             }
             this.peerConnectTimers.clear()
+            for (const timer of this.iceDisconnectTimers.values()) {
+                clearTimeout(timer)
+            }
+            this.iceDisconnectTimers.clear()
             for (const remoteId of Array.from(this.peers.keys())) {
                 this._cleanupPeer(remoteId)
             }
