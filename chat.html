@@ -260,22 +260,6 @@
 
       <!-- BOTTOM MESSAGE COMPOSER -->
       <div class="wa-composer">
-        <button type="button" id="btnEmojiPicker" class="wa-icon-btn" title="Emojis" aria-label="Open emoji picker" aria-expanded="false">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"></circle>
-            <path d="M8 14s1.5 2 4 2 4-2 4-2"></path>
-            <line x1="9" y1="9" x2="9.01" y2="9"></line>
-            <line x1="15" y1="9" x2="15.01" y2="9"></line>
-          </svg>
-        </button>
-
-        <label class="wa-icon-btn" id="attachBtnLabel" title="Attach a photo, audio, or video" aria-label="Anexar arquivo">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
-          </svg>
-          <input id="mediaFileInput" type="file" accept="audio/*,video/*,image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,application/pdf,text/plain,text/csv,text/markdown,application/json,application/zip,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/rtf,.pdf,.txt,.csv,.md,.json,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.mov,.mkv" class="hidden" disabled />
-        </label>
-
         <div class="wa-editor-box" id="composerEditorBox">
           <div id="replyPreviewBar" class="wa-reply-bar hidden">
             <div class="wa-reply-bar-content">
@@ -284,14 +268,37 @@
             </div>
             <button type="button" id="btnCancelReply" class="wa-reply-bar-close" title="Cancel reply" aria-label="Cancel reply">✕</button>
           </div>
-          <textarea
-            id="msgInput"
-            class="wa-msg-input"
-            rows="1"
-            placeholder="Type a message"
-            aria-label="Type a message"
-            disabled
-          ></textarea>
+          <div class="wa-composer-input-row">
+            <button type="button" id="btnEmojiPicker" class="wa-icon-btn" title="Emojis" aria-label="Open emoji picker" aria-expanded="false">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="M8 14s1.5 2 4 2 4-2 4-2"></path>
+                <line x1="9" y1="9" x2="9.01" y2="9"></line>
+                <line x1="15" y1="9" x2="15.01" y2="9"></line>
+              </svg>
+            </button>
+            <textarea
+              id="msgInput"
+              class="wa-msg-input"
+              rows="1"
+              placeholder="Type a message"
+              aria-label="Type a message"
+              disabled
+            ></textarea>
+            <label class="wa-icon-btn" id="attachBtnLabel" title="Attach a file" aria-label="Anexar arquivo">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+              </svg>
+              <input id="mediaFileInput" type="file" accept="audio/*,video/*,image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,application/pdf,text/plain,text/csv,text/markdown,application/json,application/zip,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/rtf,.pdf,.txt,.csv,.md,.json,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.mov,.mkv" class="hidden" disabled />
+            </label>
+            <button type="button" id="btnOpenCamera" class="wa-icon-btn" title="Take a photo" aria-label="Take a photo" disabled>
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 4h-4l-2 3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"></path>
+                <circle cx="12" cy="13" r="3"></circle>
+              </svg>
+            </button>
+            <input id="cameraFileInput" type="file" accept="image/*" capture="environment" class="hidden" disabled />
+          </div>
         </div>
 
         <div id="recordStatusBar" class="wa-record-bar hidden">
@@ -310,14 +317,13 @@
           </svg>
         </button>
 
-        <button type="button" id="btnSendText" class="wa-send-btn" title="Send message" aria-label="Send message" disabled>
+        <button type="button" id="btnSendText" class="wa-send-btn" title="Send message" aria-label="Send message" disabled hidden>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="22" y1="2" x2="11" y2="13"></line>
             <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
           </svg>
         </button>
-      </div>
-    </section>
+      </div>    </section>
   </main>
 
   <section id="voiceCallOverlay" class="wa-voice-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="voiceCallName">
