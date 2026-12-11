@@ -3625,3 +3625,80 @@ body {
     font-size: 11px;
     white-space: nowrap;
 }
+
+
+/* Message reactions, forwarding marker and pinned-message shortcut */
+.wa-message-reactions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 3px 0 5px 8px;
+}
+.wa-message-row.mine .wa-message-reactions {
+    justify-content: flex-end;
+    margin-left: 0;
+    margin-right: 8px;
+}
+.wa-message-reaction {
+    min-height: 26px;
+    padding: 2px 8px;
+    border: 1px solid #d8e1e7;
+    border-radius: 14px;
+    background: #ffffff;
+    color: #263238;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.wa-message-reaction.active {
+    border-color: var(--wa-accent-dark);
+    background: #e6f4f2;
+}
+.wa-forwarded-label {
+    margin-bottom: 5px;
+    color: #667781;
+    font-size: 11px;
+    font-style: italic;
+}
+.wa-pinned-message-bar {
+    flex-shrink: 0;
+    padding: 5px 10px;
+    border-bottom: 1px solid #d8e1e7;
+    background: #f0f6f5;
+}
+.wa-pinned-message-bar.hidden {
+    display: none;
+}
+.wa-pinned-message-button {
+    display: block;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-left: 3px solid var(--wa-accent-dark);
+    border-radius: 4px;
+    background: #ffffff;
+    color: #263238;
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+.wa-message-reaction-picker {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin: 8px 0 12px;
+}
+.wa-message-reaction-picker button {
+    width: 42px;
+    height: 42px;
+    border: 1px solid #d8e1e7;
+    border-radius: 10px;
+    background: #ffffff;
+    font-size: 22px;
+    cursor: pointer;
+}
