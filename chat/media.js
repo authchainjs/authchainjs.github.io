@@ -642,11 +642,8 @@ export function stopActiveRecording({ discard = false } = {}) {
   }
 }
 
-export function wireMediaAndRecorderHandlers() {
-  document.getElementById('mediaFileInput').onchange = async (e) => {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
+async function processSelectedMediaFile(file) {
+  if (!file) return;
     const hintedMime = WalletStore.resolveSafeMediaMime(file.type, file.name, 'file');
     const effectiveMime = hintedMime || String(file.type || '').toLowerCase();
     const kind = effectiveMime.startsWith('audio/') ? 'audio' : (effectiveMime.startsWith('video/') ? 'video' : 'file');
@@ -725,6 +722,18 @@ export function wireMediaAndRecorderHandlers() {
       fileName: finalName,
       mimeType: finalMime
     });
+}
+
+export function wireMediaAndRecorderHandlers() {
+  const handleMediaInputChange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    await processSelectedMediaFile(file);
+  };
+  document.getElementById('mediaFileInput').onchange = handleMediaInputChange;
+  document.getElementById('cameraFileInput').onchange = handleMediaInputChange;
+  document.getElementById('btnOpenCamera').onclick = () => {
+    document.getElementById('cameraFileInput').click();
   };
 
   document.getElementById('btnCancelRecord').onclick = () => {
