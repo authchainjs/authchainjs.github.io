@@ -13,6 +13,7 @@ import { closeImageViewer, stopActiveRecording, wireMediaAndRecorderHandlers } f
 import {
   openContactInfo,
   openMessageMenu,
+  openForwardMessagePicker,
   openNewConversationModal,
   openSharedContact
 } from './modals.js';
@@ -87,6 +88,7 @@ Object.assign(actions, {
   startVoiceCall,
   openContactInfo,
   openMessageMenu,
+  openForwardMessagePicker,
   openSharedContact,
   openNewConversationModal,
   setEmojiPopupOpen,
