@@ -293,6 +293,79 @@ export function updateJumpButton() {
   btn.style.bottom = `${thread.offsetHeight - listEl.offsetTop - listEl.offsetHeight + 12}px`;
 }
 
+let messageSearchResults = [];
+let messageSearchIndex = -1;
+let messageSearchPeerId = '';
+let messageSearchRunId = 0;
+
+function updateMessageSearchStatus(message) {
+  const status = document.getElementById('messageSearchStatus');
+  if (status) status.textContent = message;
+}
+
+export async function searchConversationMessages(query) {
+  const peerId = state.activePeerId;
+  const term = String(query || '').trim().toLocaleLowerCase();
+  if (!peerId || !term) {
+    messageSearchResults = [];
+    messageSearchIndex = -1;
+    updateMessageSearchStatus('Enter a word or phrase');
+    return;
+  }
+
+  const runId = ++messageSearchRunId;
+  messageSearchPeerId = peerId;
+  messageSearchResults = [];
+  messageSearchIndex = -1;
+  updateMessageSearchStatus('Searching conversation history...');
+
+  try {
+    let messages = await getPeerMessages(peerId);
+    while (state.activePeerId === peerId && runId === messageSearchRunId && threadHasMoreByPeer.get(peerId)) {
+      if (loadingOlderPeers.has(peerId)) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        continue;
+      }
+      const previousCount = messages.length;
+      await loadOlderMessages(peerId);
+      if (state.activePeerId !== peerId || runId !== messageSearchRunId) return;
+      messages = await getPeerMessages(peerId);
+      updateMessageSearchStatus('Searching history... ' + messages.length + ' messages loaded');
+      if (messages.length <= previousCount && !loadingOlderPeers.has(peerId)) break;
+    }
+
+    if (state.activePeerId !== peerId || runId !== messageSearchRunId) return;
+    messageSearchResults = messages.filter(message => {
+      const searchable = [
+        message.text,
+        message.fileName,
+        message.contactName,
+        message.contactId,
+        message.replyTo && message.replyTo.previewText
+      ].filter(value => typeof value === 'string').join(' ').toLocaleLowerCase();
+      return searchable.includes(term);
+    }).map(message => message.msgId);
+
+    if (!messageSearchResults.length) {
+      updateMessageSearchStatus('No messages found');
+      return;
+    }
+
+    messageSearchIndex = 0;
+    updateMessageSearchStatus('1 of ' + messageSearchResults.length);
+    moveMessageSearch(0);
+  } catch (error) {
+    updateMessageSearchStatus('Search failed');
+  }
+}
+
+export function moveMessageSearch(direction) {
+  if (!messageSearchResults.length || messageSearchPeerId !== state.activePeerId) return;
+  messageSearchIndex = (messageSearchIndex + direction + messageSearchResults.length) % messageSearchResults.length;
+  updateMessageSearchStatus((messageSearchIndex + 1) + ' of ' + messageSearchResults.length);
+  scrollToQuotedMessage(document.getElementById('messagesList'), messageSearchResults[messageSearchIndex]).catch(() => {});
+}
+
 async function scrollToQuotedMessage(listEl, targetMsgId) {
   if (!listEl || !targetMsgId) return;
   const peerId = state.activePeerId;
