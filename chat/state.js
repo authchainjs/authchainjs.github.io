@@ -235,6 +235,11 @@ export function findContact(id) {
   return (state.wallet.contacts || []).find(c => c.id === id) || null;
 }
 
+export function isSelfConversation(peerId = state.activePeerId) {
+  const ownId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').toLowerCase();
+  return Boolean(ownId && WalletStore.isValidHexId(peerId) && String(peerId).toLowerCase() === ownId);
+}
+
 export function ensureContactInWallet(peerId, extra = {}) {
   if (!WalletStore.isValidHexId(peerId)) return;
   const normId = peerId.toLowerCase();
@@ -274,6 +279,13 @@ export async function resolvePeerPublicKey(peerId) {
     throw new Error('Invalid contact identifier.');
   }
   const normalizedId = peerId.toLowerCase();
+  if (isSelfConversation(normalizedId)) {
+    const identity = state.wallet && state.wallet.identity;
+    if (identity && typeof identity.x === 'string' && typeof identity.y === 'string') {
+      return { x: identity.x, y: identity.y };
+    }
+    throw new Error('The local identity public key is unavailable.');
+  }
   const contact = findContact(normalizedId);
   if (contact && contact.x && contact.y) {
     return { x: contact.x, y: contact.y };
@@ -369,7 +381,7 @@ export async function applyPeerProfile(peerId, payload) {
 
 export function syncCallButtons() {
   const contact = state.activePeerId ? findContact(state.activePeerId) : null;
-  const disabled = !contact || contact.status !== 'accepted' || Boolean(state.voiceCall);
+  const disabled = isSelfConversation() || !contact || contact.status !== 'accepted' || Boolean(state.voiceCall);
   document.getElementById('btnVoiceCall').disabled = disabled;
   document.getElementById('btnVideoCall').disabled = disabled;
 }
@@ -424,6 +436,11 @@ export function syncActivePeerMetaUI() {
   if (!metaEl) return;
   if (!state.activePeerId) {
     metaEl.textContent = 'Choose or start a conversation';
+    metaEl.classList.remove('typing');
+    return;
+  }
+  if (isSelfConversation()) {
+    metaEl.textContent = 'Only visible to you';
     metaEl.classList.remove('typing');
     return;
   }
