@@ -68,7 +68,7 @@ import {
   renderContactsSidebar,
   renderThread,
   selectPeer
-} from './ui.js?v=20261211-linkify';
+} from './ui.js?v=20261211-quote-jump';
 
 // Register cross-module actions cleanly
 Object.assign(actions, {
