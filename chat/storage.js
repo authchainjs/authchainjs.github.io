@@ -29,7 +29,7 @@ import {
   threadMessagesCache,
   toSummaryMsg,
   unreadCountByPeer
-} from './state.js?v=20261211-message-features';
+} from './state.js?v=20261211-message-features-4';
 
 /**
  * Encrypt message content at rest with the same ECDH AES-GCM key used by this conversation.
