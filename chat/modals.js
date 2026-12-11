@@ -30,7 +30,7 @@ import {
   deleteMessagesLocal,
   restoreMessageFromStorage
 } from './storage.js?v=20261211-self-chat';
-import { renderContactsSidebar, renderThread, selectPeer } from './ui.js?v=20261211-self-chat';
+import { renderContactsSidebar, renderThread, selectPeer } from './ui.js?v=20261211-self-profile';
 
 export function parsePeerInput(raw) {
   const clean = String(raw || '').trim();
