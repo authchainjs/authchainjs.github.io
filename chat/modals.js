@@ -12,6 +12,7 @@ import {
   copyText,
   ensureContactInWallet,
   findContact,
+  isSelfConversation,
   formatFileSize,
   formatShortTime,
   initialTargetId,
@@ -651,6 +652,156 @@ function extractSafeUrlsFromText(rawText) {
 
 export function openConversationMediaModal(peerId, contactName = '') {
   if (!peerId) return;
+  const selfProfile = isSelfConversation(peerId);
+  if (selfProfile) {
+    const profile = state.wallet.profile || {};
+    const identity = state.wallet.identity || {};
+    const name = WalletStore.cleanText(profile.nickname || '', 80) || 'Your profile';
+    const bio = WalletStore.cleanText(profile.bio || '', 300);
+    const publicEmail = WalletStore.cleanText(profile.publicEmail || '', 120);
+    const rawLinks = profile.links && typeof profile.links === 'object' ? profile.links : {};
+    const profileLinks = [
+      { label: 'Website', url: WalletStore.sanitizeHttpUrl(rawLinks.website || '', 256) },
+      { label: 'GitHub', url: WalletStore.sanitizeHttpUrl(rawLinks.github || '', 256) },
+      { label: 'Social', url: WalletStore.sanitizeHttpUrl(rawLinks.social || '', 256) }
+    ].filter(item => Boolean(item.url));
+
+    const card = document.createElement('div');
+    card.className = 'wa-contact-info-modal';
+
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'wa-modal-close';
+    close.setAttribute('aria-label', 'Close');
+    close.textContent = '✕';
+    close.onclick = closeOverlay;
+    card.appendChild(close);
+
+    const avatar = document.createElement('div');
+    avatar.className = 'wa-info-avatar';
+    const avatarSrc = WalletStore.sanitizeAvatarUrl(profile.avatar || '');
+    if (avatarSrc) {
+      const img = document.createElement('img');
+      img.src = avatarSrc;
+      img.alt = name + ' avatar';
+      img.title = 'Open full-size avatar';
+      img.style.cursor = 'zoom-in';
+      avatar.style.cursor = 'zoom-in';
+      avatar.setAttribute('role', 'button');
+      avatar.setAttribute('tabindex', '0');
+      avatar.setAttribute('aria-label', 'Open full-size avatar');
+      const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName(name, 'profile') + '-avatar.jpg');
+      avatar.addEventListener('click', openAvatar);
+      avatar.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          openAvatar();
+        }
+      });
+      avatar.appendChild(img);
+    } else {
+      avatar.textContent = name.trim().charAt(0).toUpperCase() || '?';
+    }
+    card.appendChild(avatar);
+
+    const nameEl = document.createElement('h3');
+    nameEl.className = 'wa-info-name';
+    nameEl.textContent = name;
+    card.appendChild(nameEl);
+
+    const ownLabel = document.createElement('div');
+    ownLabel.className = 'wa-info-label';
+    ownLabel.textContent = 'Seu perfil';
+    card.appendChild(ownLabel);
+
+    if (bio) {
+      const bioEl = document.createElement('p');
+      bioEl.className = 'wa-info-bio';
+      bioEl.textContent = bio;
+      card.appendChild(bioEl);
+    }
+
+    if (publicEmail || profileLinks.length > 0) {
+      const publicLabel = document.createElement('div');
+      publicLabel.className = 'wa-info-label';
+      publicLabel.textContent = 'Perfil público';
+      card.appendChild(publicLabel);
+      const publicCard = document.createElement('div');
+      publicCard.className = 'wa-info-public-card';
+      if (publicEmail) {
+        const emailBtn = document.createElement('button');
+        emailBtn.type = 'button';
+        emailBtn.className = 'wa-info-public-row is-copy';
+        emailBtn.setAttribute('aria-label', `Copiar e-mail público ${publicEmail}`);
+        const emailTag = document.createElement('span');
+        emailTag.className = 'wa-info-public-k';
+        emailTag.textContent = 'E-mail';
+        const emailVal = document.createElement('span');
+        emailVal.className = 'wa-info-public-v';
+        emailVal.textContent = publicEmail;
+        emailBtn.appendChild(emailTag);
+        emailBtn.appendChild(emailVal);
+        emailBtn.onclick = () => copyText(publicEmail, 'E-mail copiado');
+        publicCard.appendChild(emailBtn);
+      }
+      profileLinks.forEach(item => {
+        const linkRow = document.createElement('a');
+        linkRow.className = 'wa-info-public-row is-link';
+        linkRow.href = item.url;
+        linkRow.target = '_blank';
+        linkRow.rel = 'noopener noreferrer';
+        const linkTag = document.createElement('span');
+        linkTag.className = 'wa-info-public-k';
+        linkTag.textContent = item.label;
+        const linkVal = document.createElement('span');
+        linkVal.className = 'wa-info-public-v';
+        linkVal.textContent = item.url.replace(/^https?:\\/\\//i, '');
+        linkRow.appendChild(linkTag);
+        linkRow.appendChild(linkVal);
+        publicCard.appendChild(linkRow);
+      });
+      card.appendChild(publicCard);
+    }
+
+    const idLabel = document.createElement('div');
+    idLabel.className = 'wa-info-label';
+    idLabel.textContent = 'Blockchain ID (tap to copy)';
+    card.appendChild(idLabel);
+    const idEl = document.createElement('div');
+    idEl.className = 'wa-info-id';
+    idEl.textContent = identity.id || peerId;
+    idEl.onclick = () => copyText(identity.id || peerId, 'Copied ID');
+    card.appendChild(idEl);
+
+    if (identity.block !== undefined && identity.block !== null && identity.block !== '') {
+      const blockLabel = document.createElement('div');
+      blockLabel.className = 'wa-info-label';
+      blockLabel.textContent = 'Identity block';
+      card.appendChild(blockLabel);
+      const blockEl = document.createElement('div');
+      blockEl.className = 'wa-info-id';
+      blockEl.textContent = String(identity.block);
+      card.appendChild(blockEl);
+    }
+
+    const safetyLabel = document.createElement('div');
+    safetyLabel.className = 'wa-info-label';
+    safetyLabel.textContent = 'Encryption safety number (tap to copy)';
+    card.appendChild(safetyLabel);
+    const safetyEl = document.createElement('div');
+    safetyEl.className = 'wa-info-id';
+    safetyEl.textContent = 'Computing…';
+    card.appendChild(safetyEl);
+    computeSafetyCode(peerId).then(code => {
+      if (!safetyEl.isConnected) return;
+      safetyEl.textContent = code || 'Unavailable';
+      if (code) safetyEl.onclick = () => copyText(code, 'Safety number copied');
+    });
+
+    openOverlay(card);
+    return;
+  }
+
   const contact = findContact(peerId);
   const displayName = contactName || (contact && contact.nickname) || `Contact ${peerId.slice(0, 6)}`;
 
