@@ -1,5 +1,5 @@
 /**
- * @file chat/media.js?v=20261211-message-features-4
+ * @file chat/media.js
  * @description Audio waveform player, image lightbox viewer, pre-send media preview, fullscreen video, video worker compression, and recording.
  */
 
