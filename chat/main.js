@@ -58,7 +58,7 @@ import {
   threadMessagesCache,
   unreadCountByPeer,
   validatedHostOrigin
-} from './state.js?v=20261211-message-features';
+} from './state.js?v=20261211-message-features-4';
 import {
   encryptMessageForStorage,
   markThreadAsRead,
