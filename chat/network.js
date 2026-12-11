@@ -17,6 +17,7 @@ import {
   ephemeralEncryptedMedia,
   finalizingInboundMedia,
   findContact,
+  recordPeerActivity,
   flushingPeers,
   generateMsgId,
   isConversationActivelyViewed,
@@ -505,7 +506,10 @@ async function applyIncomingMessageUpdate(peerId, update) {
   }
   if (update.action === 'pin') pinnedMessagesByPeer.delete(normalizedPeerId);
   await saveMessageToStorage(target);
-  recordMessageInCache(target);
+  recordMessageInCache(target, { activity: false });
+  if ((update.action === 'reaction' || update.action === 'reaction-remove') && !target.pinnedAt) {
+    recordPeerActivity(normalizedPeerId, Date.now());
+  }
   if (state.activePeerId === normalizedPeerId) await renderThread();
   return true;
 }
@@ -544,7 +548,8 @@ export async function setMessageReaction(message, emoji) {
   if (!remove) reactions.push({ peerId: ownId, emoji });
   target.reactions = reactions;
   await saveMessageToStorage(target);
-  recordMessageInCache(target);
+  recordMessageInCache(target, { activity: false });
+  if (!target.pinnedAt) recordPeerActivity(peerId, Date.now());
   if (state.activePeerId === peerId) await renderThread();
   if (!isSelfConversation(peerId)) {
     try {
@@ -573,7 +578,7 @@ export async function setMessagePinned(message, pinned) {
   target.pinnedBy = pinned ? ownId : '';
   pinnedMessagesByPeer.delete(peerId);
   await saveMessageToStorage(target);
-  recordMessageInCache(target);
+  recordMessageInCache(target, { activity: false });
   if (state.activePeerId === peerId) await renderThread();
   if (!isSelfConversation(peerId)) await sendMessageUpdate(peerId, {
     action: 'pin', targetMsgId: target.wireMsgId || target.msgId, pinnedAt
@@ -950,7 +955,7 @@ export async function enterMessengerWithBundle(bundle) {
           ephemeralEncryptedMedia.delete(msg.msgId);
           found.acked = true;
           await saveMessageToStorage(found);
-          recordMessageInCache(found);
+          recordMessageInCache(found, { activity: false });
           if (state.activePeerId === normPeer) renderThread();
         }
         const remainingOut = await WalletStore.outbox.listByPeer(normPeer);
