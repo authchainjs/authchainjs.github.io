@@ -12,7 +12,6 @@ import {
 import { closeImageViewer, stopActiveRecording, wireMediaAndRecorderHandlers } from './media.js';
 import {
   openContactInfo,
-  openMessageMenu,
   openForwardMessagePicker,
   openNewConversationModal,
   openSharedContact
@@ -87,7 +86,6 @@ Object.assign(actions, {
   reclaimSessionInThisTab,
   startVoiceCall,
   openContactInfo,
-  openMessageMenu,
   openForwardMessagePicker,
   openSharedContact,
   openNewConversationModal,
