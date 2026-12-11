@@ -509,6 +509,7 @@ async function applyIncomingMessageUpdate(peerId, update) {
   recordMessageInCache(target, { activity: false });
   if ((update.action === 'reaction' || update.action === 'reaction-remove') && !target.pinnedAt) {
     recordPeerActivity(normalizedPeerId, Date.now());
+    await actions.renderContactsSidebar();
   }
   if (state.activePeerId === normalizedPeerId) await renderThread();
   return true;
@@ -549,7 +550,10 @@ export async function setMessageReaction(message, emoji) {
   target.reactions = reactions;
   await saveMessageToStorage(target);
   recordMessageInCache(target, { activity: false });
-  if (!target.pinnedAt) recordPeerActivity(peerId, Date.now());
+  if (!target.pinnedAt) {
+    recordPeerActivity(peerId, Date.now());
+    await actions.renderContactsSidebar();
+  }
   if (state.activePeerId === peerId) await renderThread();
   if (!isSelfConversation(peerId)) {
     try {
