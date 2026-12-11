@@ -682,7 +682,25 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
         didSwipe = true;
         if (dx >= 56 && m.kind !== 'call') {
           const senderName = m.direction === 'out' ? 'You' : ((contact && contact.nickname) || ('Contact ' + String(m.peerId || '').slice(0, 6)));
-          setReplyTo({ msgId: m.wireMsgId || m.msgId, senderName, kind: m.kind, previewText: previewTextForMessage(m) });
+          let previewMediaUrl = '';
+          if (m.kind === 'file') {
+            const previewMime = WalletStore.resolveSafeMediaMime(
+              m.mimeType || (m.blob && m.blob.type) || '',
+              m.fileName || '',
+              'file',
+              m.dataUrl || ''
+            ).toLowerCase();
+            const isPreviewImage = /^image\/(?:png|jpeg|jpg|webp|gif|avif|bmp)$/i.test(previewMime) ||
+              (typeof m.dataUrl === 'string' && /^data:image\/(?:png|jpeg|jpg|webp|gif|avif|bmp);base64,/i.test(m.dataUrl));
+            if (isPreviewImage) previewMediaUrl = getMessageMediaUrl(m, 'file') || '';
+          }
+          setReplyTo({
+            msgId: m.wireMsgId || m.msgId,
+            senderName,
+            kind: m.kind,
+            previewText: previewTextForMessage(m),
+            previewMediaUrl
+          });
         }
         swiping = false;
       }
