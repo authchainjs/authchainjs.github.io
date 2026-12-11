@@ -10,6 +10,7 @@ import {
   actions,
   appendBlockedMediaNotice,
   clearReplyTo,
+  setReplyTo,
   estimateDataUrlSize,
   findContact,
   formatCallDuration,
@@ -42,7 +43,8 @@ import {
   hydrateMessageCaches,
   loadOlderMessages,
   markThreadAsRead,
-  stopLocalTyping
+  stopLocalTyping,
+  deleteMessagesLocal
 } from './storage.js';
 
 const AUDIO_CALL_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg>';
@@ -295,6 +297,84 @@ export function updateJumpButton() {
   btn.style.bottom = `${thread.offsetHeight - listEl.offsetTop - listEl.offsetHeight + 12}px`;
 }
 
+
+const selectedMessages = new Map();
+let selectionPeerId = '';
+
+function updateSelectionToolbar() {
+  const bar = document.getElementById('waMessageSelectionBar');
+  const peerInfo = document.querySelector('.wa-peer-info');
+  if (!bar || !peerInfo) return;
+  const count = selectedMessages.size;
+  bar.classList.toggle('hidden', count === 0);
+  peerInfo.classList.toggle('wa-selection-hidden', count > 0);
+  if (!count) return;
+  document.getElementById('waSelectionCount').textContent =
+    count + (count === 1 ? ' message selected' : ' messages selected');
+  ['waSelectionForward', 'waSelectionPin', 'waSelectionReact'].forEach(id => {
+    const button = document.getElementById(id);
+    if (button) button.classList.toggle('hidden', count !== 1);
+  });
+}
+
+function toggleMessageSelection(message, row) {
+  if (selectionPeerId && selectionPeerId !== state.activePeerId) selectedMessages.clear();
+  selectionPeerId = state.activePeerId;
+  if (selectedMessages.has(message.msgId)) selectedMessages.delete(message.msgId);
+  else selectedMessages.set(message.msgId, message);
+  row.classList.toggle('wa-message-selected', selectedMessages.has(message.msgId));
+  updateSelectionToolbar();
+}
+
+function clearMessageSelection() {
+  selectedMessages.clear();
+  selectionPeerId = '';
+  document.querySelectorAll('.wa-message-selected').forEach(row => row.classList.remove('wa-message-selected'));
+  const picker = document.getElementById('waSelectionEmojiPicker');
+  if (picker) picker.classList.add('hidden');
+  updateSelectionToolbar();
+}
+
+function bindSelectionToolbar() {
+  const bar = document.getElementById('waMessageSelectionBar');
+  if (!bar || bar.dataset.bound === 'true') return;
+  bar.dataset.bound = 'true';
+  document.getElementById('waSelectionCancel').addEventListener('click', clearMessageSelection);
+  document.getElementById('waSelectionForward').addEventListener('click', () => {
+    const message = selectedMessages.values().next().value;
+    if (message) actions.openForwardMessagePicker(message);
+  });
+  document.getElementById('waSelectionPin').addEventListener('click', async () => {
+    const message = selectedMessages.values().next().value;
+    if (!message) return;
+    await actions.setMessagePinned(message, !message.pinnedAt);
+    clearMessageSelection();
+  });
+  document.getElementById('waSelectionDelete').addEventListener('click', async () => {
+    const ids = Array.from(selectedMessages.keys());
+    if (!ids.length) return;
+    if (!window.confirm(ids.length === 1 ? 'Delete this message?' : 'Delete these ' + ids.length + ' messages?')) return;
+    await deleteMessagesLocal(ids, state.activePeerId);
+    clearMessageSelection();
+  });
+  document.getElementById('waSelectionReact').addEventListener('click', () => {
+    const message = selectedMessages.values().next().value;
+    const picker = document.getElementById('waSelectionEmojiPicker');
+    if (!message || !picker) return;
+    picker.classList.toggle('hidden');
+    picker.dataset.msgId = message.msgId;
+  });
+  const picker = document.getElementById('waSelectionEmojiPicker');
+  if (picker && picker.dataset.bound !== 'true') {
+    picker.dataset.bound = 'true';
+    picker.querySelectorAll('button[data-emoji]').forEach(button => button.addEventListener('click', async () => {
+      const message = selectedMessages.get(picker.dataset.msgId);
+      if (message) await actions.setMessageReaction(message, button.dataset.emoji);
+      clearMessageSelection();
+    }));
+  }
+}
+
 let messageSearchResults = [];
 let messageSearchIndex = -1;
 let messageSearchPeerId = '';
@@ -411,6 +491,8 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
   const listEl = document.getElementById('messagesList');
   const msgInput = document.getElementById('msgInput');
   const hasTarget = Boolean(state.activePeerId);
+  bindSelectionToolbar();
+  if (selectionPeerId && selectionPeerId !== state.activePeerId) clearMessageSelection();
   const backBtn = document.getElementById('btnBackToList');
   if (backBtn) backBtn.hidden = !hasTarget;
 
@@ -519,6 +601,7 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     messageRow.className = `wa-message-row ${m.direction === 'out' ? 'mine' : 'theirs'}`;
     messageRow.dataset.msgId = m.msgId;
     messageRow.dataset.wireMsgId = m.wireMsgId || m.msgId;
+    if (selectedMessages.has(m.msgId)) messageRow.classList.add('wa-message-selected');
     const bubble = document.createElement('div');
     bubble.className = `wa-bubble ${m.direction === 'out' ? 'mine' : ''}`;
     if (m.forwarded) {
@@ -542,21 +625,59 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     }
 
     let pressTimer = null;
-    let didLongPress = false;
+    let startX = 0;
+    let startY = 0;
+    let longPressed = false;
+    let swiping = false;
     const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
-    bubble.addEventListener('pointerdown', () => {
-      didLongPress = false;
+    messageRow.addEventListener('pointerdown', event => {
+      if (event.target.closest('button, a, video, audio')) return;
+      longPressed = false;
+      swiping = false;
+      startX = event.clientX;
+      startY = event.clientY;
       cancelPress();
       pressTimer = setTimeout(() => {
         pressTimer = null;
-        didLongPress = true;
-        actions.openMessageMenu(m);
+        longPressed = true;
+        toggleMessageSelection(m, messageRow);
       }, 500);
     });
-    bubble.addEventListener('pointerup', cancelPress);
-    bubble.addEventListener('pointerleave', cancelPress);
-    bubble.addEventListener('pointercancel', cancelPress);
-    bubble.addEventListener('contextmenu', (e) => e.preventDefault());
+    messageRow.addEventListener('pointermove', event => {
+      if (!pressTimer) return;
+      const dx = event.clientX - startX;
+      const dy = event.clientY - startY;
+      if (Math.abs(dy) > 12) cancelPress();
+      else if (dx > 18) {
+        cancelPress();
+        swiping = true;
+        messageRow.style.transform = 'translateX(' + Math.min(dx, 88) + 'px)';
+      } else if (Math.abs(dx) > 12) cancelPress();
+    });
+    messageRow.addEventListener('pointerup', event => {
+      cancelPress();
+      if (swiping) {
+        const dx = event.clientX - startX;
+        messageRow.style.transform = '';
+        if (dx >= 56 && m.kind !== 'call') {
+          const senderName = m.direction === 'out' ? 'You' : ((contact && contact.nickname) || ('Contact ' + String(m.peerId || '').slice(0, 6)));
+          setReplyTo({ msgId: m.wireMsgId || m.msgId, senderName, kind: m.kind, previewText: previewTextForMessage(m) });
+        }
+        swiping = false;
+      }
+    });
+    messageRow.addEventListener('pointerleave', () => { cancelPress(); if (swiping) messageRow.style.transform = ''; });
+    messageRow.addEventListener('pointercancel', () => { cancelPress(); messageRow.style.transform = ''; swiping = false; });
+    messageRow.addEventListener('contextmenu', event => event.preventDefault());
+    messageRow.addEventListener('click', event => {
+      if (longPressed) {
+        longPressed = false;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (selectedMessages.size && !event.target.closest('button, a')) toggleMessageSelection(m, messageRow);
+    });
 
     if (m.kind !== 'call' && m.replyTo && m.replyTo.msgId) {
       const quoteBtn = document.createElement('button');
