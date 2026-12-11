@@ -1373,6 +1373,20 @@ body {
       border-radius: 12px;
     }
 
+    .wa-bubble.wa-bubble-video {
+      position: relative;
+      padding: 0;
+      overflow: hidden;
+      background: var(--wa-in);
+      box-shadow: none;
+      border-radius: 12px;
+    }
+
+    .wa-bubble.wa-bubble-video.mine {
+      background: var(--wa-out);
+      border-radius: 12px;
+    }
+
     .wa-image-wrap {
       position: relative;
       display: inline-block;
@@ -1393,7 +1407,8 @@ body {
       transition: opacity 0.15s ease;
     }
 
-    .wa-bubble .wa-image-wrap .wa-bubble-meta {
+    .wa-bubble .wa-image-wrap .wa-bubble-meta,
+    .wa-bubble .wa-video-wrap .wa-bubble-meta {
       position: absolute;
       right: 0;
       bottom: 0;
@@ -1409,6 +1424,11 @@ body {
       background: linear-gradient(to top, rgba(0, 0, 0, .58), transparent);
       box-sizing: border-box;
       pointer-events: none;
+    }
+
+    .wa-bubble.wa-bubble-video .wa-bubble-caption {
+      padding: 7px 10px 8px;
+      margin: 0;
     }
 
     .wa-bubble.wa-bubble-image .wa-bubble-caption {
@@ -1818,6 +1838,17 @@ body {
       display: inline-block;
       max-width: 100%;
       line-height: 0;
+      vertical-align: top;
+    }
+
+    .wa-bubble .wa-video-wrap video {
+      display: block;
+      max-width: 100%;
+      max-height: 260px;
+      width: auto;
+      height: auto;
+      margin: 0;
+      border-radius: 0;
     }
 
     .wa-video-meta {
