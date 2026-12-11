@@ -4,7 +4,7 @@
  */
 
 import { setEmojiPopupOpen } from './emoji-picker.js?v=20261211-message-features-4';
-import { buildAudioPlayer, enterVideoFullscreen, openImageViewer, stopActiveRecording } from './media.js?v=20261211-message-features-4?v=20261211-message-features-4';
+import { buildAudioPlayer, enterVideoFullscreen, openImageViewer, stopActiveRecording } from './media.js?v=20261211-message-features-4';
 import {
   JUMP_THRESHOLD_PX,
   actions,
