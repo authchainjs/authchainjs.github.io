@@ -755,7 +755,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
         linkTag.textContent = item.label;
         const linkVal = document.createElement('span');
         linkVal.className = 'wa-info-public-v';
-        linkVal.textContent = item.url.replace(/^https?:\\/\\//i, '');
+        linkVal.textContent = item.url.replace(/^https?:\/\//i, '');
         linkRow.appendChild(linkTag);
         linkRow.appendChild(linkVal);
         publicCard.appendChild(linkRow);
