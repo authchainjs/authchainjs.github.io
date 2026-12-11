@@ -287,10 +287,8 @@ if (validatedHostOrigin) {
           renderContactsSidebar();
           renderThread();
         } else {
-          const acceptedContacts = (state.wallet.contacts || []).filter(c => c.status !== 'blocked');
-          if (acceptedContacts.length && !(window.matchMedia && window.matchMedia('(max-width: 820px)').matches)) {
-            selectPeer(acceptedContacts[0].id);
-          }
+          renderThread();
+          renderContactsSidebar();
         }
         notifyHostUnreadCount({ force: true });
       }
