@@ -870,7 +870,42 @@ export function openConversationMediaModal(peerId, contactName = '') {
   }
 
   function isRealAudioLoaded() {
-    return Boolean(galleryAudioEl.src && galleryAudioEl.src !== SILENT_AUDIO_PRIMER);
+    return Boolean(
+      galleryAudioEl.src &&
+      galleryAudioEl.src !== SILENT_AUDIO_PRIMER &&
+      galleryAudioEl.readyState >= 2
+    );
+  }
+
+  function waitForAudioReady(seq) {
+    if (galleryAudioEl.readyState >= 2) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      let timer = null;
+      const cleanup = () => {
+        galleryAudioEl.removeEventListener('canplay', onReady);
+        galleryAudioEl.removeEventListener('error', onError);
+        if (timer) clearTimeout(timer);
+      };
+      const onReady = () => {
+        cleanup();
+        if (isClosed || audioPlaySeq !== seq) {
+          reject(new Error('Audio playback was cancelled.'));
+          return;
+        }
+        resolve();
+      };
+      const onError = () => {
+        cleanup();
+        reject(new Error('Audio could not be loaded.'));
+      };
+      galleryAudioEl.addEventListener('canplay', onReady);
+      galleryAudioEl.addEventListener('error', onError);
+      timer = setTimeout(() => {
+        cleanup();
+        reject(new Error('Audio loading timed out.'));
+      }, 15000);
+      if (galleryAudioEl.readyState >= 2) onReady();
+    });
   }
 
   function syncAudioUiState() {
@@ -946,7 +981,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
     syncAudioUiState();
   });
   galleryAudioEl.addEventListener('error', () => {
-    if (!isRealAudioLoaded() || isClosed) return;
+    if (!galleryAudioEl.src || galleryAudioEl.src === SILENT_AUDIO_PRIMER || isClosed) return;
     stopActiveAudio();
     setToast('Não foi possível reproduzir este áudio.');
     setTimeout(() => setToast(''), 2400);
@@ -1015,16 +1050,12 @@ export function openConversationMediaModal(peerId, contactName = '') {
         galleryAudioEl.pause();
         galleryAudioEl.src = cached.href;
         galleryAudioEl.currentTime = 0;
-        const playPromise = galleryAudioEl.play();
+        galleryAudioEl.load();
+        await waitForAudioReady(seq);
+        if (isClosed || audioPlaySeq !== seq || activeAudioKey !== entry.key) return;
+        await galleryAudioEl.play();
+        if (isClosed || audioPlaySeq !== seq) return;
         syncAudioUiState();
-        if (playPromise && typeof playPromise.catch === 'function') {
-          playPromise.catch(() => {
-            if (audioPlaySeq !== seq || isClosed) return;
-            stopActiveAudio();
-            setToast('Não foi possível reproduzir este áudio.');
-            setTimeout(() => setToast(''), 2400);
-          });
-        }
       } catch (_) {
         if (audioPlaySeq === seq && !isClosed) {
           stopActiveAudio();
@@ -1057,6 +1088,8 @@ export function openConversationMediaModal(peerId, contactName = '') {
       galleryAudioEl.src = res.href;
       galleryAudioEl.currentTime = 0;
       galleryAudioEl.load();
+      await waitForAudioReady(seq);
+      if (isClosed || audioPlaySeq !== seq || activeAudioKey !== entry.key) return;
       await galleryAudioEl.play();
       if (isClosed || audioPlaySeq !== seq) return;
       syncAudioUiState();
