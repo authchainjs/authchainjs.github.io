@@ -3579,3 +3579,49 @@ body {
         padding: 10px;
     }
 }
+
+/* Conversation message search */
+.wa-message-search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    background: var(--wa-panel);
+    border-bottom: 1px solid #e2e8f0;
+    flex-shrink: 0;
+}
+
+.wa-message-search.hidden {
+    display: none;
+}
+
+.wa-message-search input {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid #d1d7db;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #111b21;
+    font-size: 14px;
+}
+
+.wa-message-search-btn {
+    min-width: 32px;
+    height: 34px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 7px;
+    background: #e9edef;
+    color: #344054;
+    font-size: 14px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.wa-message-search-status {
+    color: #667781;
+    font-size: 11px;
+    white-space: nowrap;
+}
