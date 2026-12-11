@@ -444,8 +444,14 @@ async function applyIncomingMessageUpdate(peerId, update) {
   const list = await getPeerMessages(peerId);
   let target = list.find(item => item.msgId === update.targetMsgId || item.wireMsgId === update.targetMsgId);
   if (!target) {
-    const raw = await WalletStore.messages.get(update.targetMsgId);
-    if (raw) target = await restoreMessageFromStorage(raw, peerId);
+    const rawMessages = await WalletStore.messages.listByPeer(peerId);
+    for (const raw of rawMessages) {
+      const restored = await restoreMessageFromStorage(raw, peerId);
+      if (restored && (restored.msgId === update.targetMsgId || restored.wireMsgId === update.targetMsgId)) {
+        target = restored;
+        break;
+      }
+    }
   }
   if (!target || target.peerId !== peerId || target.kind === 'call') return;
   if (update.action === 'reaction' || update.action === 'reaction-remove') {
