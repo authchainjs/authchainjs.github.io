@@ -38,7 +38,7 @@ import {
   syncSelfStatusUI,
   unreadCountByPeer,
   isSelfConversation
-} from './state.js';
+} from './state.js?v=20261211-self-chat';
 import {
   applyOutgoingReadReceipts,
   decryptMessageFromStorage,
@@ -49,8 +49,8 @@ import {
   restoreMessageFromStorage,
   saveMessageToStorage,
   setPeerTyping
-} from './storage.js';
-import { renderContactsSidebar, renderThread, selectPeer, updateJumpButton } from './ui.js';
+} from './storage.js?v=20261211-self-chat';
+import { renderContactsSidebar, renderThread, selectPeer, updateJumpButton } from './ui.js?v=20261211-self-chat';
 
 function sanitizeReplyToPayload(rawReply) {
   if (!rawReply || typeof rawReply !== 'object') return null;
