@@ -4,7 +4,7 @@
  */
 
 import { setEmojiPopupOpen } from './emoji-picker.js';
-import { buildAudioPlayer, enterVideoFullscreen, openImageViewer, stopActiveRecording } from './media.js';
+import { buildAudioPlayer, enterVideoFullscreen, openImageViewer, stopActiveRecording } from './media.js?v=20261211-audio-meta';
 import {
   JUMP_THRESHOLD_PX,
   actions,
