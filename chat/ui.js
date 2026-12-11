@@ -37,6 +37,7 @@ import {
 } from './state.js?v=20261211-message-features';
 import {
   getPeerMessages,
+  getPinnedMessages,
   hydrateMessageCaches,
   loadOlderMessages,
   markThreadAsRead,
@@ -479,8 +480,8 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
   const pinnedBar = document.getElementById('pinnedMessageBar');
   if (pinnedBar) {
     pinnedBar.textContent = '';
-    const pinnedMessages = threadMsgs.filter(message => Number(message.pinnedAt) > 0)
-      .sort((a, b) => b.pinnedAt - a.pinnedAt);
+    const pinnedMessages = await getPinnedMessages(renderPeerSnapshot);
+    if (state.activePeerId !== renderPeerSnapshot) return;
     if (pinnedMessages.length) {
       const pinned = pinnedMessages[0];
       const pinnedButton = document.createElement('button');
