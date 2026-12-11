@@ -81,10 +81,18 @@ export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
   timeEl.className = 'wa-audio-time';
   timeEl.textContent = '0:00';
 
+  const durationEl = document.createElement('span');
+  durationEl.className = 'wa-audio-duration';
+  durationEl.textContent = '0:00';
+
+  if (metaEl) {
+    metaEl.classList.add('wa-bubble-meta-audio');
+    metaEl.insertBefore(durationEl, metaEl.firstChild);
+  }
+
   const footer = document.createElement('div');
   footer.className = 'wa-audio-foot';
   footer.appendChild(timeEl);
-  if (metaEl) footer.appendChild(metaEl);
 
   const top = document.createElement('div');
   top.className = 'wa-audio-top';
@@ -108,7 +116,9 @@ export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
     bars.forEach((b, i) => b.classList.toggle('played', (i + 0.5) / BARS <= r));
   };
   const showTotal = () => {
-    timeEl.textContent = formatAudioTime(hasDuration() ? audio.duration : 0);
+    const total = formatAudioTime(hasDuration() ? audio.duration : 0);
+    timeEl.textContent = total;
+    durationEl.textContent = total;
   };
 
   audio.addEventListener('loadedmetadata', showTotal);
