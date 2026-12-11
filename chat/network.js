@@ -228,7 +228,8 @@ export async function flushOutboxForPeer(peerId) {
             envelope: item.envelope
           }, onProgress);
         }
-      } catch (_) {
+      } catch (error) {
+        if (item.isMessageUpdate) throw error;
         break;
       }
     }
@@ -492,17 +493,17 @@ async function applyIncomingMessageUpdate(peerId, update) {
   if (!target || String(target.peerId || '').toLowerCase() !== normalizedPeerId || target.kind === 'call') return false;
   if (update.action === 'reaction' || update.action === 'reaction-remove') {
     const reactions = Array.isArray(target.reactions) ? target.reactions.slice() : [];
-    const index = reactions.findIndex(item => item && item.peerId === peerId);
+    const index = reactions.findIndex(item => item && String(item.peerId || '').toLowerCase() === normalizedPeerId);
     if (index >= 0) reactions.splice(index, 1);
     if (update.action === 'reaction' && ['👍','❤️','😂','😮','😢','🙏','🔥','🎉','👏','😡'].includes(update.emoji)) {
-      reactions.push({ peerId, emoji: update.emoji });
+      reactions.push({ peerId: normalizedPeerId, emoji: update.emoji });
     }
     target.reactions = reactions;
   } else {
     target.pinnedAt = Number.isFinite(update.pinnedAt) && update.pinnedAt > 0 ? update.pinnedAt : 0;
-    target.pinnedBy = target.pinnedAt ? peerId : '';
+    target.pinnedBy = target.pinnedAt ? normalizedPeerId : '';
   }
-  if (update.action === 'pin') pinnedMessagesByPeer.delete(peerId);
+  if (update.action === 'pin') pinnedMessagesByPeer.delete(normalizedPeerId);
   await saveMessageToStorage(target);
   recordMessageInCache(target);
   if (state.activePeerId === normalizedPeerId) await renderThread();
