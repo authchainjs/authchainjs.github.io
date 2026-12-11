@@ -15,7 +15,7 @@ import {
   openMessageMenu,
   openNewConversationModal,
   openSharedContact
-} from './modals.js?v=20261211-og-preview';
+} from './modals.js?v=20261211-message-features';
 import {
   enterMessengerWithBundle,
   flushOutboxForPeer,
@@ -26,7 +26,7 @@ import {
   reclaimSessionInThisTab,
   scheduleReconnect,
   syncContactsPresence
-} from './network.js?v=20261211-self-chat';
+} from './network.js?v=20261211-message-features';
 import {
   TAB_ID,
   actions,
@@ -57,14 +57,14 @@ import {
   threadMessagesCache,
   unreadCountByPeer,
   validatedHostOrigin
-} from './state.js?v=20261211-self-chat';
+} from './state.js?v=20261211-message-features';
 import {
   encryptMessageForStorage,
   markThreadAsRead,
   notifyLocalTypingActivity,
   resolveDecryptedLastMsg,
   stopLocalTyping
-} from './storage.js?v=20261211-self-chat';
+} from './storage.js?v=20261211-message-features';
 import {
   leaveActiveConversation,
   renderContactsSidebar,
@@ -72,7 +72,7 @@ import {
   searchConversationMessages,
   moveMessageSearch,
   selectPeer
-} from './ui.js?v=20261211-message-search';
+} from './ui.js?v=20261211-message-features';
 
 // Register cross-module actions cleanly
 Object.assign(actions, {
