@@ -1649,6 +1649,28 @@ export function openConversationMediaModal(peerId, contactName = '') {
               setTimeout(() => setToast(''), 2000);
               return;
             }
+
+            const cached = cachedHrefs.get(entry.item.msgId);
+            if (!cached || !cached.href) {
+              setToast('Carregando áudio. Toque novamente para reproduzir.');
+              getCachedMediaUrl(entry.item).then((res) => {
+                if (!res || !res.href || isClosed) {
+                  setToast('Áudio indisponível.');
+                  setTimeout(() => setToast(''), 2200);
+                  return;
+                }
+                activeAudioKey = entry.key;
+                activeAudioEntry = entry;
+                syncAudioUiState();
+                setToast('Áudio pronto para reproduzir.');
+                setTimeout(() => setToast(''), 1800);
+              }).catch(() => {
+                setToast('Não foi possível carregar este áudio.');
+                setTimeout(() => setToast(''), 2200);
+              });
+              return;
+            }
+
             playAudioEntry(entry);
           });
         }
@@ -2105,16 +2127,13 @@ export function openContactInfo() {
   notesStatus.className = 'wa-info-notes-status';
   notesStatus.setAttribute('aria-live', 'polite');
 
-  const notesSaveBtn = document.createElement('button');
-  notesSaveBtn.type = 'button';
-  notesSaveBtn.className = 'wa-info-notes-save';
-  notesSaveBtn.textContent = 'Salvar nota';
-
   let lastSavedNote = notesInput.value;
+  let noteSaveTimer = null;
   let noteFeedbackTimer = null;
-  const persistPrivateNote = (explicitSave = false) => {
+  const persistPrivateNote = () => {
+    clearTimeout(noteSaveTimer);
     const cleaned = WalletStore.cleanText(notesInput.value, 1000);
-    if (!explicitSave && cleaned === lastSavedNote) return;
+    if (cleaned === lastSavedNote) return;
     ensureContactInWallet(peerId);
     state.wallet = WalletStore.loadWallet();
     const target = state.wallet.contacts.find(c => c.id === peerId);
@@ -2122,18 +2141,20 @@ export function openContactInfo() {
     target.notes = cleaned;
     WalletStore.saveWallet(state.wallet);
     lastSavedNote = cleaned;
-    notesInput.value = cleaned;
-    notesStatus.textContent = 'Nota salva localmente';
+    notesStatus.textContent = 'Salvo automaticamente neste dispositivo';
     clearTimeout(noteFeedbackTimer);
     noteFeedbackTimer = setTimeout(() => {
       if (notesStatus.isConnected) notesStatus.textContent = '';
-    }, 2000);
+    }, 2200);
   };
-  notesSaveBtn.onclick = () => persistPrivateNote(true);
-  notesInput.addEventListener('blur', () => persistPrivateNote(false));
+  notesInput.addEventListener('input', () => {
+    notesStatus.textContent = 'Salvando…';
+    clearTimeout(noteSaveTimer);
+    noteSaveTimer = setTimeout(persistPrivateNote, 600);
+  });
+  notesInput.addEventListener('blur', persistPrivateNote);
 
   notesFoot.appendChild(notesStatus);
-  notesFoot.appendChild(notesSaveBtn);
   notesBox.appendChild(notesInput);
   notesBox.appendChild(notesFoot);
   card.appendChild(notesLabel);
@@ -2182,7 +2203,13 @@ export function openContactInfo() {
   };
   card.appendChild(clearBtn);
 
-  openOverlay(card);
+  openOverlay(card, {
+    onClose: () => {
+      clearTimeout(noteSaveTimer);
+      clearTimeout(noteFeedbackTimer);
+      persistPrivateNote();
+    }
+  });
 }
 
 export function openShareContactPicker(sharedPeerId) {
