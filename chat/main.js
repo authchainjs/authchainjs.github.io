@@ -67,8 +67,10 @@ import {
   leaveActiveConversation,
   renderContactsSidebar,
   renderThread,
+  searchConversationMessages,
+  moveMessageSearch,
   selectPeer
-} from './ui.js?v=20261211-quote-jump';
+} from './ui.js?v=20261211-message-search';
 
 // Register cross-module actions cleanly
 Object.assign(actions, {
@@ -490,6 +492,39 @@ document.getElementById('btnCancelReply').onclick = () => {
 document.getElementById('contactFilterInput').addEventListener('input', (e) => {
   state.filterQuery = e.target.value || '';
   renderContactsSidebar();
+});
+
+document.getElementById('btnSearchMessages').addEventListener('click', () => {
+  const panel = document.getElementById('messageSearchPanel');
+  const input = document.getElementById('messageSearchInput');
+  const opening = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !opening);
+  if (opening) {
+    input.focus();
+  } else {
+    input.value = '';
+    document.getElementById('messageSearchStatus').textContent = '';
+  }
+});
+
+document.getElementById('btnRunMessageSearch').addEventListener('click', () => {
+  searchConversationMessages(document.getElementById('messageSearchInput').value);
+});
+
+document.getElementById('messageSearchInput').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    searchConversationMessages(event.target.value);
+  }
+});
+
+document.getElementById('btnPrevMessageSearch').addEventListener('click', () => moveMessageSearch(-1));
+document.getElementById('btnNextMessageSearch').addEventListener('click', () => moveMessageSearch(1));
+
+document.getElementById('btnCloseMessageSearch').addEventListener('click', () => {
+  document.getElementById('messageSearchPanel').classList.add('hidden');
+  document.getElementById('messageSearchInput').value = '';
+  document.getElementById('messageSearchStatus').textContent = '';
 });
 
 document.getElementById('btnBackToList').onclick = () => {
