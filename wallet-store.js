@@ -2141,6 +2141,7 @@
          */
         mediaChunks: {
             save: (record) => dbPut('media_chunks', record),
+            listAll: () => dbGetAll('media_chunks'),
             count: (transferId) => dbCountByIndex('media_chunks', 'transferId', transferId),
             list: async (transferId) => (await dbGetByIndex('media_chunks', 'transferId', transferId)).sort((a, b) => a.index - b.index),
             clear: (transferId) => dbDeleteByIndex('media_chunks', 'transferId', transferId)
