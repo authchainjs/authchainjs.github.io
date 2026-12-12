@@ -737,14 +737,41 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
       const quoteBtn = document.createElement('button');
       quoteBtn.type = 'button';
       quoteBtn.className = 'wa-quote-block';
+      const quotedMessage = threadMsgs.find(item =>
+        item.msgId === m.replyTo.msgId || item.wireMsgId === m.replyTo.msgId
+      );
+      const quoteContent = document.createElement('span');
+      quoteContent.className = 'wa-quote-content';
       const quoteSender = document.createElement('span');
       quoteSender.className = 'wa-quote-sender';
       quoteSender.textContent = m.replyTo.senderName || 'Message';
       const quotePrev = document.createElement('span');
       quotePrev.className = 'wa-quote-preview';
       quotePrev.textContent = m.replyTo.previewText || 'Quoted message';
-      quoteBtn.appendChild(quoteSender);
-      quoteBtn.appendChild(quotePrev);
+
+      let quoteImageUrl = '';
+      if (quotedMessage && quotedMessage.kind === 'file') {
+        const quotedMime = WalletStore.resolveSafeMediaMime(
+          quotedMessage.mimeType || (quotedMessage.blob && quotedMessage.blob.type) || '',
+          quotedMessage.fileName || '',
+          'file',
+          quotedMessage.dataUrl || ''
+        ).toLowerCase();
+        if (/^image\\/(?:png|jpeg|jpg|webp|gif|avif|bmp)$/i.test(quotedMime)) {
+          quoteImageUrl = getMessageMediaUrl(quotedMessage, 'file');
+        }
+      }
+      if (quoteImageUrl) {
+        const quoteImage = document.createElement('img');
+        quoteImage.className = 'wa-quote-image';
+        quoteImage.src = quoteImageUrl;
+        quoteImage.alt = 'Quoted image';
+        quoteBtn.appendChild(quoteImage);
+        quoteBtn.classList.add('has-image');
+      }
+      quoteContent.appendChild(quoteSender);
+      quoteContent.appendChild(quotePrev);
+      quoteBtn.appendChild(quoteContent);
       quoteBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         scrollToQuotedMessage(listEl, m.replyTo.msgId).catch(() => {});
