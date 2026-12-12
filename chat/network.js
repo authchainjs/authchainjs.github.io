@@ -229,12 +229,7 @@ export async function flushOutboxForPeer(peerId) {
               myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
               mySigningKey: state.keyBundle.signingKey,
               peerPublicKey: peerPubKey,
-              data: plainBytes,
-              msgId: item.msgId,
-              kind: msgRec.kind,
-              mimeType,
-              fileName,
-              createdAt
+              data: plainBytes
             });
             const mediaBinding = await buildMediaBinding(item.msgId, msgRec.kind, mimeType, fileName, createdAt, encrypted.cipherBytes);
             const metaEnvelope = await buildEncryptedMediaMetaEnvelope(peerPubKey, msgRec.text, msgRec.replyTo, msgRec.forwarded, mediaBinding);
@@ -386,12 +381,7 @@ export async function queueAndSendMessage(kind, payloadFields) {
         myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
         mySigningKey: state.keyBundle.signingKey,
         peerPublicKey: peerPubKey,
-        data: plainBytes,
-        msgId,
-        kind,
-        mimeType: msgRecord.mimeType,
-        fileName: msgRecord.fileName,
-        createdAt
+        data: plainBytes
       });
       const mediaBinding = await buildMediaBinding(msgId, kind, msgRecord.mimeType, msgRecord.fileName, createdAt, encrypted.cipherBytes);
       const metaEnvelope = await buildEncryptedMediaMetaEnvelope(peerPubKey, safeText, activeReply, Boolean(payloadFields.forwarded), mediaBinding);
@@ -1134,13 +1124,7 @@ export async function enterMessengerWithBundle(bundle) {
             peerPublicKey: peerPub,
             iv: msg.iv,
             cipherBytes: msg.cipherBytes,
-            signature: msg.signature,
-            msgId: msg.msgId,
-            kind: msg.kind || '',
-            mimeType: msg.mimeType || '',
-            fileName: msg.fileName || '',
-            createdAt: msg.createdAt,
-            aadVersion: msg.aadVersion || 0
+            signature: msg.signature
           });
           const mediaMeta = await decryptMediaMetaEnvelope(peerPub, msg.metaEnvelope);
           if (mediaMeta.invalid || (mediaMeta.mediaBinding && !(await verifyMediaBinding(mediaMeta.mediaBinding, msg)))) {
