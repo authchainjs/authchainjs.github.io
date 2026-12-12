@@ -534,7 +534,10 @@
             }
         }
 
-static async encryptE2EEBinary({ myPrivateKeyJwk, mySigningKey, peerPublicKey, data }) {
+        /**
+         * Encrypt raw binary bytes with ECDH-derived AES-256-GCM and ECDSA-sign the raw IV + ciphertext.
+         */
+        static async encryptE2EEBinary({ myPrivateKeyJwk, mySigningKey, peerPublicKey, data }) {
             const crypto = getCrypto()
             const aesKey = await AuthChainClient.deriveSharedAesKey(myPrivateKeyJwk, peerPublicKey)
             const ivBytes = crypto.getRandomValues(new Uint8Array(12))
