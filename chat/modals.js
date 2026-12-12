@@ -25,6 +25,7 @@ import {
   clearConversation,
   decryptMessageFromStorage,
   deleteMessagesLocal,
+  deleteContactLocal,
   restoreMessageFromStorage
 } from './storage.js';
 import { renderContactsSidebar, renderThread, selectPeer } from './ui.js';
@@ -2364,15 +2365,40 @@ export function openContactInfo() {
   };
   card.appendChild(shareChatBtn);
 
+  const contactDangerActions = document.createElement('div');
+  contactDangerActions.className = 'wa-info-danger-actions';
+
   const blockBtn = document.createElement('button');
   blockBtn.type = 'button';
   blockBtn.className = 'wa-modal-btn danger';
-  blockBtn.textContent = blocked ? 'Unblock contact' : 'Block contact';
+  blockBtn.textContent = blocked ? 'Unblock' : 'Block';
   blockBtn.onclick = () => {
     setContactBlocked(peerId, !blocked);
     closeOverlay();
   };
-  card.appendChild(blockBtn);
+  contactDangerActions.appendChild(blockBtn);
+
+  const deleteBtn = document.createElement('button');
+  deleteBtn.type = 'button';
+  deleteBtn.className = 'wa-modal-btn danger';
+  deleteBtn.textContent = 'Delete';
+  deleteBtn.onclick = async () => {
+    const confirmed = window.confirm('Delete this contact and permanently remove its conversation, messages, call history, and related local data from this device?');
+    if (!confirmed) return;
+    deleteBtn.disabled = true;
+    try {
+      await deleteContactLocal(peerId);
+      closeOverlay();
+      setToast('Contact deleted');
+      setTimeout(() => setToast(''), 2200);
+    } catch (error) {
+      deleteBtn.disabled = false;
+      setToast(error && error.message ? error.message : 'Could not delete this contact.');
+      setTimeout(() => setToast(''), 3000);
+    }
+  };
+  contactDangerActions.appendChild(deleteBtn);
+  card.appendChild(contactDangerActions);
 
   const clearBtn = document.createElement('button');
   clearBtn.type = 'button';
