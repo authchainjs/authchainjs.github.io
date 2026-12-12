@@ -11,13 +11,19 @@ import {
   broadcastSyncEvent,
   ephemeralEncryptedMedia,
   estimateDataUrlSize,
+  finalizingInboundMedia,
+  flushingPeers,
   findContact,
   isConversationActivelyViewed,
   lastMsgByPeer,
+  lastCallAttemptAt,
   loadingOlderPeers,
   notifyHostUnreadCount,
   peerTypingState,
+  peerPresence,
+  pendingDialTimers,
   pendingReadReceipts,
+  processedInboundIds,
   pinnedMessagesByPeer,
   renderedBubbles,
   resolvePeerPublicKey,
@@ -25,6 +31,7 @@ import {
   revokeObjectUrlForMessage,
   setTickState,
   state,
+  tempTrustedKeys,
   syncActivePeerMetaUI,
   threadHasMoreByPeer,
   threadMessagesCache,
@@ -551,6 +558,101 @@ export async function clearConversation(peerId) {
   state.renderedPeerId = null;
   renderedBubbles.clear();
   broadcastSyncEvent({ type: 'storage-sync', peerId });
+  await actions.renderContactsSidebar();
+  await actions.renderThread();
+}
+
+export async function deleteContactLocal(peerId) {
+  const normalizedPeerId = String(peerId || '').trim().toLowerCase();
+  if (!WalletStore.isValidHexId(normalizedPeerId) || normalizedPeerId === String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').toLowerCase()) {
+    throw new Error('Invalid contact identifier.');
+  }
+
+  if (state.voiceCall && state.voiceCall.peerId === normalizedPeerId) {
+    const wasConnected = Boolean(state.voiceCall.connectedAt);
+    await actions.finishVoiceCall({
+      notify: true,
+      message: '',
+      tone: 'none',
+      signalAction: wasConnected ? 'end' : 'cancel',
+      historyStatus: wasConnected ? 'completed' : 'cancelled'
+    });
+  }
+
+  const cachedMessages = threadMessagesCache.get(normalizedPeerId) || [];
+  const storedMessages = await WalletStore.messages.listByPeer(normalizedPeerId);
+  const messageIds = new Set([
+    ...cachedMessages.map(message => message && message.msgId),
+    ...storedMessages.map(message => message && message.msgId)
+  ].filter(Boolean));
+
+  messageIds.forEach(msgId => {
+    revokeObjectUrlForMessage(msgId);
+    ephemeralEncryptedMedia.delete(msgId);
+    renderedBubbles.delete(msgId);
+  });
+
+  const typingInfo = peerTypingState.get(normalizedPeerId);
+  if (typingInfo && typingInfo.timer) clearTimeout(typingInfo.timer);
+
+  const dialTimer = pendingDialTimers.get(normalizedPeerId);
+  if (dialTimer) clearTimeout(dialTimer);
+  pendingDialTimers.delete(normalizedPeerId);
+
+  if (state.client) {
+    try { state.client.disconnectPeer(normalizedPeerId); } catch (_) {}
+  }
+
+  const pendingOutbox = await WalletStore.outbox.listByPeer(normalizedPeerId);
+  await Promise.all(pendingOutbox.map(item => WalletStore.outbox.remove(item.msgId)));
+  await WalletStore.messages.clearPeer(normalizedPeerId);
+
+  const mediaChunks = await WalletStore.mediaChunks.listAll();
+  const transferPrefix = normalizedPeerId + '_';
+  const relatedTransfers = new Set(
+    mediaChunks
+      .filter(chunk => chunk && typeof chunk.transferId === 'string' && chunk.transferId.startsWith(transferPrefix))
+      .map(chunk => chunk.transferId)
+  );
+  await Promise.all(Array.from(relatedTransfers, transferId => WalletStore.mediaChunks.clear(transferId)));
+
+  state.wallet = WalletStore.loadWallet();
+  state.wallet.contacts = (state.wallet.contacts || []).filter(
+    contact => String(contact && contact.id || '').toLowerCase() !== normalizedPeerId
+  );
+  WalletStore.saveWallet(state.wallet);
+
+  threadMessagesCache.delete(normalizedPeerId);
+  pinnedMessagesByPeer.delete(normalizedPeerId);
+  threadHasMoreByPeer.delete(normalizedPeerId);
+  loadingOlderPeers.delete(normalizedPeerId);
+  lastMsgByPeer.delete(normalizedPeerId);
+  unreadCountByPeer.delete(normalizedPeerId);
+  state.outboxPeerIds.delete(normalizedPeerId);
+  pendingReadReceipts.delete(normalizedPeerId);
+  peerPresence.delete(normalizedPeerId);
+  tempTrustedKeys.delete(normalizedPeerId);
+  lastCallAttemptAt.delete(normalizedPeerId);
+  flushingPeers.delete(normalizedPeerId);
+  peerTypingState.delete(normalizedPeerId);
+
+  const inboundPrefix = 'in_' + normalizedPeerId + '_';
+  for (const id of Array.from(processedInboundIds)) {
+    if (String(id).startsWith(inboundPrefix)) processedInboundIds.delete(id);
+  }
+  for (const id of Array.from(finalizingInboundMedia)) {
+    if (String(id).startsWith(inboundPrefix)) finalizingInboundMedia.delete(id);
+  }
+
+  if (state.activePeerId === normalizedPeerId) {
+    state.activePeerId = '';
+    state.replyTo = null;
+    state.renderedPeerId = null;
+    state.unreadBelow = 0;
+    renderedBubbles.clear();
+  }
+
+  broadcastSyncEvent({ type: 'storage-sync', peerId: normalizedPeerId });
   await actions.renderContactsSidebar();
   await actions.renderThread();
 }
