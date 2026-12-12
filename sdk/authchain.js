@@ -534,50 +534,16 @@
             }
         }
 
-        /**
-         * Encrypt raw binary bytes with ECDH-derived AES-256-GCM and ECDSA-sign the raw IV + ciphertext without Base64 inflation.
-         */
-        /**
-         * Build canonical additional authenticated data for a normal E2EE media envelope.
-         * Version 1 binds outer media metadata to AES-GCM and the sender signature.
-         */
-        static buildBinaryMediaAad({ msgId = '', kind = '', mimeType = '', fileName = '', createdAt = 0 }) {
-            return new TextEncoder().encode(JSON.stringify([
-                'authchain-e2ee-media-v1',
-                typeof msgId === 'string' ? msgId : '',
-                typeof kind === 'string' ? kind : '',
-                typeof mimeType === 'string' ? mimeType : '',
-                typeof fileName === 'string' ? fileName : '',
-                Number.isFinite(createdAt) ? createdAt : 0
-            ]))
-        }
-
-        static async encryptE2EEBinary({
-            myPrivateKeyJwk, mySigningKey, peerPublicKey, data,
-            msgId = '', kind = '', mimeType = '', fileName = '',
-            createdAt = 0, aadVersion = 0
-        }) {
-            if (aadVersion !== 0 && aadVersion !== 1) {
-                throw new Error('Unsupported binary media AAD version.')
-            }
+static async encryptE2EEBinary({ myPrivateKeyJwk, mySigningKey, peerPublicKey, data }) {
             const crypto = getCrypto()
             const aesKey = await AuthChainClient.deriveSharedAesKey(myPrivateKeyJwk, peerPublicKey)
             const ivBytes = crypto.getRandomValues(new Uint8Array(12))
             const plainBytes = data instanceof Uint8Array
                 ? data
                 : (data instanceof ArrayBuffer ? new Uint8Array(data) : new TextEncoder().encode(typeof data === 'string' ? data : JSON.stringify(data)))
-            const aad = aadVersion === 1
-                ? AuthChainClient.buildBinaryMediaAad({ msgId, kind, mimeType, fileName, createdAt })
-                : null
-            const cipherBuf = await crypto.subtle.encrypt(
-                aad ? { name: 'AES-GCM', iv: ivBytes, additionalData: aad } : { name: 'AES-GCM', iv: ivBytes },
-                aesKey,
-                plainBytes
-            )
+            const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: ivBytes }, aesKey, plainBytes)
             const cipherBytes = new Uint8Array(cipherBuf)
-            const signedPayload = aad
-                ? concatUint8Arrays(aad, ivBytes, cipherBytes)
-                : concatUint8Arrays(ivBytes, cipherBytes)
+            const signedPayload = concatUint8Arrays(ivBytes, cipherBytes)
             const sigBuf = await crypto.subtle.sign(
                 { name: 'ECDSA', hash: { name: 'SHA-256' } },
                 mySigningKey,
@@ -585,45 +551,26 @@
             )
             return {
                 alg: 'ECDH-P256-AES256GCM+ECDSA-BIN',
-                aadVersion,
                 iv: arrayBufferToBase64Url(ivBytes),
                 cipherBytes,
                 signature: arrayBufferToBase64Url(sigBuf)
             }
         }
 
-        /**
-         * Verify and decrypt a binary E2EE payload encrypted with encryptE2EEBinary.
-         */
-        static async decryptE2EEBinary({
-            myPrivateKeyJwk, peerPublicKey, iv, cipherBytes, signature,
-            msgId = '', kind = '', mimeType = '', fileName = '',
-            createdAt = 0, aadVersion = 0
-        }) {
+        static async decryptE2EEBinary({ myPrivateKeyJwk, peerPublicKey, iv, cipherBytes, signature }) {
             if (!iv || !cipherBytes || !signature) {
                 throw new Error('Incomplete binary E2EE envelope.')
             }
-            if (aadVersion !== 0 && aadVersion !== 1) {
-                throw new Error('Unsupported binary media AAD version.')
-            }
             const ivBytes = iv instanceof Uint8Array ? iv : base64UrlToUint8Array(iv)
             const rawCipher = cipherBytes instanceof Uint8Array ? cipherBytes : new Uint8Array(cipherBytes)
-            const aad = aadVersion === 1
-                ? AuthChainClient.buildBinaryMediaAad({ msgId, kind, mimeType, fileName, createdAt })
-                : null
-            const signedPayload = aad
-                ? concatUint8Arrays(aad, ivBytes, rawCipher)
-                : concatUint8Arrays(ivBytes, rawCipher)
+            const signedPayload = concatUint8Arrays(ivBytes, rawCipher)
             const authentic = await AuthChainClient.verifyPayload(peerPublicKey, signedPayload, signature)
             if (!authentic) {
                 throw new Error('Invalid E2EE signature — sender could not be verified.')
             }
             const crypto = getCrypto()
             const aesKey = await AuthChainClient.deriveSharedAesKey(myPrivateKeyJwk, peerPublicKey)
-            const algorithm = aad
-                ? { name: 'AES-GCM', iv: ivBytes, additionalData: aad }
-                : { name: 'AES-GCM', iv: ivBytes }
-            const plainBuf = await crypto.subtle.decrypt(algorithm, aesKey, rawCipher)
+            const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivBytes }, aesKey, rawCipher)
             return new Uint8Array(plainBuf)
         }
 
