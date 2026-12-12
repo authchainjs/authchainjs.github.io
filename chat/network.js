@@ -193,7 +193,8 @@ export async function flushOutboxForPeer(peerId) {
               kind: msgRec.kind,
               mimeType,
               fileName,
-              createdAt
+              createdAt,
+              aadVersion: 1
             });
             prepared = {
               meta: {
@@ -350,7 +351,8 @@ export async function queueAndSendMessage(kind, payloadFields) {
         kind,
         mimeType: msgRecord.mimeType,
         fileName: msgRecord.fileName,
-        createdAt
+        createdAt,
+        aadVersion: 1
       });
       ephemeralEncryptedMedia.set(msgId, {
         meta: {
@@ -1020,57 +1022,60 @@ export async function enterMessengerWithBundle(bundle) {
             blob: new Blob([plainBytes])
           };
           await WalletStore.mediaChunks.save(await actions.encryptMessageForStorage(chunkRecord));
-          const chunkCount = await WalletStore.mediaChunks.count(transferId);
-          if (chunkCount !== msg.total) return;
-          const storedChunks = await WalletStore.mediaChunks.list(transferId);
-          const chunks = await Promise.all(storedChunks.map(chunk => restoreMessageFromStorage(chunk, normPeer)));
-          for (let i = 0; i < msg.total; i++) {
-            if (!chunks[i] || chunks[i].index !== i || chunks[i].total !== msg.total) return;
-          }
           if (finalizingInboundMedia.has(scopedMsgId)) return;
           finalizingInboundMedia.add(scopedMsgId);
-          const allowedKinds = new Set(['audio', 'video', 'file']);
-          const kind = allowedKinds.has(msg.kind) ? msg.kind : 'file';
-          const safeFileName = WalletStore.sanitizeFileName(msg.fileName || '', 'file');
-          const safeMime = WalletStore.resolveSafeMediaMime(msg.mimeType || '', safeFileName, kind);
-          const blob = safeMime ? new Blob(chunks.map(chunk => chunk.blob), { type: safeMime }) : null;
-          if (!blob) throw new Error('Unsupported media type in completed transfer.');
-          const isVisibleNow = isConversationActivelyViewed(normPeer);
-          setPeerTyping(normPeer, false);
-          ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
-          const inboundRecord = {
-            msgId: scopedMsgId,
-            wireMsgId: msg.msgId,
-            peerId: normPeer,
-            direction: 'in',
-            kind,
-            text: chunks[0].text || '',
-            replyTo: sanitizeReplyToPayload(chunks[0].replyTo),
-            forwarded: Boolean(chunks[0].forwarded),
-            blob,
-            mimeType: safeMime,
-            fileName: safeFileName,
-            createdAt: Number.isFinite(msg.createdAt) ? msg.createdAt : Date.now(),
-            acked: true,
-            read: isVisibleNow
-          };
-          await getPeerMessages(normPeer).catch(() => {});
-          await saveMessageToStorage(inboundRecord);
-          await WalletStore.mediaChunks.clear(transferId);
-          rememberProcessedInbound(scopedMsgId);
-          finalizingInboundMedia.delete(scopedMsgId);
-          recordMessageInCache(inboundRecord);
-          if (!isVisibleNow) {
-            unreadCountByPeer.set(normPeer, (unreadCountByPeer.get(normPeer) || 0) + 1);
-            notifyHostUnreadCount();
+          try {
+            const chunkCount = await WalletStore.mediaChunks.count(transferId);
+            if (chunkCount !== msg.total) return;
+            const storedChunks = await WalletStore.mediaChunks.list(transferId);
+            const chunks = await Promise.all(storedChunks.map(chunk => restoreMessageFromStorage(chunk, normPeer)));
+            for (let i = 0; i < msg.total; i++) {
+              if (!chunks[i] || chunks[i].index !== i || chunks[i].total !== msg.total) return;
+            }
+            const allowedKinds = new Set(['audio', 'video', 'file']);
+            const kind = allowedKinds.has(msg.kind) ? msg.kind : 'file';
+            const safeFileName = WalletStore.sanitizeFileName(msg.fileName || '', 'file');
+            const safeMime = WalletStore.resolveSafeMediaMime(msg.mimeType || '', safeFileName, kind);
+            const blob = safeMime ? new Blob(chunks.map(chunk => chunk.blob), { type: safeMime }) : null;
+            if (!blob) throw new Error('Unsupported media type in completed transfer.');
+            const isVisibleNow = isConversationActivelyViewed(normPeer);
+            setPeerTyping(normPeer, false);
+            ensureContactInWallet(normPeer, { x: peerPub.x, y: peerPub.y });
+            const inboundRecord = {
+              msgId: scopedMsgId,
+              wireMsgId: msg.msgId,
+              peerId: normPeer,
+              direction: 'in',
+              kind,
+              text: chunks[0].text || '',
+              replyTo: sanitizeReplyToPayload(chunks[0].replyTo),
+              forwarded: Boolean(chunks[0].forwarded),
+              blob,
+              mimeType: safeMime,
+              fileName: safeFileName,
+              createdAt: Number.isFinite(msg.createdAt) ? msg.createdAt : Date.now(),
+              acked: true,
+              read: isVisibleNow
+            };
+            await getPeerMessages(normPeer).catch(() => {});
+            await saveMessageToStorage(inboundRecord);
+            await WalletStore.mediaChunks.clear(transferId);
+            rememberProcessedInbound(scopedMsgId);
+            recordMessageInCache(inboundRecord);
+            if (!isVisibleNow) {
+              unreadCountByPeer.set(normPeer, (unreadCountByPeer.get(normPeer) || 0) + 1);
+              notifyHostUnreadCount();
+            }
+            broadcastSyncEvent({ type: 'storage-sync', peerId: normPeer });
+            if (state.client.isPeerOpen(normPeer)) {
+              state.client.sendData(normPeer, { type: 'ack', msgId: msg.msgId });
+              if (isVisibleNow) state.client.sendData(normPeer, { type: 'read', msgIds: [msg.msgId] });
+            }
+            await renderContactsSidebar();
+            if (state.activePeerId === normPeer) renderThread();
+          } finally {
+            finalizingInboundMedia.delete(scopedMsgId);
           }
-          broadcastSyncEvent({ type: 'storage-sync', peerId: normPeer });
-          if (state.client.isPeerOpen(normPeer)) {
-            state.client.sendData(normPeer, { type: 'ack', msgId: msg.msgId });
-            if (isVisibleNow) state.client.sendData(normPeer, { type: 'read', msgIds: [msg.msgId] });
-          }
-          await renderContactsSidebar();
-          if (state.activePeerId === normPeer) renderThread();
         } catch (_) {
           finalizingInboundMedia.delete(scopedMsgId);
           setToast('Could not verify or store an incoming media block.');
