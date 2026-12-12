@@ -2310,10 +2310,12 @@ export function openContactInfo() {
   notesStatus.setAttribute('aria-live', 'polite');
 
   let lastSavedNote = notesInput.value;
+  let contactDeleted = false;
   let noteSaveTimer = null;
   let noteFeedbackTimer = null;
   const persistPrivateNote = () => {
     clearTimeout(noteSaveTimer);
+    if (contactDeleted) return;
     const cleaned = WalletStore.cleanText(notesInput.value, 1000);
     if (cleaned === lastSavedNote) return;
     ensureContactInWallet(peerId);
@@ -2388,6 +2390,8 @@ export function openContactInfo() {
     deleteBtn.disabled = true;
     try {
       await deleteContactLocal(peerId);
+      contactDeleted = true;
+      clearTimeout(noteSaveTimer);
       closeOverlay();
       setToast('Contact deleted');
       setTimeout(() => setToast(''), 2200);
