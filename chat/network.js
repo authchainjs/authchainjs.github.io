@@ -1070,8 +1070,7 @@ export async function enterMessengerWithBundle(bundle) {
             if (isVisibleNow) state.client.sendData(normPeer, { type: 'read', msgIds: [msg.msgId] });
           }
           await renderContactsSidebar();
-          if (!state.activePeerId && (!isExplicitEmbed || state.isWidgetHostVisible)) selectPeer(normPeer);
-          else if (state.activePeerId === normPeer) renderThread();
+          if (state.activePeerId === normPeer) renderThread();
         } catch (_) {
           finalizingInboundMedia.delete(scopedMsgId);
           setToast('Could not verify or store an incoming media block.');
@@ -1141,8 +1140,7 @@ export async function enterMessengerWithBundle(bundle) {
             }
           }
           await renderContactsSidebar();
-          if (!state.activePeerId && (!isExplicitEmbed || state.isWidgetHostVisible)) selectPeer(normPeer);
-          else if (state.activePeerId === normPeer) renderThread();
+          if (state.activePeerId === normPeer) renderThread();
         } catch (_) {
           setToast('Could not read an incoming media message.');
           setTimeout(() => setToast(''), 3000);
@@ -1215,8 +1213,7 @@ export async function enterMessengerWithBundle(bundle) {
             }
           }
           await renderContactsSidebar();
-          if (!state.activePeerId && (!isExplicitEmbed || state.isWidgetHostVisible)) selectPeer(normPeer);
-          else if (state.activePeerId === normPeer) renderThread();
+          if (state.activePeerId === normPeer) renderThread();
         } catch (_) {
           setToast('Could not read an incoming message.');
           setTimeout(() => setToast(''), 3000);
