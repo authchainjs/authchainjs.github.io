@@ -17,10 +17,10 @@ import {
 import { saveVoiceCallHistory } from './storage.js';
 
 const VOICE_CALL_TONES = {
-  incoming: 'https://cdn.jsdelivr.net/gh/authchainjs/authchainjs.github.io@master/assets/audio/incoming-call.mp3',
-  outgoing: 'https://cdn.jsdelivr.net/gh/authchainjs/authchainjs.github.io@master/assets/audio/outgoing-call.mp3',
-  rejected: 'https://cdn.jsdelivr.net/gh/authchainjs/authchainjs.github.io@master/assets/audio/call-rejected.mp3',
-  ended: 'https://cdn.jsdelivr.net/gh/authchainjs/authchainjs.github.io@master/assets/audio/call-ended.mp3'
+  incoming: new URL('../assets/audio/incoming-call.mp3', import.meta.url).href,
+  outgoing: new URL('../assets/audio/outgoing-call.mp3', import.meta.url).href,
+  rejected: new URL('../assets/audio/call-rejected.mp3', import.meta.url).href,
+  ended: new URL('../assets/audio/call-ended.mp3', import.meta.url).href
 };
 const voiceRingtoneAudio = new Audio();
 voiceRingtoneAudio.preload = 'auto';
