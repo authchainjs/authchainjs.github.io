@@ -14,6 +14,7 @@ import {
   estimateDataUrlSize,
   findContact,
   formatCallDuration,
+  formatFileSize,
   formatShortTime,
   formatVideoFileSize,
   getMessageMediaUrl,
@@ -809,6 +810,13 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
         video.style.display = 'block';
         video.style.cursor = 'pointer';
         video.setAttribute('aria-label', 'Open video in fullscreen');
+
+        const playOverlay = document.createElement('span');
+        playOverlay.className = 'wa-video-play-overlay';
+        playOverlay.setAttribute('aria-hidden', 'true');
+        playOverlay.innerHTML = '<svg viewBox="0 0 64 64" focusable="false"><circle cx="32" cy="32" r="29"></circle><path d="M26 19.5 45 32 26 44.5z"></path></svg>';
+        videoWrap.appendChild(playOverlay);
+
         video.addEventListener('click', async event => {
           event.preventDefault();
           event.stopPropagation();
@@ -1004,12 +1012,56 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
         imageWrap.appendChild(meta);
         bubble.appendChild(imageWrap);
       } else if (safeFileUrl) {
-        const link = document.createElement('a');
-        link.href = safeFileUrl;
-        link.download = safeName;
-        link.rel = 'noopener noreferrer';
-        link.textContent = safeName;
-        bubble.appendChild(link);
+        const extensionMatch = safeName.match(/\.([a-z0-9]{1,8})$/i);
+        const extension = extensionMatch ? extensionMatch[1].toUpperCase() : 'FILE';
+        const mimeLabels = {
+          'application/pdf': 'PDF document',
+          'application/msword': 'Word document',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word document',
+          'application/vnd.ms-excel': 'Excel spreadsheet',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'Excel spreadsheet',
+          'application/vnd.ms-powerpoint': 'PowerPoint presentation',
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PowerPoint presentation',
+          'application/zip': 'ZIP archive',
+          'application/json': 'JSON file',
+          'text/plain': 'Text document',
+          'text/csv': 'CSV spreadsheet',
+          'text/markdown': 'Markdown document',
+          'application/rtf': 'Rich text document'
+        };
+        const fileSize = m.blob instanceof Blob
+          ? m.blob.size
+          : estimateDataUrlSize(m.dataUrl || '');
+        const fileType = mimeLabels[mime] || (mime.startsWith('text/') ? 'Text document' : 'File');
+        const fileCard = document.createElement('a');
+        fileCard.className = 'wa-document-card';
+        fileCard.href = safeFileUrl;
+        fileCard.download = safeName;
+        fileCard.rel = 'noopener noreferrer';
+        fileCard.setAttribute('aria-label', 'Download ' + safeName);
+
+        const fileIcon = document.createElement('span');
+        fileIcon.className = 'wa-document-icon';
+        fileIcon.dataset.extension = extension;
+        fileIcon.textContent = extension.length > 5 ? extension.slice(0, 5) : extension;
+
+        const fileInfo = document.createElement('span');
+        fileInfo.className = 'wa-document-info';
+        const fileName = document.createElement('span');
+        fileName.className = 'wa-document-name';
+        fileName.textContent = safeName;
+        const fileDetails = document.createElement('span');
+        fileDetails.className = 'wa-document-details';
+        fileDetails.textContent = fileType + (fileSize ? ' · ' + formatFileSize(fileSize) : '');
+
+        const downloadIcon = document.createElement('span');
+        downloadIcon.className = 'wa-document-download';
+        downloadIcon.setAttribute('aria-hidden', 'true');
+        downloadIcon.innerHTML = '<svg viewBox="0 0 24 24" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5M12 15V3"></path></svg>';
+
+        fileInfo.append(fileName, fileDetails);
+        fileCard.append(fileIcon, fileInfo, downloadIcon);
+        bubble.appendChild(fileCard);
       } else {
         appendBlockedMediaNotice(bubble, safeName);
       }
