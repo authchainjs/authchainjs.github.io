@@ -567,7 +567,9 @@ document.getElementById('btnRejectBlock').onclick = () => {
   else state.wallet.contacts.push(entry);
   WalletStore.saveWallet(state.wallet);
   document.getElementById('incomingCallBanner').classList.add('hidden');
-  state.client.rejectCall(c.id, 'blocked');
+  if (state.client && state.client.isConnected()) {
+    state.client.rejectCall(c.id, 'blocked');
+  }
   state.pendingIncomingCall = null;
   renderContactsSidebar();
 };
