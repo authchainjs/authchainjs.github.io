@@ -88,23 +88,37 @@ async function buildEncryptedMediaMetaEnvelope(peerPubKey, text, replyTo, forwar
   });
 }
 
-async function buildMediaBinding(msgId, kind, mimeType, fileName, createdAt, cipherBytes) {
-  const bytes = cipherBytes instanceof Uint8Array ? cipherBytes : new Uint8Array(cipherBytes);
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  const cipherHash = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+function buildMediaHeaderBinding(msgId, kind, mimeType, fileName, createdAt) {
   return {
     version: 1,
     msgId: String(msgId || ''),
     kind: String(kind || ''),
     mimeType: String(mimeType || ''),
     fileName: String(fileName || ''),
-    createdAt: Number.isFinite(createdAt) ? createdAt : 0,
-    cipherHash
+    createdAt: Number.isFinite(createdAt) ? createdAt : 0
   };
 }
 
-async function verifyMediaBinding(binding, msg) {
+async function buildMediaBinding(msgId, kind, mimeType, fileName, createdAt, cipherBytes) {
+  const header = buildMediaHeaderBinding(msgId, kind, mimeType, fileName, createdAt);
+  const bytes = cipherBytes instanceof Uint8Array ? cipherBytes : new Uint8Array(cipherBytes);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  const cipherHash = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+  return { ...header, cipherHash };
+}
+
+function verifyMediaHeaderBinding(binding, msg) {
   if (!binding || typeof binding !== 'object' || binding.version !== 1) return false;
+  const expected = buildMediaHeaderBinding(msg.msgId, msg.kind, msg.mimeType, msg.fileName, msg.createdAt);
+  return binding.msgId === expected.msgId &&
+    binding.kind === expected.kind &&
+    binding.mimeType === expected.mimeType &&
+    binding.fileName === expected.fileName &&
+    binding.createdAt === expected.createdAt;
+}
+
+async function verifyMediaBinding(binding, msg) {
+  if (!verifyMediaHeaderBinding(binding, msg) || typeof binding.cipherHash !== 'string') return false;
   const expected = await buildMediaBinding(
     msg.msgId,
     msg.kind,
@@ -113,12 +127,7 @@ async function verifyMediaBinding(binding, msg) {
     msg.createdAt,
     msg.cipherBytes
   );
-  return binding.msgId === expected.msgId &&
-    binding.kind === expected.kind &&
-    binding.mimeType === expected.mimeType &&
-    binding.fileName === expected.fileName &&
-    binding.createdAt === expected.createdAt &&
-    binding.cipherHash === expected.cipherHash;
+  return binding.cipherHash === expected.cipherHash;
 }
 
 async function decryptMediaMetaEnvelope(peerPubKey, metaEnvelope) {
@@ -153,7 +162,9 @@ export async function sendLargeMediaBlocks(peerId, msgRec, onProgress) {
   const total = Math.ceil(blob.size / MEDIA_CRYPTO_BLOCK_BYTES);
   const fileName = msgRec.fileName || '';
   const mimeType = msgRec.mimeType || blob.type || '';
-  const metaEnvelope = await buildEncryptedMediaMetaEnvelope(peerPubKey, msgRec.text, msgRec.replyTo, msgRec.forwarded);
+  const createdAt = msgRec.createdAt || Date.now();
+  const mediaBinding = buildMediaHeaderBinding(msgRec.msgId, msgRec.kind, mimeType, fileName, createdAt);
+  const metaEnvelope = await buildEncryptedMediaMetaEnvelope(peerPubKey, msgRec.text, msgRec.replyTo, msgRec.forwarded, mediaBinding);
   for (let index = 0; index < total; index++) {
     if (!state.client || !state.client.isPeerOpen(peerId)) {
       throw new Error('DataChannel closed during large media transfer.');
@@ -180,7 +191,7 @@ export async function sendLargeMediaBlocks(peerId, msgRec, onProgress) {
       kind: msgRec.kind,
       fileName,
       mimeType,
-      createdAt: msgRec.createdAt || Date.now(),
+      createdAt,
       index,
       total,
       iv: encrypted.iv,
@@ -1033,7 +1044,10 @@ export async function enterMessengerWithBundle(bundle) {
           });
           const blockMeta = msg.index === 0 && msg.metaEnvelope
             ? await decryptMediaMetaEnvelope(peerPub, msg.metaEnvelope)
-            : { text: '', replyTo: null, forwarded: false };
+            : { text: '', replyTo: null, forwarded: false, mediaBinding: null, invalid: false };
+          if (blockMeta.invalid || (blockMeta.mediaBinding && !verifyMediaHeaderBinding(blockMeta.mediaBinding, msg))) {
+            throw new Error('Incoming media block metadata authentication failed.');
+          }
           const transferId = `${normPeer}_${msg.msgId}`;
           const chunkId = `${transferId}_${msg.index}`;
           const chunkRecord = {
