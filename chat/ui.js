@@ -694,7 +694,9 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
         if (dx >= 56 && m.kind !== 'call') {
           const senderName = m.direction === 'out' ? 'You' : ((contact && contact.nickname) || ('Contact ' + String(m.peerId || '').slice(0, 6)));
           let previewMediaUrl = '';
-          if (m.kind === 'file') {
+          if (m.kind === 'video') {
+            previewMediaUrl = getMessageMediaUrl(m, 'video') || '';
+          } else if (m.kind === 'file') {
             const previewMime = WalletStore.resolveSafeMediaMime(
               m.mimeType || (m.blob && m.blob.type) || '',
               m.fileName || '',
@@ -751,7 +753,10 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
       quotePrev.textContent = m.replyTo.previewText || 'Quoted message';
 
       let quoteImageUrl = '';
-      if (quotedMessage && quotedMessage.kind === 'file') {
+      const quoteIsVideo = !!(quotedMessage && quotedMessage.kind === 'video');
+      if (quoteIsVideo) {
+        quoteImageUrl = getMessageMediaUrl(quotedMessage, 'video') || '';
+      } else if (quotedMessage && quotedMessage.kind === 'file') {
         const quotedMime = WalletStore.resolveSafeMediaMime(
           quotedMessage.mimeType || (quotedMessage.blob && quotedMessage.blob.type) || '',
           quotedMessage.fileName || '',
@@ -763,12 +768,26 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
         }
       }
       if (quoteImageUrl) {
-        const quoteImage = document.createElement('img');
+        const quoteImage = document.createElement(quoteIsVideo ? 'video' : 'img');
         quoteImage.className = 'wa-quote-image';
         quoteImage.src = quoteImageUrl;
-        quoteImage.alt = 'Quoted image';
+        if (quoteIsVideo) {
+          quoteImage.muted = true;
+          quoteImage.playsInline = true;
+          quoteImage.preload = 'metadata';
+          quoteImage.controls = false;
+          quoteImage.setAttribute('aria-label', 'Quoted video preview');
+          quoteImage.addEventListener('loadedmetadata', () => {
+            if (Number.isFinite(quoteImage.duration) && quoteImage.duration > 0) {
+              try { quoteImage.currentTime = Math.min(0.1, quoteImage.duration / 2); } catch (_) {}
+            }
+          }, { once: true });
+        } else {
+          quoteImage.alt = 'Quoted image';
+        }
         quoteBtn.appendChild(quoteImage);
         quoteBtn.classList.add('has-image');
+        if (quoteIsVideo) quoteBtn.classList.add('has-video');
       }
       quoteContent.appendChild(quoteSender);
       quoteContent.appendChild(quotePrev);
