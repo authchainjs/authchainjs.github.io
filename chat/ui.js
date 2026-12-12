@@ -757,7 +757,7 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
           'file',
           quotedMessage.dataUrl || ''
         ).toLowerCase();
-        if (/^image\\/(?:png|jpeg|jpg|webp|gif|avif|bmp)$/i.test(quotedMime)) {
+        if (/^image\/(?:png|jpeg|jpg|webp|gif|avif|bmp)$/i.test(quotedMime)) {
           quoteImageUrl = getMessageMediaUrl(quotedMessage, 'file');
         }
       }
