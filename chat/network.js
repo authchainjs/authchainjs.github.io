@@ -71,16 +71,54 @@ function sanitizeReplyToPayload(rawReply) {
   };
 }
 
-async function buildEncryptedMediaMetaEnvelope(peerPubKey, text, replyTo, forwarded = false) {
+async function buildEncryptedMediaMetaEnvelope(peerPubKey, text, replyTo, forwarded = false, mediaBinding = null) {
   const safeText = typeof text === 'string' ? WalletStore.cleanText(text, 1000) : '';
   const safeReply = sanitizeReplyToPayload(replyTo);
-  if (!safeText && !safeReply && !forwarded) return null;
+  if (!safeText && !safeReply && !forwarded && !mediaBinding) return null;
   return AuthChainClient.encryptE2EE({
     myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
     mySigningKey: state.keyBundle.signingKey,
     peerPublicKey: peerPubKey,
-    data: { text: safeText, replyTo: safeReply, forwarded: Boolean(forwarded) }
+    data: {
+      text: safeText,
+      replyTo: safeReply,
+      forwarded: Boolean(forwarded),
+      ...(mediaBinding ? { mediaBinding } : {})
+    }
   });
+}
+
+async function buildMediaBinding(msgId, kind, mimeType, fileName, createdAt, cipherBytes) {
+  const bytes = cipherBytes instanceof Uint8Array ? cipherBytes : new Uint8Array(cipherBytes);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  const cipherHash = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+  return {
+    version: 1,
+    msgId: String(msgId || ''),
+    kind: String(kind || ''),
+    mimeType: String(mimeType || ''),
+    fileName: String(fileName || ''),
+    createdAt: Number.isFinite(createdAt) ? createdAt : 0,
+    cipherHash
+  };
+}
+
+async function verifyMediaBinding(binding, msg) {
+  if (!binding || typeof binding !== 'object' || binding.version !== 1) return false;
+  const expected = await buildMediaBinding(
+    msg.msgId,
+    msg.kind,
+    msg.mimeType,
+    msg.fileName,
+    msg.createdAt,
+    msg.cipherBytes
+  );
+  return binding.msgId === expected.msgId &&
+    binding.kind === expected.kind &&
+    binding.mimeType === expected.mimeType &&
+    binding.fileName === expected.fileName &&
+    binding.createdAt === expected.createdAt &&
+    binding.cipherHash === expected.cipherHash;
 }
 
 async function decryptMediaMetaEnvelope(peerPubKey, metaEnvelope) {
@@ -95,10 +133,14 @@ async function decryptMediaMetaEnvelope(peerPubKey, metaEnvelope) {
     return {
       text: parsed && typeof parsed.text === 'string' ? WalletStore.cleanText(parsed.text, 1000) : '',
       replyTo: sanitizeReplyToPayload(parsed && parsed.replyTo),
-      forwarded: Boolean(parsed && parsed.forwarded)
+      forwarded: Boolean(parsed && parsed.forwarded),
+      mediaBinding: parsed && parsed.mediaBinding && typeof parsed.mediaBinding === 'object'
+        ? parsed.mediaBinding
+        : null,
+      invalid: false
     };
   } catch (_) {
-    return { text: '', replyTo: null, forwarded: false };
+    return { text: '', replyTo: null, forwarded: false, mediaBinding: null, invalid: true };
   }
 }
 
@@ -183,7 +225,6 @@ export async function flushOutboxForPeer(peerId) {
             const mimeType = msgRec.mimeType || msgRec.blob.type || '';
             const fileName = msgRec.fileName || '';
             const createdAt = msgRec.createdAt || item.createdAt;
-            const metaEnvelope = await buildEncryptedMediaMetaEnvelope(peerPubKey, msgRec.text, msgRec.replyTo, msgRec.forwarded);
             const encrypted = await AuthChainClient.encryptE2EEBinary({
               myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
               mySigningKey: state.keyBundle.signingKey,
@@ -193,9 +234,10 @@ export async function flushOutboxForPeer(peerId) {
               kind: msgRec.kind,
               mimeType,
               fileName,
-              createdAt,
-              aadVersion: 1
+              createdAt
             });
+            const mediaBinding = await buildMediaBinding(item.msgId, msgRec.kind, mimeType, fileName, createdAt, encrypted.cipherBytes);
+            const metaEnvelope = await buildEncryptedMediaMetaEnvelope(peerPubKey, msgRec.text, msgRec.replyTo, msgRec.forwarded, mediaBinding);
             prepared = {
               meta: {
                 type: 'e2ee-media',
@@ -205,7 +247,6 @@ export async function flushOutboxForPeer(peerId) {
                 fileName,
                 mimeType,
                 createdAt,
-                aadVersion: encrypted.aadVersion,
                 iv: encrypted.iv,
                 signature: encrypted.signature,
                 ...(metaEnvelope ? { metaEnvelope } : {})
@@ -341,7 +382,6 @@ export async function queueAndSendMessage(kind, payloadFields) {
     };
     if (state.client && state.client.isPeerOpen(state.activePeerId) && payloadFields.blob.size <= MAX_MEDIA_BYTES) {
       const plainBytes = new Uint8Array(await payloadFields.blob.arrayBuffer());
-      const metaEnvelope = await buildEncryptedMediaMetaEnvelope(peerPubKey, safeText, activeReply, Boolean(payloadFields.forwarded));
       const encrypted = await AuthChainClient.encryptE2EEBinary({
         myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
         mySigningKey: state.keyBundle.signingKey,
@@ -351,9 +391,10 @@ export async function queueAndSendMessage(kind, payloadFields) {
         kind,
         mimeType: msgRecord.mimeType,
         fileName: msgRecord.fileName,
-        createdAt,
-        aadVersion: 1
+        createdAt
       });
+      const mediaBinding = await buildMediaBinding(msgId, kind, msgRecord.mimeType, msgRecord.fileName, createdAt, encrypted.cipherBytes);
+      const metaEnvelope = await buildEncryptedMediaMetaEnvelope(peerPubKey, safeText, activeReply, Boolean(payloadFields.forwarded), mediaBinding);
       ephemeralEncryptedMedia.set(msgId, {
         meta: {
           type: 'e2ee-media',
@@ -363,7 +404,6 @@ export async function queueAndSendMessage(kind, payloadFields) {
           fileName: msgRecord.fileName,
           mimeType: msgRecord.mimeType,
           createdAt,
-          aadVersion: encrypted.aadVersion,
           iv: encrypted.iv,
           signature: encrypted.signature,
           ...(metaEnvelope ? { metaEnvelope } : {})
@@ -1103,6 +1143,9 @@ export async function enterMessengerWithBundle(bundle) {
             aadVersion: msg.aadVersion || 0
           });
           const mediaMeta = await decryptMediaMetaEnvelope(peerPub, msg.metaEnvelope);
+          if (mediaMeta.invalid || (mediaMeta.mediaBinding && !(await verifyMediaBinding(mediaMeta.mediaBinding, msg)))) {
+            throw new Error('Incoming media metadata authentication failed.');
+          }
 
           const allowedKinds = new Set(['audio', 'video', 'file']);
           const kind = allowedKinds.has(msg.kind) ? msg.kind : 'file';
