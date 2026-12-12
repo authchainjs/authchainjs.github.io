@@ -611,8 +611,7 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
   setAvatarContent(avatarEl, selfConversation ? ownProfile.avatar : (contact && contact.avatar), displayName);
   avatarEl.style.cursor = 'pointer';
   avatarEl.onclick = () => actions.openContactInfo();
-  document.getElementById('btnVoiceCall').disabled = selfConversation;
-  document.getElementById('btnVideoCall').disabled = selfConversation;
+  syncCallButtons();
 
   if (!threadMsgs.length) {
     revokeAllObjectUrls();
@@ -662,6 +661,7 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     let didSwipe = false;
     const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
     messageRow.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'mouse') return;
       longPressed = false;
       swiping = false;
       startX = event.clientX;
@@ -1110,15 +1110,13 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     }
   }
 
-  let firstRenderedCreatedAt = Infinity;
-  let firstRenderedEl = null;
-  for (const entry of renderedBubbles.values()) {
-    if (entry.el && entry.el.parentElement === listEl) {
-      firstRenderedCreatedAt = entry.createdAt;
-      firstRenderedEl = entry.el;
-      break;
-    }
-  }
+  const firstRenderedEl = listEl.querySelector('.wa-message-row[data-msg-id]');
+  const firstRenderedEntry = firstRenderedEl
+    ? renderedBubbles.get(firstRenderedEl.dataset.msgId)
+    : null;
+  const firstRenderedCreatedAt = firstRenderedEntry
+    ? firstRenderedEntry.createdAt
+    : Infinity;
 
   const prependFrag = document.createDocumentFragment();
   const appendFrag = document.createDocumentFragment();
