@@ -1,6 +1,8 @@
 /**
  * @file chat/media.js
  * @description Audio waveform player, image lightbox viewer, pre-send media preview, fullscreen video, video worker compression, and recording.
+ * @license The MIT License (MIT) - https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE
+ * @copyright Copyright (c) 2026 Lauro Moraes - https://github.com/subversivo58
  */
 
 import {
