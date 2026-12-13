@@ -13,7 +13,7 @@
   <link rel="icon" href="./authchainjs.ico" sizes="any" />
   <title>AuthChainJS — Wallet</title>
   <link rel="stylesheet" href="./styles.css?v=20261211-og-preview" />
-  <link rel="stylesheet" href="./wallet.css?v=20261213-avatar-alias-edit" />
+  <link rel="stylesheet" href="./wallet.css?v=20261213-avatar-picker-fix" />
 </head>
 <body>
 <div class="wallet-app" id="walletApp">
@@ -157,7 +157,7 @@
         </div>
       </dialog>
 
-      <input id="walletAvatarFileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden tabindex="-1" aria-hidden="true" />
+      <input id="walletAvatarFileInput" class="wallet-file-input" type="file" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-hidden="true" />
     </section>
 
     <!-- PROFILE -->
@@ -486,8 +486,20 @@
     return safe;
   }
 
-  document.getElementById('btnPickCreateAvatar').addEventListener('click', () => avatarFileInput.click());
-  document.getElementById('btnPickActiveAvatar').addEventListener('click', () => avatarFileInput.click());
+  function openAvatarPicker() {
+    try {
+      if (typeof avatarFileInput.showPicker === 'function') {
+        avatarFileInput.showPicker();
+        return;
+      }
+    } catch (_) {
+      // Fall back to click() for browsers without showPicker support.
+    }
+    avatarFileInput.click();
+  }
+
+  document.getElementById('btnPickCreateAvatar').addEventListener('click', openAvatarPicker);
+  document.getElementById('btnPickActiveAvatar').addEventListener('click', openAvatarPicker);
 
   avatarFileInput.addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
