@@ -1,6 +1,8 @@
 /**
  * @file chat/network.js
  * @description Outbox flushing, E2EE binary/block encryption, signaling connection, ICE state routing, and inbound message handling.
+ * @license The MIT License (MIT) - https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE
+ * @copyright Copyright (c) 2026 Lauro Moraes - https://github.com/subversivo58
  */
 
 import { finishVoiceCall, handleVoicePeerConnectionState, handleVoiceSignal } from './calls.js';
