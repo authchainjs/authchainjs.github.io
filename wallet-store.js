@@ -384,7 +384,8 @@
                 links: {
                     website: '',
                     github: '',
-                    social: ''
+                    social: '',
+                    socials: []
                 },
                 bio: ''
             },
@@ -496,7 +497,8 @@
                 links: {
                     website: sanitizeHttpUrl(rawLinks.website || '', 256),
                     github: sanitizeHttpUrl(rawLinks.github || '', 256),
-                    social: sanitizeHttpUrl(rawLinks.social || '', 256)
+                    social: sanitizeHttpUrl(rawLinks.social || '', 256),
+                    socials: Array.isArray(rawLinks.socials) ? rawLinks.socials.slice(0, 20).map(url => sanitizeHttpUrl(url || '', 256)).filter(Boolean) : []
                 },
                 pinned,
                 pinnedAt,
@@ -599,7 +601,8 @@
                 links: {
                     website: sanitizeHttpUrl(rawLinks.website || '', 256),
                     github: sanitizeHttpUrl(rawLinks.github || '', 256),
-                    social: sanitizeHttpUrl(rawLinks.social || '', 256)
+                    social: sanitizeHttpUrl(rawLinks.social || '', 256),
+                    socials: Array.isArray(rawLinks.socials) ? rawLinks.socials.slice(0, 20).map(url => sanitizeHttpUrl(url || '', 256)).filter(Boolean) : []
                 },
                 bio: cleanText(rawProfile.bio || '', 300)
             },
@@ -855,7 +858,8 @@
             out.links = {
                 website: sanitizeHttpUrl(links.website || '', 256),
                 github: sanitizeHttpUrl(links.github || '', 256),
-                social: sanitizeHttpUrl(links.social || '', 256)
+                social: sanitizeHttpUrl(links.social || '', 256),
+                socials: Array.isArray(links.socials) ? links.socials.slice(0, 20).map(url => sanitizeHttpUrl(url || '', 256)).filter(Boolean) : []
             }
         }
         if (has('bio') || allowAll) out.bio = cleanText(p.bio || '', 300)
