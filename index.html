@@ -292,10 +292,9 @@
         <section class="net-stat" aria-labelledby="turnTestTitle">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
             <h3 id="turnTestTitle" class="net-label" style="margin:0;">WebRTC STUN / TURN</h3>
-            <button type="button" id="btnTestTurn" class="btn">Test</button>
+            <button type="button" id="btnTestTurn" class="btn" style="font-size:12px;padding:6px 10px;min-height:0;line-height:1.2;white-space:nowrap;">Test</button>
           </div>
           <div id="turnTestStatus" class="meta-line" role="status" aria-live="polite" style="margin-top:10px;" hidden></div>
-          <pre id="turnTestResponse" class="code-box" style="margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere;" hidden></pre>
         </section>
       </div>
     </section>
@@ -1012,11 +1011,9 @@
   async function testTurnCredentials() {
     const button = document.getElementById('btnTestTurn');
     const statusEl = document.getElementById('turnTestStatus');
-    const responseEl = document.getElementById('turnTestResponse');
     button.disabled = true;
     button.textContent = 'Testing...';
     statusEl.hidden = false;
-    responseEl.hidden = true;
     statusEl.className = 'meta-line';
     statusEl.textContent = 'Obtaining wallet identity and signing key...';
 
@@ -1077,13 +1074,9 @@
             (response.ok ? 'The Worker response does not contain valid TURN credentials.' : response.statusText || 'Request failed')
           );
 
-      responseEl.textContent = JSON.stringify(responseData, null, 2);
-      responseEl.hidden = false;
     } catch (error) {
       statusEl.className = 'notice error';
       statusEl.textContent = error && error.message ? error.message : 'TURN credential test failed.';
-      responseEl.textContent = '';
-      responseEl.hidden = true;
     } finally {
       button.disabled = false;
       button.textContent = 'Test';
