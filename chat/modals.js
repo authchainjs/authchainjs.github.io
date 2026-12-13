@@ -729,11 +729,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
   let observer = null;
 
   const categories = [
-    { id: 'images', label: 'Imagens', empty: 'Nenhuma imagem compartilhada nesta conversa.' },
-    { id: 'videos', label: 'Vídeos', empty: 'Nenhum vídeo compartilhado nesta conversa.' },
-    { id: 'audio', label: 'Áudio', empty: 'Nenhum áudio compartilhado nesta conversa.' },
-    { id: 'documents', label: 'Documentos', empty: 'Nenhum documento compartilhado nesta conversa.' },
-    { id: 'links', label: 'Links', empty: 'Nenhum link compartilhado nesta conversa.' }
+    { id: 'images', label: 'Images', empty: 'No images shared in this conversation.' },
+    { id: 'videos', label: 'Videos', empty: 'No videos shared in this conversation.' },
+    { id: 'audio', label: 'Audio', empty: 'No audio shared in this conversation.' },
+    { id: 'documents', label: 'Documents', empty: 'No documents shared in this conversation.' },
+    { id: 'links', label: 'Links', empty: 'No links shared in this conversation.' }
   ];
   const buckets = { images: [], videos: [], audio: [], documents: [], links: [] };
 
@@ -741,7 +741,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   card.className = 'wa-media-gallery-modal';
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-modal', 'true');
-  card.setAttribute('aria-label', `Mídia, links e documentos de ${displayName}`);
+  card.setAttribute('aria-label', `Media, links, and documents from ${displayName}`);
 
   const header = document.createElement('header');
   header.className = 'wa-mg-header';
@@ -749,7 +749,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   const backBtn = document.createElement('button');
   backBtn.type = 'button';
   backBtn.className = 'wa-mg-icon-btn';
-  backBtn.setAttribute('aria-label', 'Voltar ao perfil do contato');
+  backBtn.setAttribute('aria-label', 'Back to contact profile');
   backBtn.title = 'Voltar';
   backBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>';
   backBtn.onclick = () => openContactInfo();
@@ -761,14 +761,14 @@ export function openConversationMediaModal(peerId, contactName = '') {
   titleEl.textContent = displayName;
   const subtitleEl = document.createElement('div');
   subtitleEl.className = 'wa-mg-subtitle';
-  subtitleEl.textContent = 'Mídia, links e documentos · carregando…';
+  subtitleEl.textContent = 'Media, links, and documents · loading…';
   headerText.appendChild(titleEl);
   headerText.appendChild(subtitleEl);
 
   const selectToggleBtn = document.createElement('button');
   selectToggleBtn.type = 'button';
   selectToggleBtn.className = 'wa-mg-header-text-btn hidden';
-  selectToggleBtn.textContent = 'Selecionar';
+  selectToggleBtn.textContent = 'Select';
   selectToggleBtn.onclick = () => {
     enterSelectionMode();
   };
@@ -776,8 +776,8 @@ export function openConversationMediaModal(peerId, contactName = '') {
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'wa-mg-icon-btn';
-  closeBtn.setAttribute('aria-label', 'Fechar galeria');
-  closeBtn.title = 'Fechar';
+  closeBtn.setAttribute('aria-label', 'Close gallery');
+  closeBtn.title = 'Close';
   closeBtn.textContent = '✕';
   closeBtn.onclick = closeOverlay;
 
@@ -786,7 +786,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   exitSelectBtn.type = 'button';
   exitSelectBtn.className = 'wa-mg-icon-btn hidden';
   exitSelectBtn.setAttribute('aria-label', 'Sair da seleção');
-  exitSelectBtn.title = 'Cancelar seleção';
+  exitSelectBtn.title = 'Cancel selection';
   exitSelectBtn.textContent = '✕';
   exitSelectBtn.onclick = () => exitSelectionMode();
 
@@ -814,7 +814,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   const deleteSelectedBtn = document.createElement('button');
   deleteSelectedBtn.type = 'button';
   deleteSelectedBtn.className = 'wa-mg-header-text-btn danger hidden';
-  deleteSelectedBtn.textContent = 'Excluir';
+  deleteSelectedBtn.textContent = 'Delete';
   deleteSelectedBtn.onclick = () => {
     const entries = getSelectedEntries();
     if (!entries.length) return;
@@ -834,7 +834,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   const tabBar = document.createElement('div');
   tabBar.className = 'wa-mg-tabs';
   tabBar.setAttribute('role', 'tablist');
-  tabBar.setAttribute('aria-label', 'Categorias de mídia');
+  tabBar.setAttribute('aria-label', 'Media categories');
 
   const tabButtons = new Map();
   categories.forEach(cat => {
@@ -864,18 +864,18 @@ export function openConversationMediaModal(peerId, contactName = '') {
   body.setAttribute('role', 'tabpanel');
   const loadingState = document.createElement('div');
   loadingState.className = 'wa-mg-state';
-  loadingState.textContent = 'Carregando mídias criptografadas…';
+  loadingState.textContent = 'Loading encrypted media…';
   body.appendChild(loadingState);
   card.appendChild(body);
 
   const audioBar = document.createElement('div');
   audioBar.className = 'wa-mg-audio-bar hidden';
-  audioBar.setAttribute('aria-label', 'Reprodutor de áudio');
+  audioBar.setAttribute('aria-label', 'Audio player');
 
   const audioBarPlayBtn = document.createElement('button');
   audioBarPlayBtn.type = 'button';
   audioBarPlayBtn.className = 'wa-mg-audio-bar-btn';
-  audioBarPlayBtn.setAttribute('aria-label', 'Reproduzir ou pausar áudio');
+  audioBarPlayBtn.setAttribute('aria-label', 'Play or pause audio');
   audioBarPlayBtn.innerHTML = AUDIO_PLAY_ICON_SVG;
 
   const audioBarMain = document.createElement('div');
@@ -883,7 +883,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
 
   const audioBarTitle = document.createElement('div');
   audioBarTitle.className = 'wa-mg-audio-bar-title';
-  audioBarTitle.textContent = 'Áudio';
+  audioBarTitle.textContent = 'Audio';
 
   const audioBarTrack = document.createElement('div');
   audioBarTrack.className = 'wa-mg-audio-bar-track';
@@ -894,7 +894,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   audioBarRange.min = '0';
   audioBarRange.max = '1000';
   audioBarRange.value = '0';
-  audioBarRange.setAttribute('aria-label', 'Progresso da reprodução');
+  audioBarRange.setAttribute('aria-label', 'Playback progress');
 
   const audioBarTime = document.createElement('span');
   audioBarTime.className = 'wa-mg-audio-bar-time';
@@ -908,7 +908,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   const audioBarCloseBtn = document.createElement('button');
   audioBarCloseBtn.type = 'button';
   audioBarCloseBtn.className = 'wa-mg-audio-bar-close';
-  audioBarCloseBtn.setAttribute('aria-label', 'Fechar reprodutor de áudio');
+  audioBarCloseBtn.setAttribute('aria-label', 'Close audio player');
   audioBarCloseBtn.textContent = '✕';
 
   audioBar.appendChild(audioBarPlayBtn);
@@ -967,10 +967,10 @@ export function openConversationMediaModal(peerId, contactName = '') {
     const hasTrack = Boolean(activeAudioKey && activeAudioEntry);
     audioBar.classList.toggle('hidden', !hasTrack);
     if (hasTrack) {
-      audioBarTitle.textContent = activeAudioEntry.fileName || 'Áudio';
+      audioBarTitle.textContent = activeAudioEntry.fileName || 'Audio';
       const playing = isRealAudioLoaded() && !galleryAudioEl.paused && !galleryAudioEl.ended;
       audioBarPlayBtn.innerHTML = playing ? AUDIO_PAUSE_ICON_SVG : AUDIO_PLAY_ICON_SVG;
-      audioBarPlayBtn.setAttribute('aria-label', playing ? 'Pausar áudio' : 'Reproduzir áudio');
+      audioBarPlayBtn.setAttribute('aria-label', playing ? 'Pause audio' : 'Play audio');
       const dur = Number.isFinite(galleryAudioEl.duration) && galleryAudioEl.duration > 0 ? galleryAudioEl.duration : 0;
       const cur = Number.isFinite(galleryAudioEl.currentTime) ? galleryAudioEl.currentTime : 0;
       if (!isSeekingAudio) {
@@ -1038,7 +1038,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   galleryAudioEl.addEventListener('error', () => {
     if (!galleryAudioEl.src || galleryAudioEl.src === SILENT_AUDIO_PRIMER || isClosed) return;
     stopActiveAudio();
-    setToast('Não foi possível reproduzir este áudio.');
+    setToast('Could not play this audio.');
     setTimeout(() => setToast(''), 2400);
   });
 
@@ -1052,7 +1052,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
       const p = galleryAudioEl.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => {
-          setToast('Não foi possível reproduzir este áudio.');
+          setToast('Could not play this audio.');
           setTimeout(() => setToast(''), 2400);
         });
       }
@@ -1083,7 +1083,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
         const resumeP = galleryAudioEl.play();
         if (resumeP && typeof resumeP.catch === 'function') {
           resumeP.catch(() => {
-            setToast('Não foi possível retomar este áudio.');
+            setToast('Could not resume this audio.');
             setTimeout(() => setToast(''), 2400);
           });
         }
@@ -1114,7 +1114,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
       } catch (_) {
         if (audioPlaySeq === seq && !isClosed) {
           stopActiveAudio();
-          setToast('Não foi possível reproduzir este áudio.');
+          setToast('Could not play this audio.');
           setTimeout(() => setToast(''), 2400);
         }
       }
@@ -1151,7 +1151,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
     } catch (_) {
       if (audioPlaySeq === seq && !isClosed) {
         stopActiveAudio();
-        setToast('Não foi possível reproduzir este áudio.');
+        setToast('Could not play this audio.');
         setTimeout(() => setToast(''), 2400);
       }
     }
@@ -1343,8 +1343,8 @@ export function openConversationMediaModal(peerId, contactName = '') {
       const desc = document.createElement('p');
       desc.className = 'wa-mg-sheet-desc';
       desc.textContent = hasLinkOrCaption
-        ? 'A mensagem correspondente será removida localmente do seu histórico.'
-        : 'Os arquivos selecionados serão removidos do seu histórico local.';
+        ? 'The corresponding message will be removed from your local history.'
+        : 'The selected files will be removed from your local history.';
 
       const actionsRow = document.createElement('div');
       actionsRow.className = 'wa-mg-sheet-confirm-actions';
@@ -1352,13 +1352,13 @@ export function openConversationMediaModal(peerId, contactName = '') {
       const cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
       cancelBtn.className = 'wa-mg-sheet-btn';
-      cancelBtn.textContent = 'Cancelar';
+      cancelBtn.textContent = 'Cancel';
       cancelBtn.onclick = dismiss;
 
       const confirmBtn = document.createElement('button');
       confirmBtn.type = 'button';
       confirmBtn.className = 'wa-mg-sheet-btn danger-solid';
-      confirmBtn.textContent = 'Excluir';
+      confirmBtn.textContent = 'Delete';
       confirmBtn.onclick = async () => {
         confirmBtn.disabled = true;
         confirmBtn.textContent = 'Excluindo…';
@@ -1367,8 +1367,8 @@ export function openConversationMediaModal(peerId, contactName = '') {
           dismiss();
         } catch (_) {
           confirmBtn.disabled = false;
-          confirmBtn.textContent = 'Excluir';
-          setToast('Não foi possível excluir.');
+          confirmBtn.textContent = 'Delete';
+          setToast('Could not delete the selected items.');
           setTimeout(() => setToast(''), 2200);
         }
       };
@@ -1405,31 +1405,31 @@ export function openConversationMediaModal(peerId, contactName = '') {
       };
 
       const catNames = {
-        images: 'Imagem',
-        videos: 'Vídeo',
-        audio: 'Áudio',
+        images: 'Image',
+        videos: 'Video',
+        audio: 'Audio',
         documents: 'Documento',
         links: 'Link compartilhado'
       };
-      addInfoRow(entry.category === 'links' ? 'URL' : 'Arquivo', entry.category === 'links' ? entry.url : entry.fileName);
-      addInfoRow('Categoria', catNames[entry.category] || 'Arquivo');
+      addInfoRow(entry.category === 'links' ? 'URL' : 'File', entry.category === 'links' ? entry.url : entry.fileName);
+      addInfoRow('Category', catNames[entry.category] || 'File');
       if (entry.category !== 'links') {
         addInfoRow('Tipo MIME', entry.safeMime || 'Desconhecido');
         addInfoRow('Tamanho', entry.sizeText || '—');
       }
       addInfoRow(
         'Origem',
-        entry.item.direction === 'out' ? 'Enviado por você' : `Recebido de ${displayName}`
+        entry.item.direction === 'out' ? 'Sent by you' : `Received from ${displayName}`
       );
       addInfoRow('Data e hora', formatMediaDateFull(entry.item.createdAt));
       if (entry.item.text && entry.item.text.trim()) {
-        addInfoRow(entry.category === 'links' ? 'Mensagem' : 'Legenda', entry.item.text.trim());
+        addInfoRow(entry.category === 'links' ? 'Message' : 'Caption', entry.item.text.trim());
       }
 
       const closeInfoBtn = document.createElement('button');
       closeInfoBtn.type = 'button';
       closeInfoBtn.className = 'wa-mg-sheet-btn';
-      closeInfoBtn.textContent = 'Fechar';
+      closeInfoBtn.textContent = 'Close';
       closeInfoBtn.onclick = dismiss;
 
       sheet.appendChild(title);
@@ -1472,21 +1472,21 @@ export function openConversationMediaModal(peerId, contactName = '') {
           copyText(entry.url, 'Link copiado');
         });
       } else if (entry.hasMedia) {
-        addBtn('Baixar arquivo', (btn) => {
+        addBtn('Download file', (btn) => {
           downloadConversationFileLazy(peerId, entry.item, btn).then(dismiss);
         });
       }
 
-      addBtn('Selecionar', () => {
+      addBtn('Select', () => {
         dismiss();
         enterSelectionMode(entry);
       });
 
-      addBtn('Excluir', () => {
+      addBtn('Delete', () => {
         openDeleteConfirmSheet([entry]);
       }, 'danger');
 
-      addBtn('Cancelar', dismiss, 'cancel');
+      addBtn('Cancel', dismiss, 'cancel');
     });
   }
 
@@ -1644,7 +1644,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
             if (res && res.href && !isClosed) {
               openImageViewer(res.href, entry.fileName);
             } else {
-              setToast('Não foi possível abrir a imagem.');
+              setToast('Could not open the image.');
               setTimeout(() => setToast(''), 2200);
             }
           });
@@ -1697,7 +1697,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
             if (res && res.href && !isClosed) {
               openVideoViewer(res.href, entry.fileName);
             } else {
-              setToast('Não foi possível reproduzir este vídeo.');
+              setToast('Could not play this video.');
               setTimeout(() => setToast(''), 2200);
             }
           });
@@ -1756,7 +1756,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
       return;
     }
 
-    // Documents & Links clean lists (sem botões extras em cada linha)
+    // Documents and links use clean lists without extra buttons on each row
     const listEl = document.createElement('div');
     listEl.className = 'wa-mg-clean-list';
 
@@ -1858,7 +1858,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
 
       bindTileGestures(row, entry, () => {
         if (!entry.hasMedia) {
-          setToast('Arquivo indisponível.');
+          setToast('File unavailable.');
           setTimeout(() => setToast(''), 2000);
           return;
         }
@@ -1922,7 +1922,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
             const { kind, fileName, safeMime } = resolveItemMimeAndKind(decryptedMeta);
             const hasMedia = Boolean(safeMime && (decryptedMeta.hasBlob || decryptedMeta.dataUrl));
             const category = classifyMediaCategory(decryptedMeta, safeMime);
-            const typeLabel = safeMime || (kind === 'audio' ? 'Áudio' : (kind === 'video' ? 'Vídeo' : 'Documento'));
+            const typeLabel = safeMime || (kind === 'audio' ? 'Audio' : (kind === 'video' ? 'Vídeo' : 'Documento'));
             const sizeText = decryptedMeta.fileSize > 0 ? formatFileSize(decryptedMeta.fileSize) : '';
             const metaText = [typeLabel, sizeText, dateText].filter(Boolean).join(' · ');
 
@@ -1988,7 +1988,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
       body.textContent = '';
       const errEl = document.createElement('div');
       errEl.className = 'wa-mg-state';
-      errEl.textContent = 'Não foi possível carregar as mídias desta conversa.';
+      errEl.textContent = 'Could not load media from this conversation.';
       body.appendChild(errEl);
     }
   })();
@@ -2048,7 +2048,7 @@ export function openContactInfo() {
 
     const ownLabel = document.createElement('div');
     ownLabel.className = 'wa-info-label';
-    ownLabel.textContent = 'Seu perfil';
+    ownLabel.textContent = 'Your profile';
     card.appendChild(ownLabel);
 
     const mediaBtn = document.createElement('button');
