@@ -1605,7 +1605,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
         tile.setAttribute('data-entry-key', entry.key);
 
         if (activeTab === 'images') {
-          tile.setAttribute('aria-label', `Imagem ${entry.fileName}`);
+          tile.setAttribute('aria-label', `Image ${entry.fileName}`);
           const img = document.createElement('img');
           img.className = 'wa-mg-square-thumb hidden';
           img.alt = entry.fileName;
@@ -2187,7 +2187,7 @@ export function openContactInfo() {
   if (publicEmail || profileLinks.length > 0) {
     const publicLabel = document.createElement('div');
     publicLabel.className = 'wa-info-label';
-    publicLabel.textContent = 'Perfil público';
+    publicLabel.textContent = 'Public profile';
     card.appendChild(publicLabel);
 
     const publicCard = document.createElement('div');
