@@ -193,6 +193,20 @@
   min-width: 0;
   flex: 1 1 auto;
 }
+.wallet-app .id-card-profile--create {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+}
+.wallet-app .id-card-profile--create .id-card-names {
+  width: 100%;
+  max-width: 100%;
+}
+.wallet-app .id-card-profile--create .id-name-input {
+  text-align: center;
+}
 .wallet-app .id-card-qr-wrap {
   flex: 0 0 auto;
   display: flex;
