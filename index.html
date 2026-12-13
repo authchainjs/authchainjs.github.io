@@ -13,7 +13,7 @@
   <link rel="icon" href="./authchainjs.ico" sizes="any" />
   <title>AuthChainJS — Wallet</title>
   <link rel="stylesheet" href="./styles.css?v=20261211-og-preview" />
-  <link rel="stylesheet" href="./wallet.css?v=20261213-create-alias-card" />
+  <link rel="stylesheet" href="./wallet.css?v=20261213-avatar-alias-edit" />
 </head>
 <body>
 <div class="wallet-app" id="walletApp">
@@ -75,10 +75,10 @@
           </div>
           <div class="id-card-profile id-card-profile--create">
             <button type="button" id="btnPickCreateAvatar" class="id-avatar-btn" aria-label="Choose avatar">
-              <span class="id-avatar" id="createAvatarBox"></span>
+              <span class="id-avatar" id="createAvatarBox"></span><span class="id-avatar-camera" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h-4l-2 3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2-3z"></path><circle cx="12" cy="13" r="3"></circle></svg></span>
             </button>
             <div class="id-card-names">
-              <input id="createWalletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="Your alias" aria-label="Alias" autocomplete="off" spellcheck="false" />
+              <input id="createWalletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="✎ Edit your alias" aria-label="Alias" autocomplete="off" spellcheck="false" />
             </div>
           </div>
           <div class="id-card-foot">
@@ -112,10 +112,10 @@
           <div class="id-card-middle">
             <div class="id-card-profile">
               <button type="button" id="btnPickActiveAvatar" class="id-avatar-btn" aria-label="Change avatar">
-                <span class="id-avatar" id="walletAvatarBox"></span>
+                <span class="id-avatar" id="walletAvatarBox"></span><span class="id-avatar-camera" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h-4l-2 3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2-3z"></path><circle cx="12" cy="13" r="3"></circle></svg></span>
               </button>
               <div class="id-card-names">
-                <input id="walletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="Your alias" aria-label="Alias" autocomplete="off" spellcheck="false" />
+                <input id="walletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="✎ Edit your alias" aria-label="Alias" autocomplete="off" spellcheck="false" />
               </div>
             </div>
             <div class="id-card-qr-wrap">
