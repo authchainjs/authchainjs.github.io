@@ -13,7 +13,7 @@
   <link rel="icon" href="./authchainjs.ico" sizes="any" />
   <title>AuthChainJS — Wallet</title>
   <link rel="stylesheet" href="./styles.css?v=20261211-og-preview" />
-  <link rel="stylesheet" href="./wallet.css?v=20261213-avatar-picker-fix" />
+  <link rel="stylesheet" href="./wallet.css?v=20261213-avatar-processing-alias" />
 </head>
 <body>
 <div class="wallet-app" id="walletApp">
@@ -77,8 +77,9 @@
             <label id="btnPickCreateAvatar" for="walletAvatarFileInput" class="id-avatar-btn" aria-label="Choose avatar">
               <span class="id-avatar" id="createAvatarBox"></span><span class="id-avatar-camera" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h-4l-2 3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2-3z"></path><circle cx="12" cy="13" r="3"></circle></svg></span>
             </label>
-            <div class="id-card-names">
-              <input id="createWalletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="✎ Edit your alias" aria-label="Alias" autocomplete="off" spellcheck="false" />
+            <div class="id-card-names id-alias-edit">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"></path></svg>
+              <input id="createWalletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="edit your alias" aria-label="Alias" autocomplete="off" spellcheck="false" />
             </div>
           </div>
           <div class="id-card-foot">
@@ -114,8 +115,9 @@
               <label id="btnPickActiveAvatar" for="walletAvatarFileInput" class="id-avatar-btn" aria-label="Change avatar">
                 <span class="id-avatar" id="walletAvatarBox"></span><span class="id-avatar-camera" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h-4l-2 3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2-3z"></path><circle cx="12" cy="13" r="3"></circle></svg></span>
               </label>
-              <div class="id-card-names">
-                <input id="walletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="✎ Edit your alias" aria-label="Alias" autocomplete="off" spellcheck="false" />
+              <div class="id-card-names id-alias-edit">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"></path></svg>
+                <input id="walletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="edit your alias" aria-label="Alias" autocomplete="off" spellcheck="false" />
               </div>
             </div>
             <div class="id-card-qr-wrap">
@@ -453,16 +455,14 @@
    * Read and process a selected avatar image for wallet profile storage.
    */
   async function processAvatarFile(file) {
-    if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      throw new Error('Unsupported format. Use JPEG, PNG, or WebP.');
-    }
+    if (!file) throw new Error('No image was selected.');
     const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
     const ascii = (a, b) => String.fromCharCode(...head.slice(a, b));
     const isJpeg = head[0] === 0xFF && head[1] === 0xD8 && head[2] === 0xFF;
     const isPng = head[0] === 0x89 && ascii(1, 4) === 'PNG';
     const isWebp = ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP';
     if (!isJpeg && !isPng && !isWebp) {
-      throw new Error('The file is not a valid JPEG, PNG, or WebP image.');
+      throw new Error('Unsupported image. Choose a JPEG, PNG, or WebP file.');
     }
     const url = URL.createObjectURL(file);
     let img;
@@ -472,17 +472,26 @@
       URL.revokeObjectURL(url);
     }
     const side = Math.min(img.naturalWidth, img.naturalHeight);
-    if (!side) throw new Error('Invalid image.');
+    if (!side) throw new Error('The selected image has invalid dimensions.');
     const canvas = document.createElement('canvas');
     canvas.width = 128;
     canvas.height = 128;
-    canvas.getContext('2d').drawImage(
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('This browser could not prepare the avatar image.');
+    context.drawImage(
       img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 128, 128
     );
-    const out = canvas.toDataURL('image/webp', 0.75);
-    if (!out.startsWith('data:image/webp')) throw new Error('This browser cannot generate WebP.');
+    let out = canvas.toDataURL('image/webp', 0.75);
+    if (!out.startsWith('data:image/webp')) {
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, 128, 128);
+      context.drawImage(
+        img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 128, 128
+      );
+      out = canvas.toDataURL('image/jpeg', 0.82);
+    }
     const safe = WalletStore.sanitizeAvatarUrl(out);
-    if (!safe) throw new Error('Invalid avatar image.');
+    if (!safe) throw new Error('The processed avatar could not be validated.');
     return safe;
   }
 
