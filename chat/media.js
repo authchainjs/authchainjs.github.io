@@ -385,7 +385,7 @@ export function openAudioViewer(loadAudio, title = 'Audio') {
 
   const status = document.createElement('div');
   status.className = 'wa-lightbox-title';
-  status.textContent = 'Descriptografando áudio…';
+  status.textContent = 'Decrypting audio…';
   status.style.textAlign = 'center';
 
   const spinner = document.createElement('div');
@@ -427,23 +427,23 @@ export function openAudioViewer(loadAudio, title = 'Audio') {
       downloadBtn.href = src;
       downloadBtn.hidden = false;
       spinner.remove();
-      status.textContent = 'Reproduzindo áudio…';
+      status.textContent = 'Playing audio…';
       audio.addEventListener('playing', () => { status.textContent = ''; }, { once: true });
       audio.addEventListener('error', () => {
-        if (overlay.isConnected) status.textContent = 'Não foi possível carregar este áudio.';
+        if (overlay.isConnected) status.textContent = 'Could not load this audio.';
       }, { once: true });
       audio.load();
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {
-          if (overlay.isConnected) status.textContent = 'Toque em reproduzir para iniciar o áudio.';
+          if (overlay.isConnected) status.textContent = 'Tap Play to start the audio.';
         });
       }
     })
     .catch((error) => {
       if (!overlay.isConnected) return;
       spinner.remove();
-      status.textContent = (error && error.message) || 'Não foi possível carregar este áudio.';
+      status.textContent = (error && error.message) || 'Could not load this audio.';
     });
 }
 
