@@ -13,7 +13,7 @@
   <link rel="icon" href="./authchainjs.ico" sizes="any" />
   <title>AuthChainJS — Wallet</title>
   <link rel="stylesheet" href="./styles.css?v=20261211-og-preview" />
-  <link rel="stylesheet" href="./wallet.css?v=20261211-profile" />
+  <link rel="stylesheet" href="./wallet.css?v=20261213-create-alias-card" />
 </head>
 <body>
 <div class="wallet-app" id="walletApp">
@@ -73,13 +73,12 @@
             <span class="id-card-tagline">Your Sovereign Identity</span>
             <img class="id-card-logo" src="./assets/authchainjs.webp" alt="AuthChainJS" width="36" height="36" />
           </div>
-          <div class="id-card-profile">
+          <div class="id-card-profile id-card-profile--create">
             <button type="button" id="btnPickCreateAvatar" class="id-avatar-btn" aria-label="Choose avatar">
               <span class="id-avatar" id="createAvatarBox"></span>
             </button>
             <div class="id-card-names">
-              <h1 id="bannerTitle" class="id-name">New identity</h1>
-              <p id="bannerAliasPreview" class="id-alias">Sem alias</p>
+              <input id="createWalletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="Your alias" aria-label="Alias" autocomplete="off" spellcheck="false" />
             </div>
           </div>
           <div class="id-card-foot">
@@ -89,10 +88,6 @@
         </div>
 
         <form id="createWalletForm" class="wallet-form" novalidate>
-          <div class="field">
-            <label for="walletDisplayName">Username <span class="optional">(optional)</span></label>
-            <input id="walletDisplayName" type="text" maxlength="80" autocomplete="username" placeholder="How would you like to appear?" />
-          </div>
           <div class="field">
             <label for="newPassphrase">Passphrase</label>
             <div class="password-input-wrap">
@@ -317,7 +312,7 @@
   const backdrop = document.getElementById('sidebarBackdrop');
   const menuBtn = document.getElementById('btnToggleSidebar');
   const noticeEl = document.getElementById('globalNotice');
-  const displayNameInput = document.getElementById('walletDisplayName');
+  const createAliasInput = document.getElementById('createWalletAliasInput');
   const avatarFileInput = document.getElementById('walletAvatarFileInput');
   let pendingAvatarDataUrl = '';
 
@@ -409,11 +404,6 @@
 
    */
 
-  function aliasFromName(name) {
-    const slug = name ? '@' + name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') : '';
-    return slug.length > 1 ? slug : '';
-  }
-
   /**
 
    * Format an identity identifier for compact display in the wallet interface.
@@ -496,12 +486,6 @@
     return safe;
   }
 
-  displayNameInput.addEventListener('input', () => {
-    const clean = WalletStore.cleanText(displayNameInput.value, 80);
-    document.getElementById('bannerTitle').textContent = clean || 'New identity';
-    document.getElementById('bannerAliasPreview').textContent = aliasFromName(clean) || 'Sem alias';
-  });
-
   document.getElementById('btnPickCreateAvatar').addEventListener('click', () => avatarFileInput.click());
   document.getElementById('btnPickActiveAvatar').addEventListener('click', () => avatarFileInput.click());
 
@@ -519,7 +503,7 @@
         showNotice('Avatar updated.', 'ok');
       } else {
         pendingAvatarDataUrl = safe;
-        renderAvatar(document.getElementById('createAvatarBox'), safe, displayNameInput.value || 'Avatar');
+        renderAvatar(document.getElementById('createAvatarBox'), safe, createAliasInput.value || 'Avatar');
       }
     } catch (err) {
       showNotice(err.message || 'Could not load the image.', 'error');
@@ -837,7 +821,7 @@
       ensureCardQrCode(w);
     } else {
       document.getElementById('headerIdentityMeta').textContent = 'No identity';
-      renderAvatar(document.getElementById('createAvatarBox'), pendingAvatarDataUrl, displayNameInput.value || 'Avatar');
+      renderAvatar(document.getElementById('createAvatarBox'), pendingAvatarDataUrl, createAliasInput.value || 'Avatar');
       resetCardQrDisplay();
     }
   }
@@ -858,7 +842,7 @@
   document.getElementById('createWalletForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const btn = document.getElementById('btnCreateWallet');
-    const nickname = WalletStore.cleanText(displayNameInput.value, 80);
+    const nickname = WalletStore.cleanText(createAliasInput.value, 80);
     const passInput = document.getElementById('newPassphrase');
     const passphrase = passInput.value;
 
