@@ -234,7 +234,7 @@
         <div class="setting-row">
           <div class="setting-text">
             <h3>Import wallet</h3>
-            <p>Selecione um backup JSON existente.</p>
+            <p>Select an existing JSON backup.</p>
           </div>
           <button type="button" id="btnImportWallet" class="btn">Import</button>
           <input id="walletImportInput" type="file" accept="application/json,.json" hidden tabindex="-1" aria-hidden="true" />
@@ -545,7 +545,7 @@
     w.profile.nickname = nickname;
     WalletStore.saveWallet(w);
     renderWalletView();
-    flashCard('Alias salvo');
+    flashCard('Alias saved');
   });
   aliasInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') aliasInput.blur();
@@ -846,7 +846,7 @@
     if (!w.identity || !w.identity.id) return;
     try {
       await navigator.clipboard.writeText(w.identity.id);
-      flashCard('ID copiado');
+      flashCard('ID copied');
     } catch (_) {
       flashCard('Could not copy');
     }
