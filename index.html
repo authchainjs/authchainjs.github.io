@@ -1061,10 +1061,21 @@
         responseData = { raw: responseText };
       }
 
-      statusEl.className = response.ok ? 'notice ok' : 'notice error';
-      statusEl.textContent = response.ok
-        ? 'HTTP ' + response.status + ' — TURN credentials issued.'
-        : 'HTTP ' + response.status + ' — ' + String((responseData && responseData.error) || response.statusText || 'Request failed');
+      const credentialsValid = Boolean(
+        responseData &&
+        Array.isArray(responseData.iceServers) &&
+        responseData.iceServers.length > 0 &&
+        Number.isFinite(responseData.expiresAt) &&
+        responseData.expiresAt > Date.now()
+      );
+      const success = response.ok && credentialsValid;
+      statusEl.className = success ? 'notice ok' : 'notice error';
+      statusEl.textContent = success
+        ? 'HTTP ' + response.status + ' — TURN credentials issued successfully.'
+        : 'HTTP ' + response.status + ' — ' + String(
+            (responseData && responseData.error) ||
+            (response.ok ? 'The Worker response does not contain valid TURN credentials.' : response.statusText || 'Request failed')
+          );
 
       responseEl.textContent = JSON.stringify(responseData, null, 2);
       responseEl.hidden = false;
