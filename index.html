@@ -265,11 +265,11 @@
       <h2 class="section-title">Network</h2>
       <div class="net-stat-list">
         <div class="net-stat">
+          <div class="net-label">Network status</div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-            <div class="net-label">Network status</div>
-            <button type="button" id="btnRefreshNet" class="btn">Refresh network</button>
+            <div class="net-value" id="netStatusText">Consultando rede...</div>
+            <button type="button" id="btnRefreshNet" class="btn" style="font-size:12px;padding:6px 10px;min-height:0;line-height:1.2;white-space:nowrap;">Refresh</button>
           </div>
-          <div class="net-value" id="netStatusText">Consultando rede...</div>
         </div>
         <div class="net-stat">
           <div class="net-label">Connected node</div>
