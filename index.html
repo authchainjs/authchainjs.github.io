@@ -288,16 +288,16 @@
           <div class="net-value mono" id="netPeersCount">0</div>
           <ul id="netPeersList" class="net-peers-list"></ul>
         </div>
+        <div style="border-top:1px solid var(--border-color, rgba(127,127,127,.25));margin:20px 0 16px;"></div>
+        <section class="net-stat" aria-labelledby="turnTestTitle">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <h3 id="turnTestTitle" class="net-label" style="margin:0;">WebRTC STUN / TURN</h3>
+            <button type="button" id="btnTestTurn" class="btn">Test</button>
+          </div>
+          <div id="turnTestStatus" class="meta-line" role="status" aria-live="polite" style="margin-top:10px;" hidden></div>
+          <pre id="turnTestResponse" class="code-box" style="margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere;" hidden></pre>
+        </section>
       </div>
-      <div style="border-top:1px solid var(--border-color, rgba(127,127,127,.25));margin:20px 0 16px;"></div>
-      <section aria-labelledby="turnTestTitle">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-          <h3 id="turnTestTitle" class="net-label" style="margin:0;">WebRTC STUN / TURN</h3>
-          <button type="button" id="btnTestTurn" class="btn">Test</button>
-        </div>
-        <div id="turnTestStatus" class="meta-line" role="status" aria-live="polite" style="margin-top:10px;" hidden></div>
-        <pre id="turnTestResponse" class="code-box" style="margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere;" hidden></pre>
-      </section>
     </section>
   </main>
 
