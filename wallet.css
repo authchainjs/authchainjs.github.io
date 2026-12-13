@@ -300,28 +300,6 @@
 .wallet-app .id-alias-edit {
   width: 100%;
 }
-.wallet-app .id-alias-input-wrap {
-  position: relative;
-  width: 100%;
-  min-width: 0;
-}
-.wallet-app .id-alias-input-wrap > svg {
-  position: absolute;
-  top: 50%;
-  right: 2px;
-  display: block;
-  width: 14px;
-  height: 14px;
-  color: var(--w-muted);
-  opacity: 0.8;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-.wallet-app .id-alias-input-wrap .id-name-input {
-  width: 100%;
-  min-width: 0;
-  padding-right: 22px;
-}
 .wallet-app .id-name-input {
   display: block;
   width: 100%;
