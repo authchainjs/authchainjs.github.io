@@ -1,6 +1,8 @@
 /**
  * @file chat/state.js
  * @description Shared messenger state, constants, formatting helpers, and peer/contact utilities.
+ * @license The MIT License (MIT) - https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE
+ * @copyright Copyright (c) 2026 Lauro Moraes - https://github.com/subversivo58
  */
 
 window.name = 'authchain_messenger';
