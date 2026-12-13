@@ -288,7 +288,6 @@
           <div class="net-value mono" id="netPeersCount">0</div>
           <ul id="netPeersList" class="net-peers-list"></ul>
         </div>
-        <div style="border-top:1px solid var(--border-color, rgba(127,127,127,.25));margin:20px 0 16px;"></div>
         <section class="net-stat" aria-labelledby="turnTestTitle">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
             <h3 id="turnTestTitle" class="net-label" style="margin:0;">WebRTC STUN / TURN</h3>
@@ -1066,13 +1065,20 @@
         responseData.expiresAt > Date.now()
       );
       const success = response.ok && credentialsValid;
-      statusEl.className = success ? 'notice ok' : 'notice error';
-      statusEl.textContent = success
-        ? 'HTTP ' + response.status + ' — TURN credentials issued successfully.'
-        : 'HTTP ' + response.status + ' — ' + String(
-            (responseData && responseData.error) ||
-            (response.ok ? 'The Worker response does not contain valid TURN credentials.' : response.statusText || 'Request failed')
-          );
+      const credentialsSaved = success && WalletStore.saveTurnCredentials(identityId, {
+        identityId,
+        expiresAt: responseData.expiresAt,
+        iceServers: responseData.iceServers
+      });
+      statusEl.className = credentialsSaved ? 'notice ok' : 'notice error';
+      statusEl.textContent = credentialsSaved
+        ? 'HTTP ' + response.status + ' — TURN credentials issued and saved successfully.'
+        : success
+          ? 'HTTP ' + response.status + ' — TURN credentials were issued, but could not be saved in this browser.'
+          : 'HTTP ' + response.status + ' — ' + String(
+              (responseData && responseData.error) ||
+              (response.ok ? 'The Worker response does not contain valid TURN credentials.' : response.statusText || 'Request failed')
+            );
 
     } catch (error) {
       statusEl.className = 'notice error';
