@@ -8,6 +8,7 @@
     // Default bootstrap node for the AuthChainJS network.
     const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
     const WALLET_KEY = 'authchain_wallet_v1'
+    const TURN_CREDENTIALS_PREFIX = 'authchain_turn_credentials_v1:'
     const DB_NAME = 'authchain_messenger_db'
     const DB_VERSION = 2
     const SESSION_KEY_ID = 'active_session'
@@ -672,6 +673,63 @@
             store.setItem(WALLET_KEY, JSON.stringify(normalized))
         }
         return normalized
+    }
+
+    /**
+     * Load unexpired Cloudflare TURN credentials for the specified wallet identity.
+     * The record is kept separately from the wallet backup and uses the configured localStorage backend.
+     */
+    function loadTurnCredentials(identityId) {
+        if (!isValidHexId(identityId)) return null
+        const store = getLocalStorageApi()
+        if (!store) return null
+        const id = identityId.trim().toLowerCase()
+        const key = TURN_CREDENTIALS_PREFIX + id
+        try {
+            const raw = store.getItem(key)
+            if (!raw) return null
+            const record = JSON.parse(raw)
+            if (!record
+                || record.identityId !== id
+                || !Number.isFinite(record.expiresAt)
+                || record.expiresAt <= Date.now()
+                || !Array.isArray(record.iceServers)
+                || record.iceServers.length === 0) {
+                store.removeItem(key)
+                return null
+            }
+            return record
+        } catch (_) {
+            try { store.removeItem(key) } catch (_) {}
+            return null
+        }
+    }
+
+    /**
+     * Save temporary TURN credentials separately from the wallet record and backup data.
+     */
+    function saveTurnCredentials(identityId, record) {
+        if (!isValidHexId(identityId)
+            || !record
+            || !Number.isFinite(record.expiresAt)
+            || record.expiresAt <= Date.now()
+            || !Array.isArray(record.iceServers)
+            || record.iceServers.length === 0) {
+            return false
+        }
+        const store = getLocalStorageApi()
+        if (!store) return false
+        const id = identityId.trim().toLowerCase()
+        try {
+            store.setItem(TURN_CREDENTIALS_PREFIX + id, JSON.stringify({
+                identityId: id,
+                expiresAt: record.expiresAt,
+                iceServers: record.iceServers
+            }))
+            return true
+        } catch (_) {
+            return false
+        }
     }
 
     const NODE_CACHE_KEY = 'authchain_healthy_node_v1'
@@ -2085,6 +2143,8 @@
         DEFAULT_BACKBONE_URL,
         loadWallet,
         saveWallet,
+        loadTurnCredentials,
+        saveTurnCredentials,
         createEmptyWallet,
         normalizeWallet,
         getHostAuthorization,
