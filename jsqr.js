@@ -1,3 +1,10 @@
+/**
+ * @file jsqr.js
+ * @description Third-party QR code decoder bundle (jsQR v1.4.0).
+ * @license Apache-2.0 - https://github.com/cozmo/jsQR/blob/master/LICENSE
+ * @copyright Copyright remains with the upstream jsQR contributors.
+ * @remarks Third-party distribution; not covered by the AuthChainJS MIT license.
+ */
 (function webpackUniversalModuleDefinition(root, factory) {
 	if(typeof exports === 'object' && typeof module === 'object')
 		module.exports = factory();
