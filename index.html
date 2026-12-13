@@ -265,7 +265,10 @@
       <h2 class="section-title">Network</h2>
       <div class="net-stat-list">
         <div class="net-stat">
-          <div class="net-label">Estado</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <div class="net-label">Network status</div>
+            <button type="button" id="btnRefreshNet" class="btn">Refresh network</button>
+          </div>
           <div class="net-value" id="netStatusText">Consultando rede...</div>
         </div>
         <div class="net-stat">
@@ -286,7 +289,15 @@
           <ul id="netPeersList" class="net-peers-list"></ul>
         </div>
       </div>
-      <button type="button" id="btnRefreshNet" class="btn">Refresh network</button>
+      <div style="border-top:1px solid var(--border-color, rgba(127,127,127,.25));margin:20px 0 16px;"></div>
+      <section aria-labelledby="turnTestTitle">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+          <h3 id="turnTestTitle" class="net-label" style="margin:0;">WebRTC STUN / TURN</h3>
+          <button type="button" id="btnTestTurn" class="btn">Test</button>
+        </div>
+        <div id="turnTestStatus" class="meta-line" role="status" aria-live="polite" style="margin-top:10px;" hidden></div>
+        <pre id="turnTestResponse" class="code-box" style="margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere;" hidden></pre>
+      </section>
     </section>
   </main>
 
@@ -993,6 +1004,82 @@
   }
 
   document.getElementById('btnRefreshNet').addEventListener('click', refreshNetworkInfo);
+
+  /**
+   * Sign the current wallet identity payload and request TURN credentials directly from the Worker.
+   * This diagnostic does not create an RTCPeerConnection or perform any WebRTC negotiation.
+   */
+  async function testTurnCredentials() {
+    const button = document.getElementById('btnTestTurn');
+    const statusEl = document.getElementById('turnTestStatus');
+    const responseEl = document.getElementById('turnTestResponse');
+    button.disabled = true;
+    button.textContent = 'Testing...';
+    statusEl.hidden = false;
+    responseEl.hidden = true;
+    statusEl.className = 'meta-line';
+    statusEl.textContent = 'Obtaining wallet identity and signing key...';
+
+    try {
+      const wallet = WalletStore.loadWallet();
+      const identityId = String(wallet.identity && wallet.identity.id || '').trim().toLowerCase();
+      if (!identityId || !wallet.encryptedPrivateKey) {
+        throw new Error('No registered wallet identity was found in this browser.');
+      }
+
+      const keyBundle = await WalletStore.loadSessionKeys(identityId);
+      if (!keyBundle || !keyBundle.signingKey) {
+        throw new Error('The wallet signing session is locked or expired. Unlock the wallet and try again.');
+      }
+
+      const nodeUrl = await WalletStore.resolveNodeUrl();
+      const payload = {
+        identity_id: identityId,
+        node_url: nodeUrl,
+        issued_at: Math.floor(Date.now() / 1000)
+      };
+      const signedPayload = JSON.stringify(payload);
+      const signature = await AuthChainClient.signPayload(keyBundle.signingKey, signedPayload);
+
+      statusEl.textContent = 'Sending signed request to the TURN Worker...';
+      const response = await fetch('https://worker-turn.dib.workers.dev/credentials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          ...payload,
+          signed_payload: signedPayload,
+          signature
+        })
+      });
+
+      const responseText = await response.text();
+      let responseData;
+      try {
+        responseData = responseText ? JSON.parse(responseText) : null;
+      } catch (_) {
+        responseData = { raw: responseText };
+      }
+
+      statusEl.className = response.ok ? 'notice ok' : 'notice error';
+      statusEl.textContent = response.ok
+        ? 'HTTP ' + response.status + ' — TURN credentials issued.'
+        : 'HTTP ' + response.status + ' — ' + String((responseData && responseData.error) || response.statusText || 'Request failed');
+
+      responseEl.textContent = JSON.stringify(responseData, null, 2);
+      responseEl.hidden = false;
+    } catch (error) {
+      statusEl.className = 'notice error';
+      statusEl.textContent = error && error.message ? error.message : 'TURN credential test failed.';
+      responseEl.textContent = '';
+      responseEl.hidden = true;
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Test';
+    }
+  }
+
+  document.getElementById('btnTestTurn').addEventListener('click', testTurnCredentials);
 
   // ----- Initialization -----
   setDrawer(false);
