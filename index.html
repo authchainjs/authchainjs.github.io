@@ -83,7 +83,7 @@
           </div>
           <div class="id-card-foot">
             <p class="id-number">•••• •••• ••••</p>
-            <p class="id-date">Criada na rede ao confirmar</p>
+            <p class="id-date">Created on the network after confirmation</p>
           </div>
         </div>
 
@@ -256,14 +256,14 @@
       </div>
     </section>
 
-    <!-- REDE -->
+    <!-- NETWORK -->
     <section id="sectionNetwork" class="wallet-section" data-panel="network" hidden>
       <h2 class="section-title">Network</h2>
       <div class="net-stat-list">
         <div class="net-stat">
           <div class="net-label">Network status</div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-            <div class="net-value" id="netStatusText">Consultando rede...</div>
+            <div class="net-value" id="netStatusText">Checking network...</div>
             <button type="button" id="btnRefreshNet" class="btn" style="font-size:12px;padding:6px 10px;min-height:0;line-height:1.2;white-space:nowrap;">Refresh</button>
           </div>
         </div>
@@ -665,7 +665,7 @@
 
   async function loadCreatedAt(w) {
     const el = document.getElementById('walletCreatedAt');
-    el.textContent = 'Consultando data...';
+    el.textContent = 'Checking date...';
     try {
       const nodeUrl = await WalletStore.resolveNodeUrl();
       const res = await fetch(`${nodeUrl}/api/chain`);
@@ -957,7 +957,7 @@
     const btn = document.getElementById('btnWipeWallet');
     if (!wipeArmed) {
       wipeArmed = true;
-      btn.textContent = 'Confirmar?';
+      btn.textContent = 'Confirm?';
       setTimeout(() => {
         wipeArmed = false;
         btn.textContent = 'Clear';
@@ -989,7 +989,7 @@
     const countEl = document.getElementById('netPeersCount');
     const peersListEl = document.getElementById('netPeersList');
 
-    statusEl.textContent = 'Consultando rede...';
+    statusEl.textContent = 'Checking network...';
     try {
       const nodeUrl = await WalletStore.resolveNodeUrl();
       const [healthRes, peersRes, chainRes] = await Promise.all([
@@ -1018,7 +1018,7 @@
         peers.forEach((p) => {
           const li = document.createElement('li');
           li.className = 'mono';
-          li.textContent = (p && (p.url || p.nodeId)) ? String(p.url || p.nodeId) : 'Peer conectado';
+          li.textContent = (p && (p.url || p.nodeId)) ? String(p.url || p.nodeId) : 'Connected peer';
           peersListEl.appendChild(li);
         });
       }
