@@ -1529,18 +1529,16 @@
 
                 this.iceServers = mergeIceServers(data.iceServers)
                 return this.iceServers
-            })()
-
-            try {
-                return await this.turnCredentialsPromise
-            } catch (error) {
+            })().catch(error => {
                 try {
                     this.onError(error)
                 } catch (_) {}
                 return this.baseIceServers
-            } finally {
+            }).finally(() => {
                 this.turnCredentialsPromise = null
-            }
+            })
+
+            return this.turnCredentialsPromise
         }
 
         /**
