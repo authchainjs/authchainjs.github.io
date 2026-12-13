@@ -1,6 +1,8 @@
 /**
  * @file chat/storage.js
  * @description Encrypted IndexedDB message persistence, cache hydration, typing/read receipts, and call history.
+ * @license The MIT License (MIT) - https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE
+ * @copyright Copyright (c) 2026 Lauro Moraes - https://github.com/subversivo58
  */
 
 import {
