@@ -11,6 +11,7 @@
     "lint": "node scripts/check.mjs"
   },
   "dependencies": {
+    "archiver": "^8.0.0",
     "express": "^5.3.0"
   }
 }

@@ -1,3 +1,4 @@
+const { ZipArchive } = require('archiver');
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -23,6 +24,54 @@ app.use((req, res, next) => {
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
   next();
 });
+
+function handleProjectZipDownload(req, res) {
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', 'attachment; filename="authchainjs-project.zip"');
+  res.setHeader('Cache-Control', 'no-store');
+
+  const archive = new ZipArchive({ zlib: { level: 9 } });
+
+  archive.on('warning', (err) => {
+    if (err.code !== 'ENOENT') {
+      console.warn('ZIP warning:', err);
+    }
+  });
+
+  archive.on('error', (err) => {
+    console.error('ZIP error:', err);
+    if (!res.headersSent) {
+      res.status(500).send('Could not generate ZIP archive.');
+    } else {
+      res.destroy(err);
+    }
+  });
+
+  archive.pipe(res);
+
+  archive.glob('**/*', {
+    cwd: __dirname,
+    dot: false,
+    ignore: [
+      'node_modules/**',
+      '.git/**',
+      'authchainjs.zip',
+      'bun.lock',
+      'download.html',
+      'package-lock.json'
+    ]
+  });
+
+  const envExamplePath = path.join(__dirname, '.env.example');
+  if (fs.existsSync(envExamplePath)) {
+    archive.file(envExamplePath, { name: '.env.example' });
+  }
+
+  archive.finalize();
+}
+
+app.get('/api/project.zip', handleProjectZipDownload);
+app.get('/download-project.zip', handleProjectZipDownload);
 
 app.use(express.static(__dirname, {
   extensions: ['html'],

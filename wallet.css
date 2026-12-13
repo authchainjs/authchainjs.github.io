@@ -75,6 +75,24 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.wallet-app .wallet-zip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: var(--w-accent);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: opacity 0.15s ease;
+}
+.wallet-app .wallet-zip-btn:hover {
+  opacity: 0.9;
+}
 
 
 /* ----- Rodapé da página ----- */
