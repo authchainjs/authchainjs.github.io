@@ -787,7 +787,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   const exitSelectBtn = document.createElement('button');
   exitSelectBtn.type = 'button';
   exitSelectBtn.className = 'wa-mg-icon-btn hidden';
-  exitSelectBtn.setAttribute('aria-label', 'Sair da seleção');
+  exitSelectBtn.setAttribute('aria-label', 'Exit selection');
   exitSelectBtn.title = 'Cancel selection';
   exitSelectBtn.textContent = '✕';
   exitSelectBtn.onclick = () => exitSelectionMode();
@@ -1306,7 +1306,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
     syncTabsUI();
     syncHeaderSelectionUI();
     renderActiveTab();
-    setToast(uniqueMsgIds.length === 1 ? 'Item excluído' : `${uniqueMsgIds.length} itens excluídos`);
+    setToast(uniqueMsgIds.length === 1 ? 'Item deleted' : `${uniqueMsgIds.length} items deleted`);
     setTimeout(() => setToast(''), 2200);
   }
 
@@ -1387,7 +1387,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
     openSheet((sheet, dismiss) => {
       const title = document.createElement('div');
       title.className = 'wa-mg-sheet-title';
-      title.textContent = 'Informações';
+      title.textContent = 'Information';
 
       const infoList = document.createElement('div');
       infoList.className = 'wa-mg-info-rows';
@@ -1464,14 +1464,14 @@ export function openConversationMediaModal(peerId, contactName = '') {
         return b;
       };
 
-      addBtn('Ver informações', () => {
+      addBtn('View information', () => {
         openInfoSheet(entry);
       });
 
       if (entry.category === 'links') {
-        addBtn('Copiar link', () => {
+        addBtn('Copy link', () => {
           dismiss();
-          copyText(entry.url, 'Link copiado');
+          copyText(entry.url, 'Link copied');
         });
       } else if (entry.hasMedia) {
         addBtn('Download file', (btn) => {
@@ -1615,7 +1615,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
 
           const fallback = document.createElement('div');
           fallback.className = 'wa-mg-square-fallback';
-          fallback.textContent = entry.hasMedia ? '' : 'Indisponível';
+          fallback.textContent = entry.hasMedia ? '' : 'Unavailable';
 
           tile.appendChild(img);
           tile.appendChild(fallback);
@@ -1632,11 +1632,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
                 fallback.classList.add('hidden');
               };
               img.onerror = () => {
-                if (fallback.isConnected) fallback.textContent = 'Indisponível';
+                if (fallback.isConnected) fallback.textContent = 'Unavailable';
               };
               img.src = res.href;
             } catch (_) {
-              if (fallback.isConnected) fallback.textContent = 'Indisponível';
+              if (fallback.isConnected) fallback.textContent = 'Unavailable';
             }
           };
 
@@ -2199,7 +2199,7 @@ export function openContactInfo() {
       const emailBtn = document.createElement('button');
       emailBtn.type = 'button';
       emailBtn.className = 'wa-info-public-row is-copy';
-      emailBtn.setAttribute('aria-label', `Copiar e-mail público ${publicEmail}`);
+      emailBtn.setAttribute('aria-label', `Copy public email ${publicEmail}`);
       const emailTag = document.createElement('span');
       emailTag.className = 'wa-info-public-k';
       emailTag.textContent = 'E-mail';
@@ -2208,7 +2208,7 @@ export function openContactInfo() {
       emailVal.textContent = publicEmail;
       emailBtn.appendChild(emailTag);
       emailBtn.appendChild(emailVal);
-      emailBtn.onclick = () => copyText(publicEmail, 'E-mail copiado');
+      emailBtn.onclick = () => copyText(publicEmail, 'Email copied');
       publicCard.appendChild(emailBtn);
     }
 
@@ -2291,7 +2291,7 @@ export function openContactInfo() {
 
   const notesLabel = document.createElement('label');
   notesLabel.className = 'wa-info-label';
-  notesLabel.textContent = 'Notas privadas (salvas apenas neste dispositivo)';
+  notesLabel.textContent = 'Private notes (saved on this device only)';
 
   const notesBox = document.createElement('div');
   notesBox.className = 'wa-info-notes-box';
@@ -2300,10 +2300,10 @@ export function openContactInfo() {
   notesInput.className = 'wa-info-notes-input';
   notesInput.rows = 3;
   notesInput.maxLength = 1000;
-  notesInput.placeholder = 'Adicione anotações privadas sobre este contato…';
+  notesInput.placeholder = 'Add private notes about this contact…';
   notesInput.value = WalletStore.cleanText((contact && contact.notes) || '', 1000);
   notesLabel.htmlFor = '';
-  notesInput.setAttribute('aria-label', 'Notas privadas sobre este contato');
+  notesInput.setAttribute('aria-label', 'Private notes about this contact');
 
   const notesFoot = document.createElement('div');
   notesFoot.className = 'wa-info-notes-foot';
@@ -2327,14 +2327,14 @@ export function openContactInfo() {
     target.notes = cleaned;
     WalletStore.saveWallet(state.wallet);
     lastSavedNote = cleaned;
-    notesStatus.textContent = 'Salvo automaticamente neste dispositivo';
+    notesStatus.textContent = 'Saved automatically on this device';
     clearTimeout(noteFeedbackTimer);
     noteFeedbackTimer = setTimeout(() => {
       if (notesStatus.isConnected) notesStatus.textContent = '';
     }, 2200);
   };
   notesInput.addEventListener('input', () => {
-    notesStatus.textContent = 'Salvando…';
+    notesStatus.textContent = 'Saving…';
     clearTimeout(noteSaveTimer);
     noteSaveTimer = setTimeout(persistPrivateNote, 600);
   });
