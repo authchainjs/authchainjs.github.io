@@ -1,6 +1,8 @@
 /**
  * @file chat/modals.js
  * @description New conversation / QR scanner modal, contact info modal with calls & safety number & lazy files, contact sharing, and message menus.
+ * @license The MIT License (MIT) - https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE
+ * @copyright Copyright (c) 2026 Lauro Moraes - https://github.com/subversivo58
  */
 
 import { openAudioViewer, openImageViewer, openVideoViewer } from './media.js';
