@@ -1,6 +1,8 @@
 /**
  * @file chat/calls.js
  * @description Authenticated WebRTC voice/video calling, ICE recovery, mid-call upgrades, ringtones, device switching, and mini-bar.
+ * @license The MIT License (MIT) - https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE
+ * @copyright Copyright (c) 2026 Lauro Moraes - https://github.com/subversivo58
  */
 
 import {
