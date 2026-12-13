@@ -1135,7 +1135,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
       if (isClosed || audioPlaySeq !== seq || activeAudioKey !== entry.key) return;
       if (!res || !res.href) {
         stopActiveAudio();
-        setToast('Áudio indisponível.');
+        setToast('Audio unavailable.');
         setTimeout(() => setToast(''), 2200);
         return;
       }
@@ -1189,8 +1189,8 @@ export function openConversationMediaModal(peerId, contactName = '') {
   function updateHeaderSubtitle() {
     const totalCount = totalAllItemsCount();
     subtitleEl.textContent = totalCount === 1
-      ? 'Mídia, links e documentos · 1 item'
-      : `Mídia, links e documentos · ${totalCount} itens`;
+      ? 'Media, links, and documents · 1 item'
+      : `Media, links, and documents · ${totalCount} items`;
     selectToggleBtn.classList.toggle('hidden', selectionMode || (buckets[activeTab] || []).length === 0);
   }
 
@@ -1337,8 +1337,8 @@ export function openConversationMediaModal(peerId, contactName = '') {
       const title = document.createElement('div');
       title.className = 'wa-mg-sheet-title';
       title.textContent = uniqueCount === 1
-        ? 'Excluir item deste dispositivo?'
-        : `Excluir ${uniqueCount} itens deste dispositivo?`;
+        ? 'Delete this item from this device?'
+        : `Delete ${uniqueCount} items from this device?`;
 
       const desc = document.createElement('p');
       desc.className = 'wa-mg-sheet-desc';
@@ -1408,7 +1408,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
         images: 'Image',
         videos: 'Video',
         audio: 'Audio',
-        documents: 'Documento',
+        documents: 'Document',
         links: 'Link compartilhado'
       };
       addInfoRow(entry.category === 'links' ? 'URL' : 'File', entry.category === 'links' ? entry.url : entry.fileName);
@@ -1649,7 +1649,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
             }
           });
         } else if (activeTab === 'videos') {
-          tile.setAttribute('aria-label', `Vídeo ${entry.fileName}`);
+          tile.setAttribute('aria-label', `Video ${entry.fileName}`);
           const videoThumb = document.createElement('video');
           videoThumb.className = 'wa-mg-square-thumb hidden';
           videoThumb.muted = true;
@@ -1703,7 +1703,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
           });
         } else {
           // Audio tile (quadradinho)
-          tile.setAttribute('aria-label', `Áudio ${entry.fileName}`);
+          tile.setAttribute('aria-label', `Audio ${entry.fileName}`);
           const defaultCornerText = entry.sizeText || formatMediaDateShort(entry.item.createdAt);
           tile.setAttribute('data-default-corner', defaultCornerText);
 
@@ -1732,14 +1732,14 @@ export function openConversationMediaModal(peerId, contactName = '') {
 
           bindTileGestures(tile, entry, () => {
             if (!entry.hasMedia || isClosed) {
-              setToast('Áudio indisponível.');
+              setToast('Audio unavailable.');
               setTimeout(() => setToast(''), 2000);
               return;
             }
             openAudioViewer(async () => {
               const res = await getCachedMediaUrl(entry.item);
               if (!res || !res.href || isClosed) {
-                throw new Error('Áudio indisponível.');
+                throw new Error('Audio unavailable.');
               }
               return res;
             }, entry.fileName);
@@ -1922,7 +1922,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
             const { kind, fileName, safeMime } = resolveItemMimeAndKind(decryptedMeta);
             const hasMedia = Boolean(safeMime && (decryptedMeta.hasBlob || decryptedMeta.dataUrl));
             const category = classifyMediaCategory(decryptedMeta, safeMime);
-            const typeLabel = safeMime || (kind === 'audio' ? 'Audio' : (kind === 'video' ? 'Vídeo' : 'Documento'));
+            const typeLabel = safeMime || (kind === 'audio' ? 'Audio' : (kind === 'video' ? 'Video' : 'Document'));
             const sizeText = decryptedMeta.fileSize > 0 ? formatFileSize(decryptedMeta.fileSize) : '';
             const metaText = [typeLabel, sizeText, dateText].filter(Boolean).join(' · ');
 
@@ -1949,7 +1949,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
               } catch (_) {}
               const snippet = decryptedMeta.text.trim();
               const metaText = [
-                decryptedMeta.direction === 'out' ? 'Você' : displayName,
+                decryptedMeta.direction === 'out' ? 'You' : displayName,
                 dateText
               ].filter(Boolean).join(' · ');
               buckets.links.push({
@@ -1984,7 +1984,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
       renderActiveTab();
     } catch (_) {
       if (isClosed) return;
-      subtitleEl.textContent = 'Mídia, links e documentos';
+      subtitleEl.textContent = 'Media, links, and documents';
       body.textContent = '';
       const errEl = document.createElement('div');
       errEl.className = 'wa-mg-state';
@@ -2055,7 +2055,7 @@ export function openContactInfo() {
     mediaBtn.type = 'button';
     mediaBtn.className = 'wa-modal-btn wa-info-media-btn';
     const mediaBtnLabel = document.createElement('span');
-    mediaBtnLabel.textContent = 'Mídia, links e documentos';
+    mediaBtnLabel.textContent = 'Media, links, and documents';
     const mediaBtnArrow = document.createElement('span');
     mediaBtnArrow.setAttribute('aria-hidden', 'true');
     mediaBtnArrow.textContent = '›';
@@ -2348,7 +2348,7 @@ export function openContactInfo() {
   mediaBtn.type = 'button';
   mediaBtn.className = 'wa-modal-btn wa-info-media-btn';
   const mediaBtnLabel = document.createElement('span');
-  mediaBtnLabel.textContent = 'Mídia, links e documentos';
+  mediaBtnLabel.textContent = 'Media, links, and documents';
   const mediaBtnArrow = document.createElement('span');
   mediaBtnArrow.setAttribute('aria-hidden', 'true');
   mediaBtnArrow.textContent = '›';
