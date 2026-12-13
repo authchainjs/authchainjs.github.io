@@ -1,6 +1,8 @@
 /**
  * @file chat/ui.js
  * @description Contact sidebar rendering, message bubble rendering (quotes, captions, standardized call cards), scroll/jump controls, and peer selection.
+ * @license The MIT License (MIT) - https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE
+ * @copyright Copyright (c) 2026 Lauro Moraes - https://github.com/subversivo58
  */
 
 import { setEmojiPopupOpen } from './emoji-picker.js';
