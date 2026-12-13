@@ -297,6 +297,25 @@
 }
 .wallet-app .id-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .wallet-app .id-card-names { min-width: 0; }
+.wallet-app .id-alias-edit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+}
+.wallet-app .id-alias-edit > svg {
+  display: block;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  color: var(--w-muted);
+  opacity: 0.8;
+}
+.wallet-app .id-alias-edit .id-name-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .wallet-app .id-name-input {
   display: block;
   width: 100%;
