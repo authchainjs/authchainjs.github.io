@@ -997,6 +997,16 @@
 .wallet-app .wallet-profile-links .field:first-child {
   grid-column: 1 / -1;
 }
+
+.wallet-app .profile-url-prefix{display:flex;align-items:center;min-height:52px;padding:0 14px;border-radius:8px 8px 2px 2px;background:#eef1f4;color:var(--w-text);font-size:14px}
+.wallet-app .profile-url-prefix span{flex:0 0 auto;color:var(--w-muted);white-space:nowrap}
+.wallet-app .profile-url-prefix input{min-width:0;min-height:52px!important;padding:12px 0 10px 2px!important;border:0!important;background:transparent!important;box-shadow:none!important}
+.wallet-app .profile-url-prefix:focus-within{border-bottom:2px solid var(--w-accent)}
+.wallet-app .profile-social-fields{display:flex;flex-direction:column;gap:10px}
+.wallet-app .profile-social-row input{width:100%}
+.wallet-app .profile-social-add{align-self:flex-start;margin-top:10px;padding:6px 2px;border:0;background:transparent;color:var(--w-accent);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.wallet-app .profile-social-add:hover{opacity:.8}
+
 .wallet-app .wallet-profile-foot {
   display: flex;
   align-items: center;
