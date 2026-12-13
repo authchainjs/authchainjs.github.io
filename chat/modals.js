@@ -1849,7 +1849,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
       title.textContent = entry.fileName;
       const meta = document.createElement('div');
       meta.className = 'wa-mg-item-meta';
-      meta.textContent = entry.hasMedia ? entry.metaText : `${entry.metaText} · Indisponível`;
+      meta.textContent = entry.hasMedia ? entry.metaText : `${entry.metaText} · Unavailable`;
 
       infoCol.appendChild(title);
       infoCol.appendChild(meta);
