@@ -1471,21 +1471,25 @@
                 return merged
             }
 
-            try {
-                const cachedText = localStorage.getItem(cacheKey)
-                if (cachedText) {
-                    const cached = JSON.parse(cachedText)
-                    if (cached
-                        && cached.identityId === identityId
-                        && Number.isFinite(cached.expiresAt)
-                        && cached.expiresAt > Date.now()
-                        && Array.isArray(cached.iceServers)
-                        && cached.iceServers.length > 0) {
-                        this.iceServers = mergeIceServers(cached.iceServers)
-                        return this.iceServers
-                    }
-                }
-            } catch (_) {}
+            let cached = null
+            const walletStore = typeof globalThis !== 'undefined' ? globalThis.WalletStore : null
+            if (walletStore && typeof walletStore.loadTurnCredentials === 'function') {
+                cached = walletStore.loadTurnCredentials(identityId)
+            } else {
+                try {
+                    const cachedText = localStorage.getItem(cacheKey)
+                    if (cachedText) cached = JSON.parse(cachedText)
+                } catch (_) {}
+            }
+            if (cached
+                && cached.identityId === identityId
+                && Number.isFinite(cached.expiresAt)
+                && cached.expiresAt > Date.now()
+                && Array.isArray(cached.iceServers)
+                && cached.iceServers.length > 0) {
+                this.iceServers = mergeIceServers(cached.iceServers)
+                return this.iceServers
+            }
 
             if (this.turnCredentialsPromise) {
                 return this.turnCredentialsPromise
@@ -1519,13 +1523,18 @@
                     throw new Error('The TURN Worker returned invalid or expired credentials.')
                 }
 
-                try {
-                    localStorage.setItem(cacheKey, JSON.stringify({
-                        identityId,
-                        expiresAt: data.expiresAt,
-                        iceServers: data.iceServers
-                    }))
-                } catch (_) {}
+                const credentialRecord = {
+                    identityId,
+                    expiresAt: data.expiresAt,
+                    iceServers: data.iceServers
+                }
+                if (walletStore && typeof walletStore.saveTurnCredentials === 'function') {
+                    walletStore.saveTurnCredentials(identityId, credentialRecord)
+                } else {
+                    try {
+                        localStorage.setItem(cacheKey, JSON.stringify(credentialRecord))
+                    } catch (_) {}
+                }
 
                 this.iceServers = mergeIceServers(data.iceServers)
                 return this.iceServers
