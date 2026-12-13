@@ -4,7 +4,7 @@
  * @license The MIT License (MIT) - [https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE]
  * @copyright Copyright (c) 2026 Lauro Moraes - [https://github.com/subversivo58]
  */
-/* Carteira: estilos exclusivos da tela principal (index.html). Escopados em .wallet-app. */
+/* Wallet: styles exclusive to the main page (index.html), scoped to .wallet-app. */
 
 .wallet-app {
   --w-bg: #f4f6f8;
@@ -153,7 +153,7 @@
 .wallet-app .notice.ok { border-color: #b7e4c7; background: #f0fbf4; }
 .wallet-app .notice.error { border-color: #f5c2c0; background: #fff4f3; color: var(--w-danger); }
 
-/* ----- Cartão de identidade ----- */
+/* ----- Identity card ----- */
 .wallet-app .id-card {
   position: relative;
   overflow: visible;
@@ -468,7 +468,7 @@
 .wallet-app .setting-text p { margin: 0; font-size: 13px; color: var(--w-muted); }
 .wallet-app .setting-row--danger h3 { color: var(--w-danger); }
 
-/* ----- Rede ----- */
+/* ----- Network ----- */
 .wallet-app .net-stat-list {
   display: flex;
   flex-direction: column;
@@ -961,7 +961,7 @@
   .wallet-app .qr-fullscreen-actions { grid-template-columns: 1fr; }
 }
 
-/* ----- Editor de perfil público: Material Design ----- */
+/* ----- Public profile editor: Material Design ----- */
 .wallet-app .profile-section {
   max-width: 720px;
 }
