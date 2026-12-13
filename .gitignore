@@ -5,6 +5,10 @@
 /scripts/
 /node_modules/
 
+# Environment variable files
+.env
+.env.*
+
 # Node.js and npm generated files
 npm-debug.log*
 yarn-debug.log*
