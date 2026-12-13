@@ -1,6 +1,9 @@
-/* AuthChainJS video compression worker.
- * Dependency-free ISO-BMFF parser/remuxer; H.264 video is re-encoded with WebCodecs.
- * AAC audio samples are copied unchanged. Unsupported MP4 layouts/codecs fail closed.
+/**
+ * @file media/video-compressor.worker.js
+ * @description Dependency-free ISO-BMFF parser/remuxer. Re-encodes H.264 video with WebCodecs and copies AAC audio samples unchanged.
+ * @license The MIT License (MIT) - https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE
+ * @copyright Copyright (c) 2026 Lauro Moraes - https://github.com/subversivo58
+ * @remarks Unsupported MP4 layouts and codecs fail closed.
  */
 'use strict';
 
