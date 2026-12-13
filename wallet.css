@@ -161,7 +161,7 @@
   margin: 0 auto;
   padding: 24px 26px;
   border-radius: 6px;
-  cursor: pointer;
+  cursor: default;
   border: 1px solid #dde5e3;
   text-align: left;
   align-items: stretch;
@@ -173,6 +173,7 @@
   flex-direction: column;
   justify-content: space-between;
 }
+.wallet-app #activeCard { cursor: pointer; }
 .wallet-app .id-card-head {
   display: flex;
   align-items: center;
