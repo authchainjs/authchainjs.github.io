@@ -205,11 +205,14 @@
             this.signingKey = options.signingKey || null
             this.pendingNegotiations = new Map()
             this.seenPeerNegotiations = new Set()
-            this.iceServers = options.iceServers || globalIceServers || [
+            this.baseIceServers = options.iceServers || globalIceServers || [
                 { urls: 'stun:stun.l.google.com:19302' },
                 { urls: 'stun:stun1.l.google.com:19302' },
                 { urls: 'stun:stun.cloudflare.com:3478' }
             ]
+            this.iceServers = this.baseIceServers
+            this.turnCredentialsUrl = options.turnCredentialsUrl || 'https://worker-turn.dib.workers.dev/credentials'
+            this.turnCredentialsPromise = null
 
             this.ws = null
             this.identity = null
@@ -1265,7 +1268,7 @@
                 }
             }
             this.pendingCandidates.delete(targetId)
-            const pc = this._createPeerConnection(targetId)
+            const pc = await this._createPeerConnection(targetId)
             const channel = pc.createDataChannel(channelLabel)
             this._wireDataChannel(targetId, channel)
 
@@ -1445,12 +1448,110 @@
         }
 
         /**
-     * Create and configure the RTCPeerConnection used for a remote peer.
-     */
-    _createPeerConnection(remoteId, { keepPendingCandidates = false } = {}) {
+         * Load valid cached TURN credentials or request fresh credentials from the AuthChainJS TURN Worker.
+         * This runs only when a peer connection is about to be created and an identity is authenticated.
+         */
+        async _resolveIceServers() {
+            const identityId = String((this.identity && this.identity.id) || '').trim().toLowerCase()
+            if (!identityId || !this.signingKey || !this.serverUrl) {
+                return this.baseIceServers
+            }
+
+            const cacheKey = `authchain_turn_credentials_v1:${identityId}`
+            const mergeIceServers = (turnServers) => {
+                const merged = []
+                const seen = new Set()
+                for (const server of [...this.baseIceServers, ...turnServers]) {
+                    if (!server || typeof server !== 'object') continue
+                    const key = JSON.stringify(server)
+                    if (seen.has(key)) continue
+                    seen.add(key)
+                    merged.push(server)
+                }
+                return merged
+            }
+
+            try {
+                const cachedText = localStorage.getItem(cacheKey)
+                if (cachedText) {
+                    const cached = JSON.parse(cachedText)
+                    if (cached
+                        && cached.identityId === identityId
+                        && Number.isFinite(cached.expiresAt)
+                        && cached.expiresAt > Date.now()
+                        && Array.isArray(cached.iceServers)
+                        && cached.iceServers.length > 0) {
+                        this.iceServers = mergeIceServers(cached.iceServers)
+                        return this.iceServers
+                    }
+                }
+            } catch (_) {}
+
+            if (this.turnCredentialsPromise) {
+                return this.turnCredentialsPromise
+            }
+
+            this.turnCredentialsPromise = (async () => {
+                const payload = {
+                    identity_id: identityId,
+                    node_url: this.serverUrl,
+                    issued_at: Math.floor(Date.now() / 1000)
+                }
+                const signedPayload = JSON.stringify(payload)
+                const signature = await AuthChainClient.signPayload(this.signingKey, signedPayload)
+                const response = await fetch(this.turnCredentialsUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    cache: 'no-store',
+                    body: JSON.stringify({
+                        ...payload,
+                        signed_payload: signedPayload,
+                        signature
+                    })
+                })
+                if (!response.ok) {
+                    throw new Error(`TURN credential request failed (HTTP ${response.status}).`)
+                }
+
+                const data = await response.json()
+                if (!data || !Array.isArray(data.iceServers) || data.iceServers.length === 0 ||
+                    !Number.isFinite(data.expiresAt) || data.expiresAt <= Date.now()) {
+                    throw new Error('The TURN Worker returned invalid or expired credentials.')
+                }
+
+                try {
+                    localStorage.setItem(cacheKey, JSON.stringify({
+                        identityId,
+                        expiresAt: data.expiresAt,
+                        iceServers: data.iceServers
+                    }))
+                } catch (_) {}
+
+                this.iceServers = mergeIceServers(data.iceServers)
+                return this.iceServers
+            })()
+
+            try {
+                return await this.turnCredentialsPromise
+            } catch (error) {
+                try {
+                    this.onError(error)
+                } catch (_) {}
+                return this.baseIceServers
+            } finally {
+                this.turnCredentialsPromise = null
+            }
+        }
+
+        /**
+         * Create and configure the RTCPeerConnection used for a remote peer.
+         */
+        async _createPeerConnection(remoteId, { keepPendingCandidates = false } = {}) {
+            const iceServers = await this._resolveIceServers()
             this._cleanupPeer(remoteId, { clearCandidates: !keepPendingCandidates })
             const pc = new RTCPeerConnection({
-                iceServers: this.iceServers,
+                iceServers,
+                iceTransportPolicy: 'all',
                 iceCandidatePoolSize: 2
             })
             this.peers.set(remoteId, pc)
@@ -1744,7 +1845,7 @@
                     return
                 }
             }
-            const pc = this._createPeerConnection(remoteId, { keepPendingCandidates: true })
+            const pc = await this._createPeerConnection(remoteId, { keepPendingCandidates: true })
             await pc.setRemoteDescription(new RTCSessionDescription(verifiedOffer))
             await this._drainPendingCandidates(remoteId, pc)
             const answer = await pc.createAnswer()
