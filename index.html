@@ -188,11 +188,12 @@
           </div>
           <div class="field">
             <label for="walletLinkGithub">GitHub</label>
-            <input id="walletLinkGithub" type="url" maxlength="256" placeholder="https://github.com/username" />
+            <div class="profile-url-prefix"><span>https://github.com/</span><input id="walletLinkGithub" type="text" maxlength="100" autocomplete="off" placeholder="username" aria-label="GitHub username" /></div>
           </div>
-          <div class="field">
-            <label for="walletLinkSocial">Social</label>
-            <input id="walletLinkSocial" type="url" maxlength="256" placeholder="https://social.example/@username" />
+          <div class="field profile-social-field">
+            <label>Social networks</label>
+            <div id="profileSocialFields" class="profile-social-fields"><div class="profile-social-row"><input id="walletLinkSocial" type="url" maxlength="256" placeholder="https://social.example/@username" aria-label="Social network URL" /></div></div>
+            <button type="button" id="btnAddProfileSocial" class="profile-social-add" aria-label="Add another social network">＋ Add social network</button>
           </div>
         </div>
         <div class="wallet-profile-foot">
@@ -558,8 +559,31 @@
   const publicEmailInput = document.getElementById('walletPublicEmailInput');
   const websiteInput = document.getElementById('walletLinkWebsite');
   const githubInput = document.getElementById('walletLinkGithub');
-  const socialInput = document.getElementById('walletLinkSocial');
+  const socialFieldsEl = document.getElementById('profileSocialFields');
   const profileFeedbackEl = document.getElementById('profileFeedback');
+
+  function getSocialInputs() {
+    return Array.from(socialFieldsEl.querySelectorAll('input'));
+  }
+
+  function addSocialField(value = '') {
+    const row = document.createElement('div');
+    row.className = 'profile-social-row';
+    const input = document.createElement('input');
+    input.type = 'url';
+    input.maxLength = 256;
+    input.placeholder = 'https://social.example/@username';
+    input.setAttribute('aria-label', 'Social network URL');
+    input.value = value;
+    row.appendChild(input);
+    socialFieldsEl.appendChild(row);
+    input.addEventListener('input', () => scheduleProfileSave());
+    input.addEventListener('change', () => scheduleProfileSave(true));
+    input.addEventListener('blur', () => scheduleProfileSave(true));
+    return input;
+  }
+
+  document.getElementById('btnAddProfileSocial').addEventListener('click', () => addSocialField().focus());
 
   function normalizeProfileLinkInput(rawVal, label) {
     const trimmed = String(rawVal || '').trim();
@@ -585,17 +609,23 @@
     const bio = WalletStore.cleanText(bioInput.value, 300);
     const publicEmail = WalletStore.cleanText(publicEmailInput.value, 120);
 
-    for (const [input, key, label] of [
-      [websiteInput, 'website', 'Website'],
-      [githubInput, 'github', 'GitHub'],
-      [socialInput, 'social', 'Social']
-    ]) {
+    try { links.website = normalizeProfileLinkInput(websiteInput.value, 'Website'); }
+    catch (_) { invalidLinks.push('Website'); }
+
+    const username = String(githubInput.value || '').trim().replace(/^\\/+|\\/+$/g, '');
+    try {
+      links.github = username ? normalizeProfileLinkInput('https://github.com/' + username, 'GitHub') : '';
+    } catch (_) { invalidLinks.push('GitHub'); }
+
+    const socialLinks = [];
+    getSocialInputs().forEach((input, index) => {
       try {
-        links[key] = normalizeProfileLinkInput(input.value, label);
-      } catch (_) {
-        invalidLinks.push(label);
-      }
-    }
+        const url = normalizeProfileLinkInput(input.value, 'Social network');
+        if (url) socialLinks.push(url);
+      } catch (_) { invalidLinks.push('Social network ' + (index + 1)); }
+    });
+    links.social = socialLinks[0] || '';
+    links.socials = socialLinks.slice(1);
 
     w.profile.bio = bio;
     w.profile.publicEmail = publicEmail;
@@ -619,7 +649,7 @@
     profileSaveTimer = setTimeout(saveProfileAutomatically, 650);
   }
 
-  [bioInput, publicEmailInput, websiteInput, githubInput, socialInput].forEach((input) => {
+  [bioInput, publicEmailInput, websiteInput, githubInput, getSocialInputs()[0]].forEach((input) => {
     input.addEventListener('input', () => scheduleProfileSave());
     input.addEventListener('change', () => scheduleProfileSave(true));
     input.addEventListener('blur', () => scheduleProfileSave(true));
@@ -796,8 +826,12 @@
       if (document.activeElement !== bioInput) bioInput.value = w.profile.bio || '';
       if (document.activeElement !== publicEmailInput) publicEmailInput.value = w.profile.publicEmail || '';
       if (document.activeElement !== websiteInput) websiteInput.value = links.website || '';
-      if (document.activeElement !== githubInput) githubInput.value = links.github || '';
-      if (document.activeElement !== socialInput) socialInput.value = links.social || '';
+      if (document.activeElement !== githubInput) githubInput.value = String(links.github || '').replace(/^https?:\\/\\/github\\.com\\//i, '').replace(/\\/$/, '');
+      if (!socialFieldsEl.contains(document.activeElement)) {
+        socialFieldsEl.textContent = '';
+        const values = [links.social || '', ...(Array.isArray(links.socials) ? links.socials : [])];
+        (values.length ? values : ['']).forEach(value => addSocialField(value));
+      }
       renderAvatar(document.getElementById('walletAvatarBox'), w.profile.avatar, name || 'Avatar');
       loadCreatedAt(w);
       ensureCardQrCode(w);
