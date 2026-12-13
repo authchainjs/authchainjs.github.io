@@ -584,7 +584,7 @@ export function setReplyTo(replyObj) {
     icon.textContent = mediaKind === 'image' ? '▧' : '▶';
     icon.setAttribute('aria-hidden', 'true');
     const label = document.createElement('span');
-    label.textContent = mediaKind === 'image' ? 'Foto' : 'Vídeo';
+    label.textContent = mediaKind === 'image' ? 'Photo' : 'Video';
     textEl.appendChild(icon);
     textEl.appendChild(label);
     const tile = document.createElement('div');
@@ -592,7 +592,7 @@ export function setReplyTo(replyObj) {
     if (mediaKind === 'image') {
       const image = document.createElement('img');
       image.src = state.replyTo.previewMediaUrl;
-      image.alt = 'Foto citada';
+      image.alt = 'Quoted photo';
       tile.appendChild(image);
     } else {
       const play = document.createElement('span');
