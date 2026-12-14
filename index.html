@@ -1315,7 +1315,7 @@ SOFTWARE.</pre>
     const createWalletView = document.getElementById('createWalletView');
 
     createWalletView.hidden = hasWallet;
-    activeWalletView.hidden = !hasWallet;
+    activeWalletView.hidden = true;
     unlockGate.hidden = true;
     document.getElementById('navProfile').hidden = !hasWallet;
     if (!hasWallet && document.getElementById('sectionProfile').hidden === false) {
