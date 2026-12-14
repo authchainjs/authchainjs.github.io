@@ -756,7 +756,12 @@ SOFTWARE.</pre>
       && Boolean(bundle && bundle.signingKey && bundle.privateKeyJwk);
   }
 
-  async function requireWalletSession() {
+  async function requireWalletSession(allowNoWallet = false) {
+    const current = WalletStore.loadWallet();
+    const hasWallet = Boolean(
+      current.identity && current.identity.id && current.encryptedPrivateKey
+    );
+    if (!hasWallet) return allowNoWallet;
     if (await walletSessionIsActive()) return true;
     if (profileSaveTimer !== null) {
       clearTimeout(profileSaveTimer);
@@ -773,10 +778,15 @@ SOFTWARE.</pre>
    */
 
   async function showSection(name) {
-    if (name === 'profile' || name === 'settings') {
+    if (name === 'profile') {
       const w = WalletStore.loadWallet();
       if (!w.identity || !w.identity.id || !w.encryptedPrivateKey) return;
       if (!await requireWalletSession()) return;
+    }
+    if (name === 'settings') {
+      const w = WalletStore.loadWallet();
+      if (w.identity && w.identity.id && w.encryptedPrivateKey
+          && !await requireWalletSession()) return;
     }
     document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== name; });
     document.querySelectorAll('[data-section]').forEach((b) => {
@@ -1616,7 +1626,7 @@ SOFTWARE.</pre>
 
   const importInput = document.getElementById('walletImportInput');
   document.getElementById('btnImportWallet').addEventListener('click', async () => {
-    if (!await requireWalletSession()) return;
+    if (!await requireWalletSession(true)) return;
     importInput.click();
   });
   importInput.addEventListener('change', async (e) => {
@@ -1624,9 +1634,9 @@ SOFTWARE.</pre>
     e.target.value = '';
     if (!file) return;
     try {
-      if (!await requireWalletSession()) return;
+      if (!await requireWalletSession(true)) return;
       const fileText = await file.text();
-      if (!await requireWalletSession()) return;
+      if (!await requireWalletSession(true)) return;
       const parsed = JSON.parse(fileText);
       const normalized = WalletStore.normalizeWallet(parsed);
       if (!normalized || !normalized.identity || !normalized.encryptedPrivateKey) {
@@ -1635,7 +1645,7 @@ SOFTWARE.</pre>
       if (typeof WalletStore.clearWalletQrCode === 'function') {
         await WalletStore.clearWalletQrCode().catch(() => {});
       }
-      if (!await requireWalletSession()) return;
+      if (!await requireWalletSession(true)) return;
       if (typeof WalletStore.clearSessionKeys === 'function') {
         await WalletStore.clearSessionKeys().catch(() => {});
       }
