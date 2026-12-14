@@ -349,12 +349,13 @@
 }
 
 .wallet-app .wallet-form--inside-card .password-eye-btn svg {
+    grid-area: 1 / 1;
     width: 19px;
     height: 19px;
 }
 
 .wallet-app .wallet-form--inside-card .password-eye-btn svg[hidden] {
-    display: none;
+    display: none !important;
 }
 
 .wallet-app .wallet-form--inside-card > .btn {
