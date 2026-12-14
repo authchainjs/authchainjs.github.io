@@ -334,8 +334,8 @@
 }
 .wallet-app .id-avatar {
   display: block;
-  width: 88px;
-  height: 88px;
+  width: 101px;
+  height: 101px;
   border-radius: 50%;
   overflow: hidden;
   background: #e5e9ee;
@@ -568,7 +568,7 @@
   }
   .wallet-app .id-card-logo { height: 42px; }
   .wallet-app .id-card-head { justify-content: flex-end; }
-  .wallet-app .id-avatar { width: 94px; height: 94px; }
+  .wallet-app .id-avatar { width: 108px; height: 108px; }
   .wallet-app .id-card-middle { gap: 18px; padding: 6px 0; }
   .wallet-app .id-card-profile { gap: 18px; }
   .wallet-app .id-card-qr-wrap {
@@ -653,7 +653,7 @@
   .wallet-app .id-number,
   .wallet-app .id-date { text-align: left; width: 100%; }
   .wallet-app .id-number { font-size: 14px; letter-spacing: 0.06em; }
-  .wallet-app .id-avatar { width: 90px; height: 90px; }
+  .wallet-app .id-avatar { width: 104px; height: 104px; }
   .wallet-app .id-name-input { font-size: 21px; text-align: center; }
 }
 
