@@ -2139,6 +2139,39 @@
     }
 
     /**
+     * Retrieve the signed identity-card payload cached in the wallet_qr store.
+     * The fixed key keeps this record separate from per-identity chat invitation QR codes.
+     * @returns {Promise<object|null>} Cached card payload record.
+     */
+    async function getCardPayload() {
+        if (!getIndexedDbApi()) return null
+        try {
+            return await dbGet('wallet_qr', 'card_payload')
+        } catch (_) {
+            return null
+        }
+    }
+
+    /**
+     * Save the signed identity-card payload using its fixed wallet_qr key.
+     * @param {object} record - Signed payload and its QR graphics.
+     * @returns {Promise<object>} Persisted card payload record.
+     */
+    async function saveCardPayload(record) {
+        if (!record || typeof record !== 'object'
+            || !record.payload || typeof record.payload !== 'object'
+            || typeof record.signature !== 'string'
+            || typeof record.svg !== 'string'
+            || typeof record.dataUrl !== 'string') {
+            throw new Error('Invalid identity-card payload record.')
+        }
+        return dbPut('wallet_qr', {
+            ...record,
+            identityId: 'card_payload'
+        })
+    }
+
+    /**
      * Public WalletStore API shared by the wallet, authorization popup, and messenger pages.
      *
      * @namespace WalletStore
@@ -2174,6 +2207,8 @@
         generateQrSvg,
         getWalletQrCode,
         getOrCreateWalletQrCode,
+        getCardPayload,
+        saveCardPayload,
         clearWalletQrCode,
         setStorageBackend,
         getStorageBackend,
