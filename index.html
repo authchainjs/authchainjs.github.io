@@ -122,7 +122,9 @@
 
       <!-- With identity: card -->
       <div id="activeWalletView" hidden>
-        <article id="activeCard" class="id-card" aria-label="Identity card">
+        <article id="activeCard" class="id-card" aria-label="Identity card; tap to turn" role="button" tabindex="0" aria-pressed="false">
+          <div class="id-card-inner">
+            <div class="id-card-face id-card-front">
           <div class="id-card-head">
             <span class="id-card-tagline">Your Sovereign Identity</span>
             <img class="id-card-logo" src="./assets/authchainjs.webp" alt="AuthChainJS" />
@@ -147,6 +149,9 @@
             <p id="walletIdDisplay" class="id-number" aria-label="Identity ID">—</p>
           </div>
           <span id="cardFeedback" class="card-feedback" aria-live="polite"></span>
+            </div>
+            <div class="id-card-face id-card-back" aria-label="Back of identity card"></div>
+          </div>
         </article>
 
         <section class="identity-hub" aria-labelledby="identityHubTitle">
@@ -927,17 +932,22 @@
     }
   }
 
-  // The card itself is interactive: clicking anywhere except the avatar, alias, or QR code copies the identity ID.
-  document.getElementById('activeCard').addEventListener('click', async (e) => {
-    if (e.target.closest('#btnPickActiveAvatar, #walletAliasInput, #btnCardQr')) return;
-    const w = WalletStore.loadWallet();
-    if (!w.identity || !w.identity.id) return;
-    try {
-      await navigator.clipboard.writeText(w.identity.id);
-      flashCard('ID copied');
-    } catch (_) {
-      flashCard('Could not copy');
-    }
+  // The active identity card flips when tapped, except when an interactive control is used.
+  const activeCard = document.getElementById('activeCard');
+  const flipActiveCard = () => {
+    const flipped = activeCard.classList.toggle('is-flipped');
+    activeCard.setAttribute('aria-pressed', String(flipped));
+  };
+
+  activeCard.addEventListener('click', (e) => {
+    if (e.target.closest('button, a, input, textarea, select, label, [contenteditable="true"]')) return;
+    flipActiveCard();
+  });
+
+  activeCard.addEventListener('keydown', (e) => {
+    if (e.target !== activeCard || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    flipActiveCard();
   });
 
   document.getElementById('createWalletForm').addEventListener('submit', async (ev) => {
