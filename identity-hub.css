@@ -111,7 +111,7 @@
     overflow: hidden;
     border: 1px solid rgba(153, 204, 181, 0.15);
     border-radius: 17px;
-    background: linear-gradient(145deg, rgba(17, 51, 40, 0.96), rgba(10, 35, 27, 0.98));
+    background: linear-gradient(145deg, #347c60, #246b50);
     box-shadow: 0 12px 28px rgba(0, 0, 0, 0.12);
 }
 
