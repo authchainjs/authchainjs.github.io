@@ -739,15 +739,44 @@ SOFTWARE.</pre>
   backdrop.addEventListener('click', () => setDrawer(false));
 
   /**
+   * Validate the active wallet session against the current wallet identity.
+   * The wallet record alone is not proof that the session is unlocked.
+   */
+  async function walletSessionIsActive() {
+    const current = WalletStore.loadWallet();
+    if (!current.identity || !current.identity.id || !current.encryptedPrivateKey) return false;
+    const identityId = String(current.identity.id).trim().toLowerCase();
+    let bundle = null;
+    try {
+      bundle = await WalletStore.loadSessionKeys(identityId);
+    } catch (_) {}
+    const latest = WalletStore.loadWallet();
+    const latestId = String((latest.identity && latest.identity.id) || '').trim().toLowerCase();
+    return latestId === identityId
+      && Boolean(bundle && bundle.signingKey && bundle.privateKeyJwk);
+  }
+
+  async function requireWalletSession() {
+    if (await walletSessionIsActive()) return true;
+    if (profileSaveTimer !== null) {
+      clearTimeout(profileSaveTimer);
+      profileSaveTimer = null;
+    }
+    renderWalletView();
+    return false;
+  }
+
+  /**
 
    * Switch the wallet's main content to the requested section.
 
    */
 
-  function showSection(name) {
-    if (name === 'profile') {
+  async function showSection(name) {
+    if (name === 'profile' || name === 'settings') {
       const w = WalletStore.loadWallet();
       if (!w.identity || !w.identity.id || !w.encryptedPrivateKey) return;
+      if (!await requireWalletSession()) return;
     }
     document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== name; });
     document.querySelectorAll('[data-section]').forEach((b) => {
@@ -758,7 +787,9 @@ SOFTWARE.</pre>
     if (isMobile()) setDrawer(false);
   }
   document.querySelectorAll('[data-section]').forEach((b) => {
-    b.addEventListener('click', () => showSection(b.dataset.section));
+    b.addEventListener('click', () => {
+      showSection(b.dataset.section);
+    });
   });
 
   /**
@@ -894,13 +925,24 @@ SOFTWARE.</pre>
       input.value = '';
       return;
     }
+    const walletAtSelection = WalletStore.loadWallet();
+    const hadWalletAtSelection = Boolean(
+      walletAtSelection.identity && walletAtSelection.identity.id && walletAtSelection.encryptedPrivateKey
+    );
+    if (hadWalletAtSelection && !await requireWalletSession()) {
+      input.value = '';
+      return;
+    }
     showNotice('Preparing avatar image...', 'info');
     try {
       // Keep the selected File intact until reading and canvas processing finish.
       // Some mobile browsers may invalidate it when the input is cleared too early.
       const safe = await processAvatarFile(file);
-      const w = WalletStore.loadWallet();
+      let w = WalletStore.loadWallet();
       if (w.identity && w.encryptedPrivateKey) {
+        if (!await requireWalletSession()) return;
+        w = WalletStore.loadWallet();
+        if (!w.identity || !w.encryptedPrivateKey) return;
         w.profile.avatar = safe;
         WalletStore.saveWallet(w);
         renderWalletView();
@@ -931,9 +973,10 @@ SOFTWARE.</pre>
   }
 
   const aliasInput = document.getElementById('walletAliasInput');
-  aliasInput.addEventListener('blur', () => {
+  aliasInput.addEventListener('blur', async () => {
+    if (!await requireWalletSession()) return;
     const w = WalletStore.loadWallet();
-    if (!w.identity) return;
+    if (!w.identity || !w.encryptedPrivateKey) return;
     const nickname = WalletStore.cleanText(aliasInput.value, 80);
     if (nickname === (w.profile.nickname || '')) return;
     w.profile.nickname = nickname;
@@ -991,7 +1034,8 @@ SOFTWARE.</pre>
 
   let profileSaveTimer = null;
 
-  function saveProfileAutomatically() {
+  async function saveProfileAutomatically() {
+    if (!await requireWalletSession()) return;
     const w = WalletStore.loadWallet();
     if (!w.identity || !w.identity.id || !w.encryptedPrivateKey) return;
 
@@ -1037,7 +1081,9 @@ SOFTWARE.</pre>
       saveProfileAutomatically();
       return;
     }
-    profileSaveTimer = setTimeout(saveProfileAutomatically, 650);
+    profileSaveTimer = setTimeout(() => {
+      saveProfileAutomatically();
+    }, 650);
   }
 
   [bioInput, publicEmailInput, websiteInput, githubInput, getSocialInputs()[0]].forEach((input) => {
@@ -1317,7 +1363,16 @@ SOFTWARE.</pre>
     createWalletView.hidden = hasWallet;
     activeWalletView.hidden = true;
     unlockGate.hidden = true;
-    document.getElementById('walletApp').classList.remove('wallet-is-locked');
+    const walletApp = document.getElementById('walletApp');
+    if (hasWallet) {
+      if (!document.getElementById('sectionProfile').hidden
+          || !document.getElementById('sectionSettings').hidden) {
+        showSection('wallet');
+      }
+      walletApp.classList.add('wallet-is-locked');
+    } else {
+      walletApp.classList.remove('wallet-is-locked');
+    }
     document.getElementById('navProfile').hidden = !hasWallet;
     if (!hasWallet && document.getElementById('sectionProfile').hidden === false) {
       showSection('wallet');
@@ -1338,6 +1393,18 @@ SOFTWARE.</pre>
 
     const showUnlockGate = () => {
       if (nonce !== walletViewRenderNonce) return;
+      if (profileSaveTimer !== null) {
+        clearTimeout(profileSaveTimer);
+        profileSaveTimer = null;
+      }
+      document.getElementById('walletAliasInput').value = '';
+      document.getElementById('walletBioInput').value = '';
+      document.getElementById('walletPublicEmailInput').value = '';
+      document.getElementById('walletLinkWebsite').value = '';
+      document.getElementById('walletLinkGithub').value = '';
+      document.getElementById('profileSocialFields').textContent = '';
+      document.getElementById('profileFeedback').textContent = '';
+      document.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
       activeWalletView.hidden = true;
       document.getElementById('walletApp').classList.add('wallet-is-locked');
       unlockGate.hidden = false;
@@ -1385,6 +1452,15 @@ SOFTWARE.</pre>
     });
   }
 
+  window.addEventListener('pageshow', () => {
+    renderWalletView();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      renderWalletView();
+    }
+  });
 
   const walletUnlockPassphrase = document.getElementById('walletUnlockPassphrase');
   const walletUnlockButton = document.getElementById('btnUnlockWallet');
@@ -1524,8 +1600,10 @@ SOFTWARE.</pre>
   });
 
   // ----- Settings -----
-  document.getElementById('btnExportBackup').addEventListener('click', () => {
+  document.getElementById('btnExportBackup').addEventListener('click', async () => {
+    if (!await requireWalletSession()) return;
     const w = WalletStore.loadWallet();
+    if (!w.identity || !w.encryptedPrivateKey) return;
     const blob = new Blob([JSON.stringify(w, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     const blobUrl = URL.createObjectURL(blob);
@@ -1537,22 +1615,29 @@ SOFTWARE.</pre>
   });
 
   const importInput = document.getElementById('walletImportInput');
-  document.getElementById('btnImportWallet').addEventListener('click', () => importInput.click());
+  document.getElementById('btnImportWallet').addEventListener('click', async () => {
+    if (!await requireWalletSession()) return;
+    importInput.click();
+  });
   importInput.addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
     try {
-      const parsed = JSON.parse(await file.text());
+      if (!await requireWalletSession()) return;
+      const fileText = await file.text();
+      if (!await requireWalletSession()) return;
+      const parsed = JSON.parse(fileText);
       const normalized = WalletStore.normalizeWallet(parsed);
       if (!normalized || !normalized.identity || !normalized.encryptedPrivateKey) {
         throw new Error('Invalid backup file.');
       }
-      if (typeof WalletStore.clearSessionKeys === 'function') {
-        await WalletStore.clearSessionKeys().catch(() => {});
-      }
       if (typeof WalletStore.clearWalletQrCode === 'function') {
         await WalletStore.clearWalletQrCode().catch(() => {});
+      }
+      if (!await requireWalletSession()) return;
+      if (typeof WalletStore.clearSessionKeys === 'function') {
+        await WalletStore.clearSessionKeys().catch(() => {});
       }
       WalletStore.saveWallet(normalized);
       pendingAvatarDataUrl = '';
@@ -1567,6 +1652,11 @@ SOFTWARE.</pre>
   let wipeArmed = false;
   document.getElementById('btnWipeWallet').addEventListener('click', async () => {
     const btn = document.getElementById('btnWipeWallet');
+    if (!await requireWalletSession()) {
+      wipeArmed = false;
+      btn.textContent = 'Clear';
+      return;
+    }
     if (!wipeArmed) {
       wipeArmed = true;
       btn.textContent = 'Confirm?';
@@ -1577,6 +1667,11 @@ SOFTWARE.</pre>
       return;
     }
     try {
+      if (!await requireWalletSession()) {
+        wipeArmed = false;
+        btn.textContent = 'Clear';
+        return;
+      }
       await WalletStore.clearStorage();
       wipeArmed = false;
       btn.textContent = 'Clear';
