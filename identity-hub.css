@@ -263,6 +263,14 @@
     width: 100%;
 }
 
+.wallet-app .wallet-form--inside-card .passphrase-hint {
+    display: block;
+    margin-top: 2px;
+    color: #64796c;
+    font-size: 11px;
+    line-height: 1.3;
+}
+
 .wallet-app .wallet-form--inside-card .password-input-wrap {
     position: relative;
     width: 100%;
