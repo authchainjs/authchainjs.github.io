@@ -73,7 +73,7 @@
 .wallet-app .identity-hub-eyebrow {
     display: block;
     margin-bottom: 8px;
-    color: #b8f3d2;
+    color: #174331;
     font-size: 10px;
     font-weight: 800;
     letter-spacing: 0.18em;
@@ -89,7 +89,7 @@
 
 .wallet-app .identity-hub-heading p {
     margin: 7px 0 0;
-    color: #e4f2e9;
+    color: #315b46;
     font-size: 14px;
     line-height: 1.5;
 }
