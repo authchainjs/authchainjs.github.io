@@ -1505,7 +1505,7 @@ SOFTWARE.</pre>
     }
 
     walletUnlockButton.disabled = true;
-    setWalletUnlockNotice('Unlocking wallet...', 'info');
+    setWalletUnlockNotice('', '');
     try {
       const bundle = await AuthChainClient.unlockKeyBundle(wallet.encryptedPrivateKey, passphrase);
       const saved = typeof WalletStore.saveSessionKeys === 'function'
