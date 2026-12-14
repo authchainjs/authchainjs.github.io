@@ -243,3 +243,108 @@
         transition: none;
     }
 }
+
+
+/* ----- Wallet creation: passphrase inside the identity card ----- */
+.wallet-app .id-card--preview {
+    aspect-ratio: auto;
+    min-height: 0;
+    justify-content: flex-start;
+    gap: 14px;
+}
+
+.wallet-app .wallet-form--inside-card {
+    width: 100%;
+    max-width: 100%;
+    margin: 4px 0 0;
+    gap: 14px;
+}
+
+.wallet-app .wallet-form--inside-card .material-field {
+    display: block;
+    width: 100%;
+}
+
+.wallet-app .wallet-form--inside-card .password-input-wrap {
+    position: relative;
+}
+
+.wallet-app .wallet-form--inside-card .password-input-wrap input {
+    width: 100%;
+    min-height: 54px;
+    padding: 17px 48px 12px 13px;
+    border: 1px solid #b9cec1;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.78);
+    color: #183d2c;
+    font: inherit;
+    font-size: 15px;
+    box-shadow: none;
+    transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.wallet-app .wallet-form--inside-card .password-input-wrap input:hover {
+    border-color: #7ca98d;
+}
+
+.wallet-app .wallet-form--inside-card .password-input-wrap input:focus {
+    outline: none;
+    border: 2px solid #16845b;
+    padding: 16px 47px 11px 12px;
+    background: #ffffff;
+    box-shadow: 0 0 0 2px rgba(22, 132, 91, 0.10);
+}
+
+.wallet-app .wallet-form--inside-card .material-field label {
+    position: absolute;
+    top: 50%;
+    left: 13px;
+    z-index: 1;
+    padding: 0;
+    color: #64796c;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1;
+    pointer-events: none;
+    transform: translateY(-50%);
+    transform-origin: left center;
+    transition: top 0.16s ease, color 0.16s ease, font-size 0.16s ease, padding 0.16s ease;
+}
+
+.wallet-app .wallet-form--inside-card .material-field input:focus + label,
+.wallet-app .wallet-form--inside-card .material-field input:not(:placeholder-shown) + label {
+    top: 0;
+    padding: 0 5px;
+    background: #f5f8f5;
+    color: #16845b;
+    font-size: 11px;
+}
+
+.wallet-app .wallet-form--inside-card .password-eye-btn {
+    right: 7px;
+}
+
+.wallet-app .wallet-form--inside-card > .btn {
+    width: 100%;
+    margin: 0;
+}
+
+.wallet-app .id-card--preview .id-card-foot {
+    margin-top: 2px;
+    padding-top: 8px;
+}
+
+@media (max-width: 600px) {
+    .wallet-app .id-card--preview {
+        gap: 13px;
+    }
+
+    .wallet-app .wallet-form--inside-card {
+        margin-top: 2px;
+    }
+
+    .wallet-app .id-card--preview .id-card-foot {
+        margin-top: 2px;
+        padding-top: 6px;
+    }
+}
