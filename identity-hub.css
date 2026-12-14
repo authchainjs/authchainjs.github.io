@@ -351,8 +351,10 @@
 }
 
 .wallet-app .id-card--preview .id-card-foot {
-    margin-top: 2px;
-    padding-top: 8px;
+    flex: 0 0 auto;
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid rgba(36, 107, 80, 0.18);
 }
 
 @media (max-width: 600px) {
@@ -365,7 +367,7 @@
     }
 
     .wallet-app .id-card--preview .id-card-foot {
-        margin-top: 2px;
-        padding-top: 6px;
+        margin-top: auto;
+        padding-top: 8px;
     }
 }
