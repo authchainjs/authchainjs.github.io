@@ -463,16 +463,25 @@
   function wirePasswordEye(inputEl, btnEl) {
     const eyeOpen = btnEl.querySelector('.icon-eye-open');
     const eyeOff = btnEl.querySelector('.icon-eye-off');
+
+    function setVisibility(visible) {
+      inputEl.type = visible ? 'text' : 'password';
+      btnEl.setAttribute('aria-pressed', String(visible));
+      btnEl.setAttribute('aria-label', visible ? 'Hide passphrase' : 'Show passphrase');
+      eyeOpen.hidden = visible;
+      eyeOff.hidden = !visible;
+    }
+
     btnEl.addEventListener('click', () => {
-      const show = inputEl.type === 'password';
-      inputEl.type = show ? 'text' : 'password';
-      btnEl.setAttribute('aria-pressed', show ? 'true' : 'false');
-      btnEl.setAttribute('aria-label', show ? 'Hide passphrase' : 'Show passphrase');
-      eyeOpen.hidden = show;
-      eyeOff.hidden = !show;
+      setVisibility(inputEl.type === 'password');
     });
+
+    return () => setVisibility(false);
   }
-  wirePasswordEye(document.getElementById('newPassphrase'), document.getElementById('btnTogglePass'));
+  const resetPassphraseVisibility = wirePasswordEye(
+    document.getElementById('newPassphrase'),
+    document.getElementById('btnTogglePass')
+  );
 
   /**
 
@@ -885,6 +894,7 @@
     const hasWallet = Boolean(w.identity && w.identity.id && w.encryptedPrivateKey);
     document.getElementById('createWalletView').hidden = hasWallet;
     document.getElementById('activeWalletView').hidden = !hasWallet;
+    if (!hasWallet) resetPassphraseVisibility();
     document.getElementById('navProfile').hidden = !hasWallet;
     if (!hasWallet && document.getElementById('sectionProfile').hidden === false) {
       showSection('wallet');
