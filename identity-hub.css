@@ -247,8 +247,6 @@
 
 /* ----- Wallet creation: Material Design passphrase field ----- */
 .wallet-app .id-card--preview {
-    aspect-ratio: auto;
-    min-height: 0;
     justify-content: flex-start;
     gap: 14px;
 }
