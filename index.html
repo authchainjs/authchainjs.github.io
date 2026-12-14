@@ -162,27 +162,10 @@
               <div class="card-back-content">
                 <div class="card-back-qr-wrap">
                   <img id="cardBackQrImage" class="card-back-qr" alt="Signed identity card QR code" hidden />
-                  <span id="cardBackQrStatus" class="card-back-qr-status">Preparing signed identity QR code…</span>
-                </div>
-                <div class="card-back-details">
-                  <p class="card-back-alias" id="cardBackAlias">—</p>
-                  <div class="card-back-field">
-                    <span class="card-back-label">IDENTITY ID</span>
-                    <span class="card-back-value card-back-identity" id="cardBackIdentity">—</span>
-                  </div>
-                  <div class="card-back-field" id="cardBackAvatarField" hidden>
-                    <span class="card-back-label">AVATAR SHA-256</span>
-                    <span class="card-back-value card-back-hash" id="cardBackAvatarHash"></span>
-                  </div>
-                  <div class="card-back-field">
-                    <span class="card-back-label">ISSUED</span>
-                    <span class="card-back-value" id="cardBackIssuedAt">—</span>
-                  </div>
                 </div>
               </div>
               <div class="card-back-foot">
                 <span>Digitally signed identity payload</span>
-                <span id="cardBackQrVersion"></span>
               </div>
             </div>
           </div>
@@ -1140,41 +1123,16 @@ SOFTWARE.</pre>
    */
   function renderIdentityCardBack(record) {
     const qrImage = document.getElementById('cardBackQrImage');
-    const qrStatus = document.getElementById('cardBackQrStatus');
-    const aliasEl = document.getElementById('cardBackAlias');
-    const identityEl = document.getElementById('cardBackIdentity');
-    const avatarField = document.getElementById('cardBackAvatarField');
-    const avatarHashEl = document.getElementById('cardBackAvatarHash');
-    const issuedEl = document.getElementById('cardBackIssuedAt');
-    const versionEl = document.getElementById('cardBackQrVersion');
     const payload = record && record.payload;
 
     if (!payload || !record.dataUrl) {
       qrImage.hidden = true;
       qrImage.removeAttribute('src');
-      qrStatus.hidden = false;
-      qrStatus.textContent = 'Signed identity QR code is not available.';
-      aliasEl.textContent = '—';
-      identityEl.textContent = '—';
-      avatarField.hidden = true;
-      avatarHashEl.textContent = '';
-      issuedEl.textContent = '—';
-      versionEl.textContent = '';
       return;
     }
 
     qrImage.src = record.dataUrl;
     qrImage.hidden = false;
-    qrStatus.hidden = true;
-    aliasEl.textContent = payload.alias || 'Sovereign identity';
-    identityEl.textContent = payload.identityId || '—';
-    avatarField.hidden = !payload.avatarHash;
-    avatarHashEl.textContent = payload.avatarHash || '';
-    const issuedAt = payload.issuedAt ? new Date(payload.issuedAt) : null;
-    issuedEl.textContent = issuedAt && !Number.isNaN(issuedAt.getTime())
-      ? issuedAt.toLocaleDateString()
-      : '—';
-    versionEl.textContent = record.version ? `QR v${record.version}` : '';
   }
 
   /**
