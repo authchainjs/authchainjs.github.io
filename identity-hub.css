@@ -6,30 +6,41 @@
  */
 
 .wallet-app {
-    --w-bg: #071b16;
-    --w-surface: #0d2820;
-    --w-text: #e8f5ef;
-    --w-muted: #9bb8aa;
-    --w-line: rgba(153, 204, 181, 0.16);
-    --w-accent: #20a875;
-    --w-accent-soft: rgba(32, 168, 117, 0.14);
+    --w-bg: #ffffff;
+    --w-surface: #ffffff;
+    --w-text: #17251f;
+    --w-muted: #697b72;
+    --w-line: #dce7e1;
+    --w-accent: #16845b;
+    --w-accent-soft: #e7f4ed;
+    background: #ffffff;
 }
 
-.wallet-app .wallet-topbar,
-.wallet-app .wallet-sidebar {
-    background: #0a211a;
-    border-color: var(--w-line);
+.wallet-app .wallet-topbar {
+    background: #246b50;
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
 }
 
 .wallet-app .wallet-brand,
 .wallet-app .wallet-icon-btn {
-    color: #e8f5ef;
+    color: #ffffff;
+}
+
+.wallet-app .wallet-sidebar {
+    background: #ffffff;
+    border-color: #dce7e1;
 }
 
 .wallet-app .wallet-main {
-    background:
-        radial-gradient(ellipse at 78% 0%, rgba(24, 129, 91, 0.16), transparent 42%),
-        #071b16;
+    background: linear-gradient(
+        180deg,
+        #246b50 0,
+        #347c60 250px,
+        #a9cdb9 470px,
+        #edf4ef 650px,
+        #ffffff 820px
+    );
 }
 
 .wallet-app .wallet-section {
@@ -37,49 +48,17 @@
 }
 
 .wallet-app .nav-item {
-    color: #9bb8aa;
+    color: #697b72;
 }
 
 .wallet-app .nav-item:hover {
-    background: rgba(32, 168, 117, 0.1);
-    color: #e8f5ef;
+    background: #edf6f0;
+    color: #1c6045;
 }
 
 .wallet-app .nav-item.is-active {
-    background: rgba(32, 168, 117, 0.17);
-    color: #75e0b1;
-}
-
-.wallet-app .id-card {
-    border-color: rgba(117, 224, 177, 0.28);
-    background:
-        radial-gradient(circle at 90% 8%, rgba(117, 224, 177, 0.2), transparent 42%),
-        linear-gradient(135deg, #123d30 0%, #0c2b22 58%, #081f19 100%);
-    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-
-.wallet-app .id-card-tagline,
-.wallet-app .id-date {
-    color: #a9cbbb;
-}
-
-.wallet-app .id-number,
-.wallet-app .id-name-input {
-    color: #effbf5;
-}
-
-.wallet-app .id-name-input::placeholder {
-    color: #a9cbbb;
-}
-
-.wallet-app .id-avatar {
-    background: #183d31;
-    box-shadow: 0 0 0 3px #123d30, 0 0 0 4px rgba(117, 224, 177, 0.35);
-}
-
-.wallet-app .id-card-qr-btn {
-    border-color: rgba(117, 224, 177, 0.22);
-    background: #f8fffb;
+    background: #e2f2e9;
+    color: #14794f;
 }
 
 .wallet-app .identity-hub {
