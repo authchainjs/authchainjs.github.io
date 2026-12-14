@@ -470,6 +470,8 @@
       btnEl.setAttribute('aria-label', visible ? 'Hide passphrase' : 'Show passphrase');
       eyeOpen.hidden = visible;
       eyeOff.hidden = !visible;
+      eyeOpen.style.setProperty('display', visible ? 'none' : 'block', 'important');
+      eyeOff.style.setProperty('display', visible ? 'block' : 'none', 'important');
     }
 
     btnEl.addEventListener('click', () => {
