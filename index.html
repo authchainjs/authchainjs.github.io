@@ -1113,7 +1113,6 @@ SOFTWARE.</pre>
     if (!source) return '';
 
     const response = await fetch(source, {
-      mode: source.startsWith('data:') ? 'cors' : 'cors',
       credentials: 'omit',
       cache: 'force-cache'
     });
@@ -1152,10 +1151,7 @@ SOFTWARE.</pre>
         throw new Error('The wallet signing session is locked or expired. Unlock the wallet to create the signed card payload.');
       }
 
-      const payload = {
-        identityId,
-        issuedAt: new Date().toISOString()
-      };
+      const payload = { identityId };
       const alias = WalletStore.cleanText(w.profile && w.profile.nickname, 80);
       if (alias) payload.alias = alias;
 
@@ -1163,6 +1159,7 @@ SOFTWARE.</pre>
       if (avatarUrl) {
         payload.avatarHash = await hashStoredAvatar(avatarUrl);
       }
+      payload.issuedAt = new Date().toISOString();
 
       const signedPayload = JSON.stringify(payload);
       const signature = await AuthChainClient.signPayload(keyBundle.signingKey, signedPayload);
