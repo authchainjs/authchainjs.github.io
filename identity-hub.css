@@ -73,7 +73,7 @@
 .wallet-app .identity-hub-eyebrow {
     display: block;
     margin-bottom: 8px;
-    color: #70d9aa;
+    color: #b8f3d2;
     font-size: 10px;
     font-weight: 800;
     letter-spacing: 0.18em;
@@ -81,7 +81,7 @@
 
 .wallet-app .identity-hub-heading h2 {
     margin: 0;
-    color: #effbf5;
+    color: #174331;
     font-size: clamp(22px, 3vw, 28px);
     font-weight: 650;
     letter-spacing: -0.03em;
@@ -89,7 +89,7 @@
 
 .wallet-app .identity-hub-heading p {
     margin: 7px 0 0;
-    color: #9bb8aa;
+    color: #e4f2e9;
     font-size: 14px;
     line-height: 1.5;
 }
@@ -109,10 +109,10 @@
     min-height: 184px;
     padding: 20px;
     overflow: hidden;
-    border: 1px solid rgba(153, 204, 181, 0.15);
+    border: 1px solid #c8e2d2;
     border-radius: 17px;
-    background: linear-gradient(145deg, #347c60, #246b50);
-    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.12);
+    background: linear-gradient(145deg, #eaf5ee, #dcefe3);
+    box-shadow: 0 8px 22px rgba(28, 76, 52, 0.08);
 }
 
 .wallet-app .hub-panel::after {
@@ -121,7 +121,7 @@
     right: -42px;
     width: 120px;
     height: 120px;
-    border: 1px solid rgba(117, 224, 177, 0.08);
+    border: 1px solid rgba(40, 120, 79, 0.10);
     border-radius: 50%;
     content: "";
     pointer-events: none;
@@ -133,10 +133,10 @@
     width: 42px;
     height: 42px;
     place-items: center;
-    border: 1px solid rgba(117, 224, 177, 0.18);
+    border: 1px solid #b9dfca;
     border-radius: 13px;
-    background: rgba(32, 168, 117, 0.13);
-    color: #78e4b6;
+    background: #d5eee0;
+    color: #16784f;
 }
 
 .wallet-app .hub-panel-icon svg {
@@ -163,7 +163,7 @@
 
 .wallet-app .hub-panel-kicker {
     margin: 1px 0 8px;
-    color: #72cda5;
+    color: #287653;
     font-size: 9px;
     font-weight: 800;
     letter-spacing: 0.13em;
@@ -178,7 +178,7 @@
 
 .wallet-app .hub-panel p {
     margin: 8px 0 16px;
-    color: #a8c1b4;
+    color: #49675a;
     font-size: 13px;
     line-height: 1.55;
 }
@@ -191,7 +191,7 @@
     padding: 0;
     border: 0;
     background: transparent;
-    color: #79e2b4;
+    color: #14794f;
     font: inherit;
     font-size: 12px;
     font-weight: 700;
@@ -200,7 +200,7 @@
 }
 
 .wallet-app .hub-panel-action:hover {
-    color: #b2f5d5;
+    color: #0d5f3c;
     text-decoration: none;
 }
 
