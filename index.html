@@ -1103,6 +1103,94 @@ SOFTWARE.</pre>
     }
   }
 
+  let cardPayloadRenderNonce = 0;
+
+  /**
+   * Hash the exact bytes of the avatar currently stored in the wallet profile.
+   */
+  async function hashStoredAvatar(avatarUrl) {
+    const source = WalletStore.sanitizeAvatarUrl(avatarUrl);
+    if (!source) return '';
+
+    const response = await fetch(source, {
+      mode: source.startsWith('data:') ? 'cors' : 'cors',
+      credentials: 'omit',
+      cache: 'force-cache'
+    });
+    if (!response.ok) {
+      throw new Error('The stored avatar could not be read to calculate its hash.');
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!bytes.length) {
+      throw new Error('The stored avatar is empty.');
+    }
+    return AuthChainClient.sha256Hex(bytes);
+  }
+
+  /**
+   * Reuse the existing signed card payload, or create it once when it does not exist.
+   * Profile changes are intentionally not synchronized here; that is a later step.
+   */
+  async function ensureIdentityCardBackPayload(w) {
+    const identityId = String(w && w.identity && w.identity.id || '').trim().toLowerCase();
+    if (!WalletStore.isValidHexId(identityId)) return null;
+
+    const nonce = ++cardPayloadRenderNonce;
+    try {
+      const cached = await WalletStore.getCardPayload();
+      if (nonce !== cardPayloadRenderNonce) return null;
+      if (cached && cached.payload && cached.payload.identityId === identityId
+          && typeof cached.signature === 'string'
+          && typeof cached.svg === 'string'
+          && typeof cached.dataUrl === 'string'
+          && cached.dataUrl.startsWith('data:image/svg+xml')) {
+        return cached;
+      }
+
+      const keyBundle = await WalletStore.loadSessionKeys(identityId);
+      if (!keyBundle || !keyBundle.signingKey) {
+        throw new Error('The wallet signing session is locked or expired. Unlock the wallet to create the signed card payload.');
+      }
+
+      const payload = {
+        identityId,
+        issuedAt: new Date().toISOString()
+      };
+      const alias = WalletStore.cleanText(w.profile && w.profile.nickname, 80);
+      if (alias) payload.alias = alias;
+
+      const avatarUrl = WalletStore.sanitizeAvatarUrl(w.profile && w.profile.avatar);
+      if (avatarUrl) {
+        payload.avatarHash = await hashStoredAvatar(avatarUrl);
+      }
+
+      const signedPayload = JSON.stringify(payload);
+      const signature = await AuthChainClient.signPayload(keyBundle.signingKey, signedPayload);
+      const qrText = JSON.stringify({ payload, signature });
+      const qr = WalletStore.generateQrSvg(qrText, 4);
+
+      if (nonce !== cardPayloadRenderNonce) return null;
+      const currentWallet = WalletStore.loadWallet();
+      const currentIdentityId = String(currentWallet.identity && currentWallet.identity.id || '').trim().toLowerCase();
+      if (currentIdentityId !== identityId) return null;
+
+      return await WalletStore.saveCardPayload({
+        payload,
+        signature,
+        svg: qr.svg,
+        dataUrl: qr.dataUrl,
+        moduleCount: qr.moduleCount,
+        version: qr.version,
+        createdAt: Date.now()
+      });
+    } catch (error) {
+      if (nonce === cardPayloadRenderNonce) {
+        console.warn('[AuthChainJS] Could not initialize the signed identity-card payload:', error);
+      }
+      return null;
+    }
+  }
+
   /**
    * Open the fullscreen QR code scanner dialog for the current identity.
    */
@@ -1187,6 +1275,7 @@ SOFTWARE.</pre>
       renderAvatar(document.getElementById('walletAvatarBox'), w.profile.avatar, name || 'Avatar');
       loadCreatedAt(w);
       ensureCardQrCode(w);
+      ensureIdentityCardBackPayload(w);
     } else {
       document.getElementById('headerIdentityMeta').textContent = 'No identity';
       renderAvatar(document.getElementById('createAvatarBox'), pendingAvatarDataUrl, createAliasInput.value || 'Avatar');
