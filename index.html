@@ -154,7 +154,37 @@
           </div>
           <span id="cardFeedback" class="card-feedback" aria-live="polite"></span>
             </div>
-            <div class="id-card-face id-card-back" aria-label="Back of identity card"></div>
+            <div class="id-card-face id-card-back" aria-label="Back of identity card">
+              <div class="card-back-head">
+                <span class="card-back-eyebrow">AUTHCHAINJS</span>
+                <span class="card-back-title">Sovereign identity</span>
+              </div>
+              <div class="card-back-content">
+                <div class="card-back-qr-wrap">
+                  <img id="cardBackQrImage" class="card-back-qr" alt="Signed identity card QR code" hidden />
+                  <span id="cardBackQrStatus" class="card-back-qr-status">Preparing signed identity QR code…</span>
+                </div>
+                <div class="card-back-details">
+                  <p class="card-back-alias" id="cardBackAlias">—</p>
+                  <div class="card-back-field">
+                    <span class="card-back-label">IDENTITY ID</span>
+                    <span class="card-back-value card-back-identity" id="cardBackIdentity">—</span>
+                  </div>
+                  <div class="card-back-field" id="cardBackAvatarField" hidden>
+                    <span class="card-back-label">AVATAR SHA-256</span>
+                    <span class="card-back-value card-back-hash" id="cardBackAvatarHash"></span>
+                  </div>
+                  <div class="card-back-field">
+                    <span class="card-back-label">ISSUED</span>
+                    <span class="card-back-value" id="cardBackIssuedAt">—</span>
+                  </div>
+                </div>
+              </div>
+              <div class="card-back-foot">
+                <span>Digitally signed identity payload</span>
+                <span id="cardBackQrVersion"></span>
+              </div>
+            </div>
           </div>
         </article>
 
@@ -1106,6 +1136,48 @@ SOFTWARE.</pre>
   let cardPayloadRenderNonce = 0;
 
   /**
+   * Render the signed identity payload on the back of the physical identity card.
+   */
+  function renderIdentityCardBack(record) {
+    const qrImage = document.getElementById('cardBackQrImage');
+    const qrStatus = document.getElementById('cardBackQrStatus');
+    const aliasEl = document.getElementById('cardBackAlias');
+    const identityEl = document.getElementById('cardBackIdentity');
+    const avatarField = document.getElementById('cardBackAvatarField');
+    const avatarHashEl = document.getElementById('cardBackAvatarHash');
+    const issuedEl = document.getElementById('cardBackIssuedAt');
+    const versionEl = document.getElementById('cardBackQrVersion');
+    const payload = record && record.payload;
+
+    if (!payload || !record.dataUrl) {
+      qrImage.hidden = true;
+      qrImage.removeAttribute('src');
+      qrStatus.hidden = false;
+      qrStatus.textContent = 'Signed identity QR code is not available.';
+      aliasEl.textContent = '—';
+      identityEl.textContent = '—';
+      avatarField.hidden = true;
+      avatarHashEl.textContent = '';
+      issuedEl.textContent = '—';
+      versionEl.textContent = '';
+      return;
+    }
+
+    qrImage.src = record.dataUrl;
+    qrImage.hidden = false;
+    qrStatus.hidden = true;
+    aliasEl.textContent = payload.alias || 'Sovereign identity';
+    identityEl.textContent = payload.identityId || '—';
+    avatarField.hidden = !payload.avatarHash;
+    avatarHashEl.textContent = payload.avatarHash || '';
+    const issuedAt = payload.issuedAt ? new Date(payload.issuedAt) : null;
+    issuedEl.textContent = issuedAt && !Number.isNaN(issuedAt.getTime())
+      ? issuedAt.toLocaleDateString()
+      : '—';
+    versionEl.textContent = record.version ? `QR v${record.version}` : '';
+  }
+
+  /**
    * Hash the exact bytes of the avatar currently stored in the wallet profile.
    */
   async function hashStoredAvatar(avatarUrl) {
@@ -1143,6 +1215,7 @@ SOFTWARE.</pre>
           && typeof cached.svg === 'string'
           && typeof cached.dataUrl === 'string'
           && cached.dataUrl.startsWith('data:image/svg+xml')) {
+        renderIdentityCardBack(cached);
         return cached;
       }
 
@@ -1171,7 +1244,7 @@ SOFTWARE.</pre>
       const currentIdentityId = String(currentWallet.identity && currentWallet.identity.id || '').trim().toLowerCase();
       if (currentIdentityId !== identityId) return null;
 
-      return await WalletStore.saveCardPayload({
+      const savedRecord = await WalletStore.saveCardPayload({
         payload,
         signature,
         svg: qr.svg,
@@ -1180,6 +1253,8 @@ SOFTWARE.</pre>
         version: qr.version,
         createdAt: Date.now()
       });
+      renderIdentityCardBack(savedRecord);
+      return savedRecord;
     } catch (error) {
       if (nonce === cardPayloadRenderNonce) {
         console.warn('[AuthChainJS] Could not initialize the signed identity-card payload:', error);
