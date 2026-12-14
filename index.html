@@ -48,13 +48,13 @@
   </header>
 
 
-  <div id="walletUnlockGate" class="wallet-session-gate" hidden>
-    <div class="wallet-session-card">
-      <div class="wallet-session-head">
-        <div class="wallet-session-avatar" id="walletUnlockAvatar"></div>
-        <div class="wallet-session-identity">
-          <h2>Unlock wallet</h2>
-          <p id="walletUnlockIdentityName">Your identity</p>
+  <div id="walletUnlockGate" class="wa-unlock-screen wallet-session-gate" hidden>
+    <div class="wa-unlock-card">
+      <div class="wa-unlock-head">
+        <div class="wa-avatar lg" id="walletUnlockAvatar"></div>
+        <div>
+          <h1 style="margin:0;font-size:19px;font-weight:700;">Unlock wallet</h1>
+          <p id="walletUnlockIdentityName" style="margin:2px 0 0;font-size:13px;color:var(--text-soft);">Your identity</p>
         </div>
       </div>
       <div id="walletUnlockNotice" class="wallet-session-notice" role="status" aria-live="polite" hidden></div>
@@ -64,12 +64,12 @@
           <div class="password-input-wrap">
             <input id="walletUnlockPassphrase" type="password" autocomplete="current-password" placeholder="Enter your passphrase" required />
             <button type="button" id="btnToggleWalletPass" class="password-eye-btn" aria-label="Show passphrase" aria-pressed="false">
-              <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-              <svg class="icon-eye-off" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+              <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4-7-11-7-11 7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+              <svg class="icon-eye-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
             </button>
           </div>
         </div>
-        <button type="submit" id="btnUnlockWallet" class="btn btn-primary wallet-session-submit">Unlock wallet</button>
+        <button type="submit" id="btnUnlockWallet" class="btn btn-primary wallet-session-submit" style="width:100%;background:var(--wa-accent-dark);border-color:var(--wa-accent-dark);">Unlock wallet</button>
       </form>
     </div>
   </div>
@@ -1317,6 +1317,7 @@ SOFTWARE.</pre>
     createWalletView.hidden = hasWallet;
     activeWalletView.hidden = true;
     unlockGate.hidden = true;
+    document.getElementById('walletApp').classList.remove('wallet-is-locked');
     document.getElementById('navProfile').hidden = !hasWallet;
     if (!hasWallet && document.getElementById('sectionProfile').hidden === false) {
       showSection('wallet');
@@ -1338,6 +1339,7 @@ SOFTWARE.</pre>
     const showUnlockGate = () => {
       if (nonce !== walletViewRenderNonce) return;
       activeWalletView.hidden = true;
+      document.getElementById('walletApp').classList.add('wallet-is-locked');
       unlockGate.hidden = false;
       walletUnlockButton.disabled = false;
       document.getElementById('walletUnlockIdentityName').textContent = name || 'Your identity';
@@ -1362,6 +1364,7 @@ SOFTWARE.</pre>
       }
 
       unlockGate.hidden = true;
+      document.getElementById('walletApp').classList.remove('wallet-is-locked');
       activeWalletView.hidden = false;
       const links = w.profile.links || {};
       document.getElementById('walletIdDisplay').textContent = formatCardId(w.identity.id);
