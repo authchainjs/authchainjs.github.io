@@ -1339,6 +1339,7 @@ SOFTWARE.</pre>
       if (nonce !== walletViewRenderNonce) return;
       activeWalletView.hidden = true;
       unlockGate.hidden = false;
+      walletUnlockButton.disabled = false;
       document.getElementById('walletUnlockIdentityName').textContent = name || 'Your identity';
       renderAvatar(document.getElementById('walletUnlockAvatar'), w.profile.avatar, name || 'Avatar');
       document.getElementById('walletUnlockPassphrase').value = '';
