@@ -353,6 +353,10 @@
     height: 19px;
 }
 
+.wallet-app .wallet-form--inside-card .password-eye-btn svg[hidden] {
+    display: none;
+}
+
 .wallet-app .wallet-form--inside-card > .btn {
     width: 100%;
     margin: 0;
