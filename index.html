@@ -31,6 +31,7 @@
   <meta name="twitter:image:alt" content="AuthChainJS — Sovereign Identity Wallet" />
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./wallet.css" />
+  <link rel="stylesheet" href="./identity-hub.css" />
 </head>
 <body>
 <div class="wallet-app" id="walletApp">
@@ -147,6 +148,64 @@
           </div>
           <span id="cardFeedback" class="card-feedback" aria-live="polite"></span>
         </article>
+
+        <section class="identity-hub" aria-labelledby="identityHubTitle">
+          <div class="identity-hub-heading">
+            <span class="identity-hub-eyebrow">SOVEREIGN IDENTITY</span>
+            <h2 id="identityHubTitle">Your identity hub</h2>
+            <p>Your identity, connections and network at a glance.</p>
+          </div>
+
+          <div class="identity-hub-grid">
+            <article class="hub-panel hub-panel--security">
+              <div class="hub-panel-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"></path><path d="m8.5 12 2.2 2.2 4.8-4.8"></path></svg>
+              </div>
+              <div class="hub-panel-content">
+                <span class="hub-panel-kicker">SELF-CUSTODY</span>
+                <h3>Security</h3>
+                <p>Your identity and encrypted wallet backup stay under your control.</p>
+                <button type="button" class="hub-panel-action" data-section="settings">Manage wallet <span aria-hidden="true">→</span></button>
+              </div>
+            </article>
+
+            <article class="hub-panel hub-panel--connections">
+              <div class="hub-panel-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"></path><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"></path></svg>
+              </div>
+              <div class="hub-panel-content">
+                <span class="hub-panel-kicker">CONNECTED SERVICES</span>
+                <h3>Connections</h3>
+                <p>Review the plugins and services authorized to work with this wallet.</p>
+                <button type="button" class="hub-panel-action" data-section="plugins">Manage connections <span aria-hidden="true">→</span></button>
+              </div>
+            </article>
+
+            <article class="hub-panel hub-panel--contacts">
+              <div class="hub-panel-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20a6.5 6.5 0 0 1 13 0"></path><path d="M16 5.2a3.5 3.5 0 0 1 0 6.6M18 14a5.5 5.5 0 0 1 3.5 5"></path></svg>
+              </div>
+              <div class="hub-panel-content">
+                <span class="hub-panel-kicker">PEER TO PEER</span>
+                <h3>Contacts</h3>
+                <p>Continue your direct conversations and calls with other identities.</p>
+                <a class="hub-panel-action" href="./chat.html">Open messenger <span aria-hidden="true">→</span></a>
+              </div>
+            </article>
+
+            <article class="hub-panel hub-panel--activity">
+              <div class="hub-panel-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"></path></svg>
+              </div>
+              <div class="hub-panel-content">
+                <span class="hub-panel-kicker">NETWORK OVERVIEW</span>
+                <h3>Activity</h3>
+                <p>Check network availability, federation peers and the latest chain information.</p>
+                <button type="button" class="hub-panel-action" data-section="network">View network status <span aria-hidden="true">→</span></button>
+              </div>
+            </article>
+          </div>
+        </section>
 
       </div>
 
