@@ -352,6 +352,7 @@
     grid-area: 1 / 1;
     width: 19px;
     height: 19px;
+    transform: translateY(4px);
 }
 
 .wallet-app .wallet-form--inside-card .password-eye-btn svg[hidden] {
