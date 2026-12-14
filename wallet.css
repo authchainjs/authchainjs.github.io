@@ -1043,6 +1043,13 @@
   color: var(--w-muted);
   font-size: 12px;
 }
+
+.wallet-app .wallet-profile-sub,
+.wallet-app .wallet-profile-card label[for="walletBioInput"],
+.wallet-app .profile-field-hint,
+.wallet-app .wallet-profile-card label[for="walletPublicEmailInput"] {
+  color: #fff;
+}
 .wallet-app .wallet-profile-links {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
