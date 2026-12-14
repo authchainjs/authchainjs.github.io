@@ -99,25 +99,24 @@
               <input id="createWalletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="edit your alias here" aria-label="Alias" autocomplete="off" spellcheck="false" />
             </div>
           </div>
+          <form id="createWalletForm" class="wallet-form wallet-form--inside-card" novalidate>
+            <div class="field material-field">
+              <div class="password-input-wrap">
+                <input id="newPassphrase" type="password" autocomplete="new-password" placeholder=" " required aria-label="Passphrase" />
+                <label for="newPassphrase">Passphrase</label>
+                <button type="button" id="btnTogglePass" class="password-eye-btn" aria-label="Show passphrase" aria-pressed="false">
+                  <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                  <svg class="icon-eye-off" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c7 0 11-7 11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+                </button>
+              </div>
+            </div>
+            <button type="submit" id="btnCreateWallet" class="btn btn-primary btn-block">Create wallet</button>
+          </form>
           <div class="id-card-foot">
             <p class="id-number">•••• •••• ••••</p>
             <p class="id-date">Created on the network after confirmation</p>
           </div>
         </div>
-
-        <form id="createWalletForm" class="wallet-form" novalidate>
-          <div class="field">
-            <label for="newPassphrase">Passphrase</label>
-            <div class="password-input-wrap">
-              <input id="newPassphrase" type="password" autocomplete="new-password" placeholder="At least 4 characters" required />
-              <button type="button" id="btnTogglePass" class="password-eye-btn" aria-label="Show passphrase" aria-pressed="false">
-                <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                <svg class="icon-eye-off" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
-              </button>
-            </div>
-          </div>
-          <button type="submit" id="btnCreateWallet" class="btn btn-primary btn-block">Create wallet</button>
-        </form>
       </div>
 
       <!-- With identity: card -->
