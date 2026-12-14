@@ -47,6 +47,33 @@
     <span class="wallet-topbar-meta" id="headerIdentityMeta">No identity</span>
   </header>
 
+
+  <div id="walletUnlockGate" class="wallet-session-gate" hidden>
+    <div class="wallet-session-card">
+      <div class="wallet-session-head">
+        <div class="wallet-session-avatar" id="walletUnlockAvatar"></div>
+        <div class="wallet-session-identity">
+          <h2>Unlock wallet</h2>
+          <p id="walletUnlockIdentityName">Your identity</p>
+        </div>
+      </div>
+      <div id="walletUnlockNotice" class="wallet-session-notice" role="status" aria-live="polite" hidden></div>
+      <form id="walletUnlockForm" novalidate>
+        <div class="field">
+          <label for="walletUnlockPassphrase">Passphrase</label>
+          <div class="password-input-wrap">
+            <input id="walletUnlockPassphrase" type="password" autocomplete="current-password" placeholder="Enter your passphrase" required />
+            <button type="button" id="btnToggleWalletPass" class="password-eye-btn" aria-label="Show passphrase" aria-pressed="false">
+              <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+              <svg class="icon-eye-off" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+            </button>
+          </div>
+        </div>
+        <button type="submit" id="btnUnlockWallet" class="btn btn-primary wallet-session-submit">Unlock wallet</button>
+      </form>
+    </div>
+  </div>
+
   <div id="sidebarBackdrop" class="wallet-backdrop" hidden></div>
 
   <aside id="walletSidebar" class="wallet-sidebar" aria-label="Wallet navigation">
@@ -1277,21 +1304,65 @@ SOFTWARE.</pre>
 
    */
 
+  let walletViewRenderNonce = 0;
+
   function renderWalletView() {
+    const nonce = ++walletViewRenderNonce;
     const w = WalletStore.loadWallet();
     const hasWallet = Boolean(w.identity && w.identity.id && w.encryptedPrivateKey);
-    document.getElementById('createWalletView').hidden = hasWallet;
-    document.getElementById('activeWalletView').hidden = !hasWallet;
-    if (!hasWallet) resetPassphraseVisibility();
+    const unlockGate = document.getElementById('walletUnlockGate');
+    const activeWalletView = document.getElementById('activeWalletView');
+    const createWalletView = document.getElementById('createWalletView');
+
+    createWalletView.hidden = hasWallet;
+    activeWalletView.hidden = !hasWallet;
+    unlockGate.hidden = true;
     document.getElementById('navProfile').hidden = !hasWallet;
     if (!hasWallet && document.getElementById('sectionProfile').hidden === false) {
       showSection('wallet');
     }
 
-    if (hasWallet) {
-      const name = w.profile.nickname || '';
+    if (!hasWallet) {
+      document.getElementById('headerIdentityMeta').textContent = 'No identity';
+      renderAvatar(document.getElementById('createAvatarBox'), pendingAvatarDataUrl, createAliasInput.value || 'Avatar');
+      resetCardQrDisplay();
+      cardPayloadRenderNonce++;
+      renderIdentityCardBack(null);
+      return;
+    }
+
+    const identityId = String(w.identity.id || '').trim().toLowerCase();
+    const name = w.profile.nickname || '';
+    document.getElementById('headerIdentityMeta').textContent = `Block #${w.identity.block} · ${w.identity.id.slice(0, 12)}...`;
+
+    const showUnlockGate = () => {
+      if (nonce !== walletViewRenderNonce) return;
+      activeWalletView.hidden = true;
+      unlockGate.hidden = false;
+      document.getElementById('walletUnlockIdentityName').textContent = name || 'Your identity';
+      renderAvatar(document.getElementById('walletUnlockAvatar'), w.profile.avatar, name || 'Avatar');
+      document.getElementById('walletUnlockPassphrase').value = '';
+      setWalletUnlockNotice('', '');
+      resetWalletPassphraseVisibility();
+      cardPayloadRenderNonce++;
+      renderIdentityCardBack(null);
+    };
+
+    Promise.resolve(
+      typeof WalletStore.loadSessionKeys === 'function'
+        ? WalletStore.loadSessionKeys(identityId).catch(() => null)
+        : null
+    ).then((bundle) => {
+      if (nonce !== walletViewRenderNonce) return;
+      const sessionUnlocked = Boolean(bundle && bundle.signingKey && bundle.privateKeyJwk);
+      if (!sessionUnlocked) {
+        showUnlockGate();
+        return;
+      }
+
+      unlockGate.hidden = true;
+      activeWalletView.hidden = false;
       const links = w.profile.links || {};
-      document.getElementById('headerIdentityMeta').textContent = `Block #${w.identity.block} · ${w.identity.id.slice(0, 12)}...`;
       document.getElementById('walletIdDisplay').textContent = formatCardId(w.identity.id);
       if (document.activeElement !== aliasInput) aliasInput.value = name;
       if (document.activeElement !== bioInput) bioInput.value = w.profile.bio || '';
@@ -1307,12 +1378,68 @@ SOFTWARE.</pre>
       loadCreatedAt(w);
       ensureCardQrCode(w);
       ensureIdentityCardBackPayload(w);
-    } else {
-      document.getElementById('headerIdentityMeta').textContent = 'No identity';
-      renderAvatar(document.getElementById('createAvatarBox'), pendingAvatarDataUrl, createAliasInput.value || 'Avatar');
-      resetCardQrDisplay();
-    }
+    });
   }
+
+
+  const walletUnlockPassphrase = document.getElementById('walletUnlockPassphrase');
+  const walletUnlockButton = document.getElementById('btnUnlockWallet');
+
+  function setWalletUnlockNotice(message, kind) {
+    const notice = document.getElementById('walletUnlockNotice');
+    notice.textContent = message;
+    notice.className = `wallet-session-notice${kind ? ` is-${kind}` : ''}`;
+    notice.hidden = !message;
+  }
+
+  const resetWalletPassphraseVisibility = wirePasswordEye(
+    walletUnlockPassphrase,
+    document.getElementById('btnToggleWalletPass')
+  );
+
+  walletUnlockButton.disabled = false;
+
+  document.getElementById('walletUnlockForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const passphrase = walletUnlockPassphrase.value;
+    if (!passphrase) {
+      setWalletUnlockNotice('Enter your passphrase to unlock the wallet.', 'error');
+      walletUnlockPassphrase.focus();
+      return;
+    }
+
+    const wallet = WalletStore.loadWallet();
+    if (!wallet.identity || !wallet.identity.id || !wallet.encryptedPrivateKey) {
+      setWalletUnlockNotice('No wallet is available to unlock.', 'error');
+      return;
+    }
+
+    walletUnlockButton.disabled = true;
+    setWalletUnlockNotice('Unlocking wallet...', 'info');
+    try {
+      const bundle = await AuthChainClient.unlockKeyBundle(wallet.encryptedPrivateKey, passphrase);
+      const saved = typeof WalletStore.saveSessionKeys === 'function'
+        ? await WalletStore.saveSessionKeys(wallet.identity.id, bundle)
+        : false;
+      if (saved !== true) {
+        throw new Error('The wallet session could not be saved. Please try again.');
+      }
+
+      walletUnlockPassphrase.value = '';
+      resetWalletPassphraseVisibility();
+      setWalletUnlockNotice('', '');
+      renderWalletView();
+    } catch (error) {
+      setWalletUnlockNotice(
+        error && error.message === 'The wallet session could not be saved. Please try again.'
+          ? error.message
+          : 'Incorrect passphrase or connection error.',
+        'error'
+      );
+      walletUnlockButton.disabled = false;
+      walletUnlockPassphrase.focus();
+    }
+  });
 
   // The active identity card flips when tapped, except when an interactive control is used.
   const activeCard = document.getElementById('activeCard');
