@@ -1288,6 +1288,12 @@
   min-height: 0;
   width: 100%;
 }
+@media (min-width: 601px) {
+  .wallet-app .card-back-content {
+    padding: 12px 0;
+    box-sizing: border-box;
+  }
+}
 .wallet-app .card-back-qr-wrap {
   display: flex;
   flex: 0 0 auto;
