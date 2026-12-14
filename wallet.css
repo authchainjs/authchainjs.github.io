@@ -216,10 +216,6 @@
 .wallet-app .id-card-back {
   transform: rotateY(180deg);
 }
-/* Keep the front-face camera control from bleeding through during the flip. */
-.wallet-app .id-card.is-flipped .id-card-front .id-avatar-camera {
-  visibility: hidden;
-}
 .wallet-app #activeCard:focus-visible {
   outline: 2px solid var(--w-accent);
   outline-offset: 4px;
@@ -319,7 +315,6 @@
   position: absolute;
   right: 0;
   bottom: 0;
-  z-index: 2;
   display: grid;
   place-items: center;
   width: 29px;
