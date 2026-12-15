@@ -2618,7 +2618,7 @@
                 alert('[CHAT DEBUG 01] Botão Open Messenger clicado.')
                 closePopover()
                 AuthChain.openChat().catch((error) => {
-                    alert('[CHAT DEBUG] Falha em AuthChain.openChat():\\n' + formatChatDebugValue(error))
+                    alert('[CHAT DEBUG] Falha em AuthChain.openChat():\n' + formatChatDebugValue(error))
                 })
             })
             shadow.getElementById('btnWallet').addEventListener('click', () => {
@@ -3097,7 +3097,7 @@
                 }, 2)
                 return serialized === undefined ? String(value) : serialized
             } catch (error) {
-                return String(value) + '\\n[Serialization error] ' + String(error)
+                return String(value) + '\n[Serialization error] ' + String(error)
             }
         }
 
@@ -3106,9 +3106,9 @@
          * The check popup is opened synchronously to preserve browser user activation.
          */
         function checkHostAuthorizationForChat({ popupMode = false } = {}) {
-            alert('[CHAT DEBUG 02] checkHostAuthorizationForChat iniciado.\\n' +
-                'popupMode: ' + popupMode + '\\n' +
-                'host origin: ' + window.location.origin + '\\n' +
+            alert('[CHAT DEBUG 02] checkHostAuthorizationForChat iniciado.\n' +
+                'popupMode: ' + popupMode + '\n' +
+                'host origin: ' + window.location.origin + '\n' +
                 'portal URL: ' + state.portalUrl)
             if (typeof window === 'undefined') {
                 return Promise.reject(new Error('The wallet authorization cannot be checked in this context.'))
@@ -3120,7 +3120,7 @@
                 origin: window.location.origin
             })
             const checkUrl = `${state.portalUrl}/auth.html?${query.toString()}`
-            alert('[CHAT DEBUG 03] URL de verificação criada:\\n' + checkUrl)
+            alert('[CHAT DEBUG 03] URL de verificação criada:\n' + checkUrl)
 
             // Popup mode keeps a synchronously opened window so the final messenger
             // navigation remains covered by the browser's user-activation rules.
@@ -3197,13 +3197,16 @@
                     callback(value)
                 }
                 const onMessage = (event) => {
-                    if (event.origin !== portalOrigin || event.source !== frame.contentWindow) return
                     const msg = event.data
-                    alert('[CHAT DEBUG 05] Mensagem postMessage recebida no SDK.\\n' +
-                        'origin: ' + event.origin + '\\n' +
-                        'expected origin: ' + portalOrigin + '\\n' +
-                        'source matches iframe: ' + (event.source === frame.contentWindow) + '\\n' +
+                    alert('[CHAT DEBUG 05] Evento message recebido pelo SDK.\n' +
+                        'origin: ' + event.origin + '\n' +
+                        'expected origin: ' + portalOrigin + '\n' +
+                        'source matches iframe: ' + (event.source === frame.contentWindow) + '\n' +
                         'data: ' + formatChatDebugValue(msg))
+                    if (event.origin !== portalOrigin || event.source !== frame.contentWindow) {
+                        alert('[CHAT DEBUG] Mensagem ignorada por falha na validação de origin/source.')
+                        return
+                    }
                     if (!msg || typeof msg !== 'object') {
                         alert('[CHAT DEBUG] Mensagem ignorada: data não é objeto.')
                         return
@@ -3212,7 +3215,7 @@
                         alert('[CHAT DEBUG 06] Autorização ativa confirmada pelo SDK.')
                         finish(resolve, true)
                     } else if (msg.type === 'AUTHCHAIN_ERROR') {
-                        alert('[CHAT DEBUG] AUTHCHAIN_ERROR recebido:\\n' + formatChatDebugValue(msg))
+                        alert('[CHAT DEBUG] AUTHCHAIN_ERROR recebido:\n' + formatChatDebugValue(msg))
                         if (msg.code === 'HOST_REVOKED' || msg.code === 'HOST_NOT_AUTHORIZED') AuthChain.logout()
                         const error = new Error(msg.error || 'This website is not authorized to open the messenger.')
                         if (typeof msg.code === 'string' && msg.code) error.code = msg.code
@@ -3718,8 +3721,8 @@
                     typeof document === 'undefined' ||
                     !document.body
                 )
-                alert('[CHAT DEBUG 08] openChat passou pela verificação da sessão. Iniciando check.\\n' +
-                    'usePopup: ' + usePopup + '\\n' +
+                alert('[CHAT DEBUG 08] openChat passou pela verificação da sessão. Iniciando check.\n' +
+                    'usePopup: ' + usePopup + '\n' +
                     'session exists: ' + Boolean(state.session))
                 const pending = checkHostAuthorizationForChat({ popupMode: usePopup }).then((checkResult) => {
                     alert('[CHAT DEBUG 09] Verificação concluída com sucesso. Preparando abertura do chat.')
@@ -3740,7 +3743,7 @@
                     }))
                     return widget
                 }).catch((error) => {
-                    alert('[CHAT DEBUG] openChat falhou:\\n' + formatChatDebugValue(error))
+                    alert('[CHAT DEBUG] openChat falhou:\n' + formatChatDebugValue(error))
                     throw error
                 })
 
