@@ -1618,6 +1618,7 @@ SOFTWARE.</pre>
     setWalletUnlockNotice('', '');
     try {
       const bundle = await AuthChainClient.unlockKeyBundle(wallet.encryptedPrivateKey, passphrase);
+      WalletStore.resetPassphraseFailures(wallet.identity.id);
       const saved = typeof WalletStore.saveSessionKeys === 'function'
         ? await WalletStore.saveSessionKeys(wallet.identity.id, bundle)
         : false;
@@ -1790,17 +1791,29 @@ SOFTWARE.</pre>
     file.hidden = false;
   }
 
-  sessionDurationRange.addEventListener('input', async () => {
-    if (!await requireWalletSession()) return;
+  function selectedSessionDuration() {
     const raw = Number(sessionDurationRange.value);
     const selectedIndex = [0, 1, 7].reduce((closest, candidate) =>
       Math.abs(candidate - raw) < Math.abs(closest - raw) ? candidate : closest, 0);
-    const hours = selectedIndex === 0 ? 6 : (selectedIndex === 1 ? 12 : 48);
     sessionDurationRange.value = String(selectedIndex);
+    return {
+      index: selectedIndex,
+      hours: selectedIndex === 0 ? 6 : (selectedIndex === 1 ? 12 : 48)
+    };
+  }
+
+  sessionDurationRange.addEventListener('input', () => {
+    const selected = selectedSessionDuration();
+    sessionDurationValue.textContent = `${selected.hours} hours`;
+  });
+
+  sessionDurationRange.addEventListener('change', async () => {
+    if (!await requireWalletSession()) return;
+    const selected = selectedSessionDuration();
     const wallet = WalletStore.loadWallet();
-    wallet.settings.sessionDurationHours = hours;
+    wallet.settings.sessionDurationHours = selected.hours;
     WalletStore.saveWallet(wallet);
-    sessionDurationValue.textContent = `${hours} hours`;
+    sessionDurationValue.textContent = `${selected.hours} hours`;
   });
 
   const resetCurrentWalletPassVisibility = wirePasswordEye(
