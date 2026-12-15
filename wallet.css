@@ -659,7 +659,7 @@
 /* ----- Plugins Pluggeding ----- */
 .wallet-app .plugins-intro {
   margin: -8px 0 20px;
-  color: var(--w-muted);
+  color: #ffffff;
   font-size: 14px;
   line-height: 1.5;
 }
