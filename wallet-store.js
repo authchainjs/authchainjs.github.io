@@ -756,7 +756,8 @@
         const hostAuthorizations = normalized.hostAuthorizations.map(item => {
             if (item.origin !== origin) return item
             found = true
-            const { nodeUrl, ...revokedRecord } = item
+            const revokedRecord = { ...item }
+            delete revokedRecord.nodeUrl
             return {
                 ...revokedRecord,
                 scopes: [],
