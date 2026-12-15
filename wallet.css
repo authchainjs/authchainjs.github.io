@@ -1711,3 +1711,8 @@
     width: 100%;
   }
 }
+
+/* ----- Connections: applications and plugins heading ----- */
+.wallet-app #sectionPlugins > .section-title {
+  color: #ffffff;
+}
