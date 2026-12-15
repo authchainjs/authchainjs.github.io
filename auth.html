@@ -720,7 +720,7 @@
       const w = WalletStore.loadWallet();
       btn.disabled = true;
       try {
-        requireActiveHostAuthorization();
+        const hostAuthorization = requireActiveHostAuthorization();
         const bundle = activeSigningBundle && activeSigningBundle.signingKey
           ? activeSigningBundle
           : await AuthChainClient.unlockKeyBundle(w.encryptedPrivateKey, pass);
@@ -730,7 +730,12 @@
         passEl.value = '';
         const payloadText = typeof pendingSignPayload === 'string' ? pendingSignPayload : JSON.stringify(pendingSignPayload);
         const signature = await AuthChainClient.signPayload(bundle.signingKey, payloadText);
-        const profPkg = await WalletStore.buildSignedProfilePackage(bundle.signingKey, w, ['nickname', 'avatar', 'publicEmail', 'links'], validatedTargetOrigin);
+        const profPkg = await WalletStore.buildSignedProfilePackage(
+          bundle.signingKey,
+          w,
+          hostAuthorization.scopes,
+          validatedTargetOrigin
+        );
         replyToOpener({
           type: 'AUTHCHAIN_ACTION_SIGNED',
           result: {
