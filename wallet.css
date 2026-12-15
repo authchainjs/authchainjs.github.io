@@ -1727,6 +1727,12 @@
   }
 }
 
+/* ----- Network and Settings section headings ----- */
+.wallet-app #sectionNetwork > .section-title,
+.wallet-app #sectionSettings > .section-title {
+  color: #ffffff;
+}
+
 /* ----- Connections: applications and plugins heading ----- */
 .wallet-app #sectionPlugins > .section-title {
   color: #ffffff;
