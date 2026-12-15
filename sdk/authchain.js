@@ -3141,13 +3141,13 @@
                 })
             }
 
-            // Embedded mode performs the same wallet check in a hidden iframe,
-            // avoiding a visible tab/window flash on every host-page navigation.
+            // Embedded mode checks wallet authorization in a minimized, non-interactive iframe.
+            // The frame remains active for postMessage communication without affecting the host page.
             const frame = document.createElement('iframe')
             frame.title = 'AuthChainJS authorization check'
             frame.setAttribute('aria-hidden', 'true')
             frame.tabIndex = -1
-            frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-10000px;top:0;border:0;visibility:hidden;pointer-events:none;'
+            frame.style.cssText = 'position:fixed;width:2px;height:2px;left:-10000px;top:0;border:0;opacity:0;pointer-events:none;z-index:-1;'
             frame.src = checkUrl
 
             return new Promise((resolve, reject) => {
