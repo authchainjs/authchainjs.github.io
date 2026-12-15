@@ -237,9 +237,15 @@ async function bootMessenger({ skipEmbedCheck = false } = {}) {
   setAvatarContent(document.getElementById('unlockAvatarBox'), state.wallet.profile && state.wallet.profile.avatar, nick);
   syncPresenceButton();
 
-  const cachedBundle = typeof WalletStore.loadSessionKeys === 'function'
-    ? await WalletStore.loadSessionKeys(state.wallet.identity.id).catch(() => null)
-    : null;
+  let cachedBundle = null;
+  let checkedSessionRevision = -1;
+  do {
+    checkedSessionRevision = sessionSyncRevision;
+    cachedBundle = typeof WalletStore.loadSessionKeys === 'function'
+      ? await WalletStore.loadSessionKeys(state.wallet.identity.id).catch(() => null)
+      : null;
+  } while (checkedSessionRevision !== sessionSyncRevision);
+
   if (cachedBundle && cachedBundle.signingKey && cachedBundle.privateKeyJwk) {
     try {
       await enterMessengerWithBundle(cachedBundle);
@@ -381,6 +387,7 @@ document.getElementById('selfStatusLine').addEventListener('click', () => {
 });
 
 let sessionSyncReady = false;
+let sessionSyncRevision = 0;
 let sessionReconcilePromise = null;
 
 async function reconcileMessengerSession() {
@@ -428,10 +435,12 @@ if (syncChannel) {
     const currentIdentityId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').trim().toLowerCase();
     if (data.type === 'session-locked'
         && ((!currentIdentityId && (state.keyBundle || state.client)) || data.identityId === currentIdentityId)) {
+      sessionSyncRevision++;
       await lockMessengerSession();
       return;
     }
     if (data.type === 'session-unlocked' && currentIdentityId && data.identityId === currentIdentityId) {
+      sessionSyncRevision++;
       await reconcileMessengerSession();
       return;
     }
