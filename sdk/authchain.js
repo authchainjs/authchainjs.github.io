@@ -357,6 +357,36 @@
      * @param {string} passphrase - Wallet passphrase.
      * @returns {Promise<CryptoKey>} Imported ECDSA signing key.
 */
+    /**
+     * Re-encrypt the same private identity key with a new wallet passphrase.
+     * The identity key pair remains unchanged; only the PBKDF2 salt and AES-GCM IV are renewed.
+     */
+    static async reencryptPrivateKey(encryptedPrivateKey, currentPassphrase, newPassphrase) {
+        if (typeof newPassphrase !== 'string' || newPassphrase.length < 4 || /\s/.test(newPassphrase)) {
+            throw new Error('The new passphrase must contain at least 4 characters and no spaces.')
+        }
+        const bundle = await AuthChainClient.unlockKeyBundle(encryptedPrivateKey, currentPassphrase)
+        const crypto = getCrypto()
+        const iterations = Number(encryptedPrivateKey.iterations) || 300000
+        const salt = crypto.getRandomValues(new Uint8Array(16))
+        const iv = crypto.getRandomValues(new Uint8Array(12))
+        const aesKey = await deriveProtectionKey(newPassphrase, salt, iterations)
+        const plaintext = new TextEncoder().encode(JSON.stringify(bundle.privateKeyJwk))
+        const ciphertext = await crypto.subtle.encrypt(
+            { name: 'AES-GCM', iv },
+            aesKey,
+            plaintext
+        )
+        return {
+            kdf: 'PBKDF2',
+            hash: 'SHA-256',
+            iterations,
+            salt: arrayBufferToBase64Url(salt),
+            iv: arrayBufferToBase64Url(iv),
+            ciphertext: arrayBufferToBase64Url(ciphertext)
+        }
+    }
+
     static async unlockPrivateKey(encryptedPrivateKey, passphrase) {
             const bundle = await AuthChainClient.unlockKeyBundle(encryptedPrivateKey, passphrase)
             return bundle.signingKey
