@@ -128,7 +128,11 @@ async function tryGetStorageHandle() {
     return null;
   }
   try {
-    const handle = await document.requestStorageAccess({ localStorage: true, indexedDB: true });
+    const handle = await document.requestStorageAccess({
+      cookies: true,
+      localStorage: true,
+      indexedDB: true
+    });
     if (handle && handle.localStorage && handle.indexedDB) {
       return handle;
     }
@@ -193,18 +197,36 @@ async function bootMessenger({ skipEmbedCheck = false } = {}) {
 
   if (!skipEmbedCheck && isExplicitEmbed && !hasLocalWallet && isCrossOriginEmbedded()) {
     let silentGranted = false;
-    if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+    let shouldTrySilentAccess = false;
+
+    if (typeof document.hasStorageAccess === 'function') {
       try {
-        const perm = await navigator.permissions.query({ name: 'storage-access' });
-        if (perm && perm.state === 'granted') {
-          const handle = await tryGetStorageHandle();
-          if (handle && handle.localStorage && handle.indexedDB) {
-            WalletStore.setStorageBackend({ localStorage: handle.localStorage, indexedDB: handle.indexedDB });
-            silentGranted = true;
-          }
-        }
+        shouldTrySilentAccess = await document.hasStorageAccess();
       } catch (_) {}
     }
+
+    if (!shouldTrySilentAccess && navigator.permissions && typeof navigator.permissions.query === 'function') {
+      try {
+        const perm = await navigator.permissions.query({ name: 'storage-access' });
+        shouldTrySilentAccess = Boolean(perm && perm.state === 'granted');
+      } catch (_) {
+        // Some browsers do not expose the storage-access permission query.
+        // A silent request is safe to try: without a previous grant it is rejected.
+        shouldTrySilentAccess = true;
+      }
+    } else if (!shouldTrySilentAccess && (!navigator.permissions || typeof navigator.permissions.query !== 'function')) {
+      // Fall back to the request itself when the Permissions API is unavailable.
+      shouldTrySilentAccess = true;
+    }
+
+    if (shouldTrySilentAccess) {
+      const handle = await tryGetStorageHandle();
+      if (handle && handle.localStorage && handle.indexedDB) {
+        WalletStore.setStorageBackend({ localStorage: handle.localStorage, indexedDB: handle.indexedDB });
+        silentGranted = true;
+      }
+    }
+
     if (!silentGranted) {
       if (isBackgroundMode) {
         notifyBackgroundUnavailable();
