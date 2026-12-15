@@ -317,8 +317,8 @@ document.getElementById('unlockForm').addEventListener('submit', async (ev) => {
   const btn = document.getElementById('btnUnlockChat');
   const passEl = document.getElementById('chatPassphrase');
   const pass = passEl.value;
-  if (!pass) {
-    showUnlockNotice('Enter your passphrase to sign in.', 'error');
+  if (!WalletStore.isValidPassphrase(pass)) {
+    showUnlockNotice('Use at least 4 characters and do not include spaces.', 'error');
     return;
   }
 
