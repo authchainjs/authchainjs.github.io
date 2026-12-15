@@ -2032,6 +2032,7 @@
             chatWidgetOpen: false,
             chatWidgetBackgroundOnly: false,
             chatPopupWindow: null,
+            chatOpenPromise: null,
             chatWidgetTargetId: '',
             chatWidgetOrigin: '',
             chatMsgListener: null,
@@ -2995,8 +2996,9 @@
                     return
                 }
                 if (msg.type === 'AUTHCHAIN_CHAT_POPOUT' && fromWidget) {
+                    const targetId = msg.targetId || state.chatWidgetTargetId
                     closeChatWidget()
-                    openChatPopupWindow(msg.targetId || state.chatWidgetTargetId)
+                    AuthChain.openChat(targetId, { popup: true }).catch(() => {})
                 } else if (msg.type === 'AUTHCHAIN_CHAT_CLOSE' && fromWidget) {
                     closeChatWidget()
                 }
@@ -3008,7 +3010,7 @@
         /**
          * Open the messenger portal in a separate named window, optionally targeting a peer identity.
          */
-        function openChatPopupWindow(targetId = '') {
+        function openChatPopupWindow(targetId = '', existingPopup = null) {
             if (typeof window === 'undefined') {
                 return null
             }
@@ -3025,12 +3027,90 @@
                 query.set('to', cleanTarget)
             }
             const qs = query.toString()
-            const popup = window.open(`${state.portalUrl}/chat.html${qs ? `?${qs}` : ''}`, 'authchain_messenger')
+            const chatUrl = `${state.portalUrl}/chat.html${qs ? `?${qs}` : ''}`
+            let popup = existingPopup
+            if (popup && !popup.closed) {
+                popup.name = 'authchain_messenger'
+                popup.location.href = chatUrl
+            } else {
+                popup = window.open(chatUrl, 'authchain_messenger')
+            }
             if (popup) {
                 state.chatPopupWindow = popup
                 ensureChatMessageListener(portalOrigin)
             }
             return popup
+        }
+
+        /**
+         * Verify this website's authorization in the wallet before opening the messenger.
+         * The check popup is opened synchronously to preserve browser user activation.
+         */
+        function checkHostAuthorizationForChat() {
+            if (typeof window === 'undefined') {
+                return Promise.reject(new Error('The wallet authorization cannot be checked in this context.'))
+            }
+
+            const portalOrigin = new URL(state.portalUrl, window.location.href).origin
+            const query = new URLSearchParams({
+                mode: 'check',
+                origin: window.location.origin
+            })
+            const popup = window.open(
+                `${state.portalUrl}/auth.html?${query.toString()}`,
+                'authchain_chat_check',
+                'width=360,height=220,resizable=yes'
+            )
+            if (!popup) {
+                const error = new Error('The browser blocked the wallet authorization check. Allow popups and try again.')
+                error.code = 'AUTHCHAIN_CHECK_UNAVAILABLE'
+                return Promise.reject(error)
+            }
+
+            return new Promise((resolve, reject) => {
+                let settled = false
+                const finish = (callback, value) => {
+                    if (settled) return
+                    settled = true
+                    window.removeEventListener('message', onMessage)
+                    clearInterval(closeTimer)
+                    clearTimeout(timeoutTimer)
+                    callback(value)
+                }
+                const onMessage = (event) => {
+                    if (event.origin !== portalOrigin || event.source !== popup) return
+                    const msg = event.data
+                    if (!msg || typeof msg !== 'object') return
+
+                    if (msg.type === 'AUTHCHAIN_AUTHORIZATION_CHECK_RESULT' && msg.active === true) {
+                        finish(resolve, popup)
+                        return
+                    }
+                    if (msg.type === 'AUTHCHAIN_ERROR') {
+                        if (msg.code === 'HOST_REVOKED' || msg.code === 'HOST_NOT_AUTHORIZED') {
+                            AuthChain.logout()
+                        }
+                        const error = new Error(msg.error || 'This website is not authorized to open the messenger.')
+                        if (typeof msg.code === 'string' && msg.code) error.code = msg.code
+                        finish(reject, error)
+                    }
+                }
+
+                window.addEventListener('message', onMessage)
+                const closeTimer = setInterval(() => {
+                    if (popup.closed) {
+                        const error = new Error('The wallet authorization check was closed before it could finish.')
+                        error.code = 'AUTHCHAIN_CHECK_UNAVAILABLE'
+                        finish(reject, error)
+                    }
+                }, 250)
+                const timeoutTimer = setTimeout(() => {
+                    try { popup.close() } catch (_) {}
+                    const error = new Error('The wallet did not respond to the authorization check.')
+                    error.code = 'AUTHCHAIN_CHECK_UNAVAILABLE'
+                    finish(reject, error)
+                }, 15000)
+            })
         }
 
         /**
@@ -3232,7 +3312,7 @@
             popoutBtn.onclick = () => {
                 const currentTarget = state.chatWidgetTargetId
                 closeChatWidget()
-                openChatPopupWindow(currentTarget)
+                AuthChain.openChat(currentTarget, { popup: true }).catch(() => {})
             }
 
             const closeBtn = document.createElement('button')
@@ -3367,9 +3447,6 @@
                 if (typeof options.onUnreadChange === 'function') {
                     options.onUnreadChange(state.unreadCount)
                 }
-                if (state.session) {
-                    maybeStartBackgroundUnreadMonitor()
-                }
                 return state.session
             },
 
@@ -3501,13 +3578,31 @@
              * @param {string} [targetId] - Optional hexadecimal identity ID to open directly.
              * @param {object} [opts] - Messenger display options.
              * @param {boolean} [opts.popup=false] - Open a separate window instead of the embedded widget.
-             * @returns {HTMLIFrameElement|Window|null} The messenger iframe, popup window, or null if the browser blocks the popup.
+             * @returns {Promise<HTMLIFrameElement|Window>} Resolves with the messenger iframe or popup after wallet authorization is confirmed.
              */
             openChat(targetId = '', opts = {}) {
-                if ((opts && opts.popup === true) || typeof document === 'undefined') {
-                    return openChatPopupWindow(targetId)
+                if (state.chatOpenPromise) {
+                    return state.chatOpenPromise
                 }
-                return openChatWidget(targetId)
+
+                const usePopup = Boolean((opts && opts.popup === true) || typeof document === 'undefined')
+                const pending = checkHostAuthorizationForChat().then((checkPopup) => {
+                    if (usePopup) {
+                        const popup = openChatPopupWindow(targetId, checkPopup)
+                        if (!popup) {
+                            try { checkPopup.close() } catch (_) {}
+                            throw new Error('The browser could not open the messenger window.')
+                        }
+                        return popup
+                    }
+                    try { checkPopup.close() } catch (_) {}
+                    return openChatWidget(targetId)
+                })
+
+                state.chatOpenPromise = pending.finally(() => {
+                    state.chatOpenPromise = null
+                })
+                return state.chatOpenPromise
             },
 
             /**
