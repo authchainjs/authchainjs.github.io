@@ -272,7 +272,14 @@
       if (action === 'chat-popout') {
         if (!window.opener || window.opener === window) return false;
         try {
-          return new URL(document.referrer).origin === validatedTargetOrigin;
+          const referrer = new URL(document.referrer);
+          if (referrer.origin !== window.location.origin) return false;
+
+          const openerUrl = new URL(window.opener.location.href);
+          if (openerUrl.origin !== window.location.origin) return false;
+          if (openerUrl.pathname !== new URL('./chat.html', window.location.href).pathname) return false;
+          if (openerUrl.searchParams.get('embed') !== '1') return false;
+          return parseStrictTargetOrigin(openerUrl.searchParams.get('hostOrigin') || '') === validatedTargetOrigin;
         } catch (_) {
           return false;
         }
