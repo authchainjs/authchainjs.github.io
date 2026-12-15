@@ -164,13 +164,20 @@ function isCrossOriginEmbedded() {
 }
 
 function triggerPopoutMessenger() {
+  if (!validatedHostOrigin) return null;
+
   const target = state.activePeerId || initialTargetId || '';
-  if (validatedHostOrigin && window.parent && window.parent !== window) {
-    window.parent.postMessage({ type: 'AUTHCHAIN_CHAT_POPOUT', targetId: target }, validatedHostOrigin);
-    return;
+  const query = new URLSearchParams({
+    action: 'chat-popout',
+    origin: validatedHostOrigin,
+    hostOrigin: validatedHostOrigin
+  });
+  if (WalletStore.isValidHexId(target)) {
+    query.set('to', target.toLowerCase());
   }
-  const q = target ? `?to=${encodeURIComponent(target)}` : '';
-  window.open(`./chat.html${q}`, 'authchain_messenger');
+
+  const authUrl = new URL(`../auth.html?${query.toString()}`, import.meta.url).href;
+  return window.open(authUrl, 'authchain_messenger');
 }
 
 function showEmbedAccessPrompt(canRequestAccess) {
