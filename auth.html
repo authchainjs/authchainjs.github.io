@@ -269,7 +269,11 @@
     function hasTrustedOpener() {
       if (!validatedTargetOrigin) return false;
       if (mode === 'check' && window.parent && window.parent !== window) {
-        return true;
+        try {
+          return new URL(document.referrer).origin === validatedTargetOrigin;
+        } catch (_) {
+          return false;
+        }
       }
       return Boolean(window.opener && window.opener !== window);
     }
