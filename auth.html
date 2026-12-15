@@ -388,38 +388,35 @@
       availablePlugins.forEach(item => {
         const manifest = item.manifest || {};
         const label = document.createElement('label');
-        label.className = 'scope-item';
+        label.className = 'plugin-choice-card';
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.value = item.key;
         checkbox.checked = mode === 'plugins' ? false : savedKeys.includes(item.key);
         checkbox.className = 'shared-plugin-checkbox';
-        checkbox.style.width = '16px';
-        checkbox.style.height = '16px';
+        checkbox.addEventListener('change', () => {
+          label.classList.toggle('is-selected', checkbox.checked);
+        });
+        label.classList.toggle('is-selected', checkbox.checked);
 
         const content = document.createElement('span');
-        content.style.display = 'flex';
-        content.style.alignItems = 'center';
-        content.style.gap = '9px';
-        content.style.minWidth = '0';
+        content.className = 'plugin-choice-content';
 
         const iconUrl = resolvePluginIconUrl(manifest);
         if (iconUrl) {
           const icon = document.createElement('img');
           icon.src = iconUrl;
           icon.alt = '';
-          icon.width = 30;
-          icon.height = 30;
+          icon.width = 48;
+          icon.height = 48;
           icon.loading = 'lazy';
           icon.referrerPolicy = 'no-referrer';
-          icon.style.objectFit = 'contain';
-          icon.style.borderRadius = '6px';
+          icon.className = 'plugin-choice-icon';
           content.appendChild(icon);
         }
 
         const details = document.createElement('span');
-        details.style.display = 'grid';
-        details.style.minWidth = '0';
+        details.className = 'plugin-choice-details';
         const name = document.createElement('strong');
         name.textContent = WalletStore.cleanText(String(manifest.name || item.key), 100);
         const description = document.createElement('small');
@@ -428,8 +425,8 @@
         details.appendChild(name);
         if (description.textContent) details.appendChild(description);
         content.appendChild(details);
-        label.appendChild(checkbox);
         label.appendChild(content);
+        label.appendChild(checkbox);
         listEl.appendChild(label);
       });
     }
