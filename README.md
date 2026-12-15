@@ -190,10 +190,7 @@ await AuthChain.openChat(peerIdentityId);
 // Force a separate popup window:
 await AuthChain.openChat(peerIdentityId, { popup: true });
 
-// Hide the widget, or destroy it completely:
-AuthChain.closeChat();
-AuthChain.closeChat({ destroy: true });
-```
+`openChat()` requires an active host SDK session and checks the requesting origin's current authorization in the wallet before showing or opening the messenger. The wallet check uses a brief popup; when popup mode is requested, that same window is redirected to the messenger after authorization succeeds. If the wallet reports that authorization is missing or revoked, the SDK clears the host session. If the check cannot complete (for example, because the popup is blocked or closed), the call rejects without clearing the session. Applications should therefore call `openChat()` from a user action and use `await` or handle its returned Promise.
 
 The messenger uses the signaling service to discover peers and negotiate WebRTC data channels. Message content is encrypted on the client using ECDH P-256-derived AES-256-GCM keys and authenticated with ECDSA signatures. The signaling service coordinates connections; the peer data channel carries the application messages.
 
