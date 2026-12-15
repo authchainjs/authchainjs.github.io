@@ -1926,3 +1926,19 @@
     align-items: center;
   }
 }
+
+
+/* ----- Identity card printing ----- */
+.wallet-app .identity-card-print-action {
+  display: flex;
+  justify-content: center;
+  margin: 30px auto 0;
+}
+.wallet-app .identity-card-print-action .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 190px;
+  padding: 12px 20px;
+}
