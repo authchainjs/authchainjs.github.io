@@ -177,7 +177,7 @@ function triggerPopoutMessenger() {
   }
 
   const authUrl = new URL(`../auth.html?${query.toString()}`, import.meta.url).href;
-  return window.open(authUrl, 'authchain_messenger');
+  return window.open(authUrl, 'authchain_messenger_popout');
 }
 
 function showEmbedAccessPrompt(canRequestAccess) {
