@@ -990,13 +990,28 @@
       }
     } else if (!failClosedIfUntrustedOrigin()) {
       if (mode === 'check') {
-        try {
-          requireActiveHostAuthorization();
-          replyToOpener({ type: 'AUTHCHAIN_AUTHORIZATION_CHECK_RESULT', active: true });
-        } catch (error) {
-          replyAuthorizationError(error);
-          window.setTimeout(() => window.close(), 150);
-        }
+        (async () => {
+          try {
+            if (typeof document.hasStorageAccess === 'function') {
+              const hasFirstPartyStorageAccess = await document.hasStorageAccess();
+              if (!hasFirstPartyStorageAccess) {
+                const error = new Error(
+                  'The browser has not granted this embedded wallet access to its first-party storage. The authorization could not be verified.'
+                );
+                error.code = 'AUTHCHAIN_CHECK_UNAVAILABLE';
+                throw error;
+              }
+            }
+
+            requireActiveHostAuthorization();
+            replyToOpener({ type: 'AUTHCHAIN_AUTHORIZATION_CHECK_RESULT', active: true });
+          } catch (error) {
+            replyAuthorizationError(error);
+            if (error && error.code !== 'AUTHCHAIN_CHECK_UNAVAILABLE') {
+              window.setTimeout(() => window.close(), 150);
+            }
+          }
+        })();
       } else {
         showModeView();
         replyToOpener({ type: 'AUTHCHAIN_POPUP_READY' });
