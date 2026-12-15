@@ -390,7 +390,12 @@ async function reconcileMessengerSession() {
   sessionReconcilePromise = (async () => {
     state.wallet = WalletStore.loadWallet();
     const identityId = String(state.wallet.identity && state.wallet.identity.id || '').trim().toLowerCase();
-    if (!identityId || !state.wallet.encryptedPrivateKey) return;
+    if (!identityId || !state.wallet.encryptedPrivateKey) {
+      if (state.keyBundle || state.client) {
+        await lockMessengerSession();
+      }
+      return;
+    }
 
     const bundle = typeof WalletStore.loadSessionKeys === 'function'
       ? await WalletStore.loadSessionKeys(identityId).catch(() => null)
@@ -420,14 +425,14 @@ if (syncChannel) {
     const data = ev && ev.data;
     if (!data || data.tabId === TAB_ID) return;
 
-    if ((data.type === 'session-locked' || data.type === 'session-unlocked')
-        && state.wallet && state.wallet.identity
-        && data.identityId === String(state.wallet.identity.id).trim().toLowerCase()) {
-      if (data.type === 'session-locked') {
-        await lockMessengerSession();
-      } else {
-        await reconcileMessengerSession();
-      }
+    const currentIdentityId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').trim().toLowerCase();
+    if (data.type === 'session-locked'
+        && ((!currentIdentityId && (state.keyBundle || state.client)) || data.identityId === currentIdentityId)) {
+      await lockMessengerSession();
+      return;
+    }
+    if (data.type === 'session-unlocked' && currentIdentityId && data.identityId === currentIdentityId) {
+      await reconcileMessengerSession();
       return;
     }
 
