@@ -13,6 +13,21 @@
     const DB_VERSION = 2
     const SESSION_KEY_ID = 'active_session'
     const SESSION_TTL_MS = 12 * 60 * 60 * 1000
+    const SESSION_SYNC_CHANNEL = typeof BroadcastChannel !== 'undefined'
+        ? new BroadcastChannel('authchain_messenger_sync')
+        : null
+    const SESSION_SYNC_TAB_ID = `wallet_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`
+
+    function broadcastSessionState(type, identityId) {
+        if (!SESSION_SYNC_CHANNEL || !identityId) return
+        try {
+            SESSION_SYNC_CHANNEL.postMessage({
+                type,
+                identityId: String(identityId).trim().toLowerCase(),
+                tabId: SESSION_SYNC_TAB_ID
+            })
+        } catch (_) {}
+    }
     let customLocalStorage = null
     let customIndexedDB = null
     let cachedDbPromise = null
@@ -1541,14 +1556,16 @@
         const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
         const encoded = new TextEncoder().encode(JSON.stringify(keyBundle.privateKeyJwk))
         const ciphertext = await subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, encoded)
+        const normalizedIdentityId = identityId.trim().toLowerCase()
         await dbPut('session', {
             id: SESSION_KEY_ID,
-            identityId: identityId.trim().toLowerCase(),
+            identityId: normalizedIdentityId,
             wrappingKey,
             iv,
             ciphertext,
             expiresAt: Date.now() + SESSION_TTL_MS
         })
+        broadcastSessionState('session-unlocked', normalizedIdentityId)
         return true
     }
 
@@ -1568,7 +1585,7 @@
                 return null
             }
             if (!rec.expiresAt || Date.now() > rec.expiresAt || !rec.wrappingKey || !rec.iv || !rec.ciphertext) {
-                await dbDelete('session', SESSION_KEY_ID).catch(() => {})
+                await clearSessionKeys()
                 return null
             }
             const subtle = globalThis.crypto.subtle
@@ -1592,7 +1609,7 @@
                 y: privateKeyJwk.y
             }
         } catch (_) {
-            await dbDelete('session', SESSION_KEY_ID).catch(() => {})
+            await clearSessionKeys()
             return null
         }
     }
@@ -1603,7 +1620,17 @@
 */
     async function clearSessionKeys() {
         if (!getIndexedDbApi()) return
+        let identityId = ''
+        try {
+            const current = await dbGet('session', SESSION_KEY_ID)
+            identityId = current && current.identityId ? current.identityId : ''
+        } catch (_) {}
         await dbDelete('session', SESSION_KEY_ID).catch(() => {})
+        if (!identityId) {
+            const wallet = loadWallet()
+            identityId = wallet && wallet.identity ? wallet.identity.id : ''
+        }
+        broadcastSessionState('session-locked', identityId)
     }
 
     // ---- Self-contained ISO/IEC 18004 QR Code Generator (Byte mode, ECC Level M, Versions 1..15) ----
