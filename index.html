@@ -355,31 +355,120 @@
     <!-- SETTINGS -->
     <section id="sectionSettings" class="wallet-section" data-panel="settings" hidden>
       <h2 class="section-title">Settings</h2>
-      <div class="settings-list">
-        <div class="setting-row">
-          <div class="setting-text">
-            <h3>Import wallet</h3>
-            <p>Select an existing JSON backup.</p>
+      <div class="settings-stack">
+        <section class="settings-card" aria-labelledby="sessionSettingsTitle">
+          <div class="settings-card-heading">
+            <h3 id="sessionSettingsTitle">Session</h3>
+            <p>Choose how long an unlocked wallet session remains active.</p>
           </div>
-          <button type="button" id="btnImportWallet" class="btn">Import</button>
-          <input id="walletImportInput" type="file" accept="application/json,.json" hidden tabindex="-1" aria-hidden="true" />
-        </div>
-        <div class="setting-row">
-          <div class="setting-text">
-            <h3>Export wallet</h3>
-            <p>Creates a JSON backup of the wallet on this browser.</p>
+          <div class="session-duration-control">
+            <input id="sessionDurationRange" type="range" min="6" max="48" step="6" value="12" aria-label="Wallet session duration" />
+            <div class="session-duration-labels" aria-hidden="true">
+              <span>6 hours</span>
+              <span>12 hours</span>
+              <span>48 hours</span>
+            </div>
+            <p id="sessionDurationValue" class="session-duration-value">12 hours</p>
           </div>
-          <button type="button" id="btnExportBackup" class="btn">Export</button>
-        </div>
-        <div class="setting-row setting-row--danger">
-          <div class="setting-text">
-            <h3>Clear wallet</h3>
-            <p>Removes the wallet from this browser.</p>
+        </section>
+
+        <section class="settings-card" aria-labelledby="changePasswordTitle">
+          <div class="settings-card-heading">
+            <h3 id="changePasswordTitle">Change password</h3>
+            <p>Verify your current password before choosing a new one.</p>
           </div>
-          <button type="button" id="btnWipeWallet" class="btn btn-danger">Clear</button>
-        </div>
+          <form id="changePasswordForm" class="settings-password-form" novalidate>
+            <div class="field">
+              <label for="currentWalletPassphrase">Current password</label>
+              <div class="password-input-wrap">
+                <input id="currentWalletPassphrase" type="password" autocomplete="current-password" placeholder="Enter current password" required />
+                <button type="button" id="btnToggleCurrentWalletPass" class="password-eye-btn" aria-label="Show password" aria-pressed="false">
+                  <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                  <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+                </button>
+              </div>
+              <small id="currentWalletPassphraseError" class="settings-field-error" hidden></small>
+            </div>
+            <button type="button" id="btnVerifyCurrentWalletPassphrase" class="btn">Verify current password</button>
+
+            <div id="newWalletPassphraseFields" hidden>
+              <div class="field">
+                <label for="newWalletPassphrase">New password</label>
+                <div class="password-input-wrap">
+                  <input id="newWalletPassphrase" type="password" autocomplete="new-password" placeholder="At least 4 characters" />
+                  <button type="button" id="btnToggleNewWalletPass" class="password-eye-btn" aria-label="Show password" aria-pressed="false">
+                    <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                    <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7s-4 7-11 7a10.94 10.94 0 0 1-5.94-1.76"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+                  </button>
+                </div>
+                <small id="newWalletPassphraseError" class="settings-field-error" hidden></small>
+              </div>
+              <div class="field">
+                <label for="confirmWalletPassphrase">Confirm new password</label>
+                <div class="password-input-wrap">
+                  <input id="confirmWalletPassphrase" type="password" autocomplete="new-password" placeholder="Repeat new password" />
+                  <button type="button" id="btnToggleConfirmWalletPass" class="password-eye-btn" aria-label="Show password" aria-pressed="false">
+                    <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                    <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7s-4 7-11 7a10.94 10.94 0 0 1-5.94-1.76"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+                  </button>
+                </div>
+                <small id="confirmWalletPassphraseError" class="settings-field-error" hidden></small>
+              </div>
+              <button type="submit" id="btnChangeWalletPassphrase" class="btn btn-primary">Change password</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="settings-card" aria-labelledby="walletSecurityTitle">
+          <div class="settings-card-heading">
+            <h3 id="walletSecurityTitle">Security</h3>
+            <p>Never share your password and protect access to your wallet. The private key protected by your password is essential to prove control of your AuthChainJS identity.</p>
+          </div>
+          <div class="clear-wallet-panel">
+            <div>
+              <strong>Clear wallet</strong>
+              <p>Remove the wallet data stored on this device.</p>
+            </div>
+            <button type="button" id="btnWipeWallet" class="clear-wallet-action">Clear wallet</button>
+          </div>
+        </section>
+
+        <section class="settings-card" aria-labelledby="walletBackupTitle">
+          <div class="settings-card-heading">
+            <h3 id="walletBackupTitle">Wallet backup</h3>
+            <p>Keep an up-to-date backup so you can restore your wallet if needed.</p>
+          </div>
+          <div class="wallet-backup-actions">
+            <button type="button" id="btnExportBackup" class="btn">Export wallet</button>
+            <button type="button" id="btnImportWallet" class="btn">Import wallet</button>
+            <input id="walletImportInput" type="file" accept="application/json,.json" hidden tabindex="-1" aria-hidden="true" />
+          </div>
+          <div class="wallet-last-export">
+            <h4>Last export</h4>
+            <p id="lastWalletExportValue">No export recorded on this browser.</p>
+            <p id="lastWalletExportFile" class="wallet-last-export-file" hidden></p>
+          </div>
+          <p class="wallet-backup-note">Create backups regularly and keep the exported file in a safe place. The browser can record when an export was initiated, but cannot confirm where the file was saved.</p>
+        </section>
       </div>
     </section>
+
+    <dialog id="clearWalletDialog" class="clear-wallet-dialog" aria-labelledby="clearWalletDialogTitle">
+      <div class="clear-wallet-dialog-content">
+        <div class="clear-wallet-dialog-heading">
+          <h3 id="clearWalletDialogTitle">Clear wallet</h3>
+          <button type="button" id="btnCloseClearWalletDialog" class="clear-wallet-dialog-close" aria-label="Close">×</button>
+        </div>
+        <div class="clear-wallet-dialog-divider"></div>
+        <p>Are you sure you want to clear your wallet?</p>
+        <p class="clear-wallet-dialog-warning">This action will permanently delete the wallet data stored on this device. Make sure you have a backup before continuing.</p>
+        <p id="clearWalletDialogError" class="clear-wallet-dialog-error" role="alert" hidden></p>
+        <div class="clear-wallet-dialog-actions">
+          <button type="button" id="btnCancelClearWallet" class="clear-wallet-cancel">Cancel</button>
+          <button type="button" id="btnConfirmClearWallet" class="clear-wallet-confirm">Clear wallet</button>
+        </div>
+      </div>
+    </dialog>
 
     <!-- NETWORK -->
     <section id="sectionNetwork" class="wallet-section" data-panel="network" hidden>
@@ -787,6 +876,7 @@ SOFTWARE.</pre>
       const w = WalletStore.loadWallet();
       if (w.identity && w.identity.id && w.encryptedPrivateKey
           && !await requireWalletSession()) return;
+      renderSettings();
     }
     document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== name; });
     document.querySelectorAll('[data-section]').forEach((b) => {
@@ -1512,8 +1602,8 @@ SOFTWARE.</pre>
   document.getElementById('walletUnlockForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const passphrase = walletUnlockPassphrase.value;
-    if (!passphrase) {
-      setWalletUnlockNotice('Enter your passphrase to unlock the wallet.', 'error');
+    if (!WalletStore.isValidPassphrase(passphrase)) {
+      setWalletUnlockNotice('Use at least 4 characters and do not include spaces.', 'error');
       walletUnlockPassphrase.focus();
       return;
     }
@@ -1576,8 +1666,8 @@ SOFTWARE.</pre>
     const passInput = document.getElementById('newPassphrase');
     const passphrase = passInput.value;
 
-    if (!passphrase || passphrase.length < 4) {
-      showNotice('Set a passphrase of at least 4 characters to protect your wallet.', 'error');
+    if (!WalletStore.isValidPassphrase(passphrase)) {
+      showNotice('Use a passphrase with at least 4 characters and no spaces.', 'error');
       passInput.focus();
       return;
     }
@@ -1630,18 +1720,201 @@ SOFTWARE.</pre>
   });
 
   // ----- Settings -----
+  const sessionDurationRange = document.getElementById('sessionDurationRange');
+  const sessionDurationValue = document.getElementById('sessionDurationValue');
+  const changePasswordForm = document.getElementById('changePasswordForm');
+  const currentWalletPassphrase = document.getElementById('currentWalletPassphrase');
+  const currentWalletPassphraseError = document.getElementById('currentWalletPassphraseError');
+  const newWalletPassphraseFields = document.getElementById('newWalletPassphraseFields');
+  const newWalletPassphrase = document.getElementById('newWalletPassphrase');
+  const confirmWalletPassphrase = document.getElementById('confirmWalletPassphrase');
+  const newWalletPassphraseError = document.getElementById('newWalletPassphraseError');
+  const confirmWalletPassphraseError = document.getElementById('confirmWalletPassphraseError');
+  const verifyCurrentWalletPassphraseButton = document.getElementById('btnVerifyCurrentWalletPassphrase');
+  const changeWalletPassphraseButton = document.getElementById('btnChangeWalletPassphrase');
+  let currentPassphraseVerified = false;
+
+  function renderSettings() {
+    const wallet = WalletStore.loadWallet();
+    const hours = [6, 12, 48].includes(Number(wallet.settings.sessionDurationHours))
+      ? Number(wallet.settings.sessionDurationHours)
+      : 12;
+    sessionDurationRange.value = String(hours);
+    sessionDurationValue.textContent = `${hours} hours`;
+    const hasWallet = Boolean(wallet.identity && wallet.identity.id && wallet.encryptedPrivateKey);
+    sessionDurationRange.disabled = !hasWallet;
+    verifyCurrentWalletPassphraseButton.disabled = !hasWallet;
+    document.getElementById('btnExportBackup').disabled = !hasWallet;
+    resetChangePasswordForm();
+    renderLastWalletExport(wallet.settings.lastExport);
+  }
+
+  function resetChangePasswordForm() {
+    currentPassphraseVerified = false;
+    currentWalletPassphrase.disabled = false;
+    currentWalletPassphrase.value = '';
+    newWalletPassphrase.value = '';
+    confirmWalletPassphrase.value = '';
+    newWalletPassphraseFields.hidden = true;
+    verifyCurrentWalletPassphraseButton.hidden = false;
+    currentWalletPassphraseError.hidden = true;
+    currentWalletPassphraseError.textContent = '';
+    newWalletPassphraseError.hidden = true;
+    newWalletPassphraseError.textContent = '';
+    confirmWalletPassphraseError.hidden = true;
+    confirmWalletPassphraseError.textContent = '';
+    document.getElementById('btnToggleCurrentWalletPass').click();
+    document.getElementById('btnToggleNewWalletPass').setAttribute('aria-pressed', 'false');
+    document.getElementById('btnToggleConfirmWalletPass').setAttribute('aria-pressed', 'false');
+    [currentWalletPassphrase, newWalletPassphrase, confirmWalletPassphrase].forEach(input => {
+      input.type = 'password';
+    });
+  }
+
+  function setSettingsFieldError(element, message) {
+    element.textContent = message;
+    element.hidden = !message;
+  }
+
+  function renderLastWalletExport(record) {
+    const value = document.getElementById('lastWalletExportValue');
+    const file = document.getElementById('lastWalletExportFile');
+    if (!record || !record.exportedAt || !record.fileName) {
+      value.textContent = 'No export recorded on this browser.';
+      file.hidden = true;
+      file.textContent = '';
+      return;
+    }
+    const date = new Date(record.exportedAt);
+    value.textContent = Number.isNaN(date.getTime())
+      ? 'Export date unavailable.'
+      : date.toLocaleString();
+    file.textContent = record.fileName;
+    file.hidden = false;
+  }
+
+  sessionDurationRange.addEventListener('input', async () => {
+    if (!await requireWalletSession()) return;
+    const raw = Number(sessionDurationRange.value);
+    const hours = [6, 12, 48].reduce((closest, candidate) =>
+      Math.abs(candidate - raw) < Math.abs(closest - raw) ? candidate : closest, 6);
+    sessionDurationRange.value = String(hours);
+    const wallet = WalletStore.loadWallet();
+    wallet.settings.sessionDurationHours = hours;
+    WalletStore.saveWallet(wallet);
+    sessionDurationValue.textContent = `${hours} hours`;
+  });
+
+  wirePasswordEye(currentWalletPassphrase, document.getElementById('btnToggleCurrentWalletPass'));
+  wirePasswordEye(newWalletPassphrase, document.getElementById('btnToggleNewWalletPass'));
+  wirePasswordEye(confirmWalletPassphrase, document.getElementById('btnToggleConfirmWalletPass'));
+
+  verifyCurrentWalletPassphraseButton.addEventListener('click', async () => {
+    if (!await requireWalletSession()) return;
+    const passphrase = currentWalletPassphrase.value;
+    if (!WalletStore.isValidPassphrase(passphrase)) {
+      setSettingsFieldError(currentWalletPassphraseError, 'Use at least 4 characters and do not include spaces. After 3 incorrect attempts, the session will be locked.');
+      currentWalletPassphrase.focus();
+      return;
+    }
+    const wallet = WalletStore.loadWallet();
+    verifyCurrentWalletPassphraseButton.disabled = true;
+    try {
+      await AuthChainClient.unlockKeyBundle(wallet.encryptedPrivateKey, passphrase);
+      WalletStore.resetPassphraseFailures(wallet.identity.id);
+      currentPassphraseVerified = true;
+      currentWalletPassphrase.disabled = true;
+      setSettingsFieldError(currentWalletPassphraseError, '');
+      verifyCurrentWalletPassphraseButton.hidden = true;
+      newWalletPassphraseFields.hidden = false;
+      newWalletPassphrase.focus();
+    } catch (_) {
+      const attempts = WalletStore.recordPassphraseFailure(wallet.identity.id);
+      const remaining = Math.max(0, 3 - attempts);
+      if (attempts >= 3) {
+        setSettingsFieldError(currentWalletPassphraseError, 'Three incorrect attempts. The wallet session is being locked.');
+        await WalletStore.clearSessionKeys();
+        WalletStore.resetPassphraseFailures(wallet.identity.id);
+        renderWalletView();
+        return;
+      }
+      setSettingsFieldError(
+        currentWalletPassphraseError,
+        `Incorrect password. ${remaining} ${remaining === 1 ? 'attempt' : 'attempts'} remaining before the session is locked.`
+      );
+      currentWalletPassphrase.focus();
+    } finally {
+      verifyCurrentWalletPassphraseButton.disabled = false;
+    }
+  });
+
+  changePasswordForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!currentPassphraseVerified || !await requireWalletSession()) return;
+    const newPass = newWalletPassphrase.value;
+    const confirmPass = confirmWalletPassphrase.value;
+    if (!WalletStore.isValidPassphrase(newPass)) {
+      setSettingsFieldError(newWalletPassphraseError, 'Use at least 4 characters and do not include spaces.');
+      newWalletPassphrase.focus();
+      return;
+    }
+    setSettingsFieldError(newWalletPassphraseError, '');
+    if (!newPass) {
+      setSettingsFieldError(confirmWalletPassphraseError, 'Enter the new password above first.');
+      newWalletPassphrase.focus();
+      return;
+    }
+    if (!confirmPass || confirmPass !== newPass) {
+      setSettingsFieldError(confirmWalletPassphraseError, confirmPass
+        ? 'The passwords do not match.'
+        : 'Confirm the new password.');
+      confirmWalletPassphrase.focus();
+      return;
+    }
+    if (!WalletStore.isValidPassphrase(confirmPass)) {
+      setSettingsFieldError(confirmWalletPassphraseError, 'Use at least 4 characters and do not include spaces.');
+      confirmWalletPassphrase.focus();
+      return;
+    }
+    setSettingsFieldError(confirmWalletPassphraseError, '');
+    changeWalletPassphraseButton.disabled = true;
+    try {
+      const wallet = WalletStore.loadWallet();
+      const encryptedPrivateKey = await AuthChainClient.reencryptPrivateKey(
+        wallet.encryptedPrivateKey,
+        currentWalletPassphrase.value,
+        newPass
+      );
+      wallet.encryptedPrivateKey = encryptedPrivateKey;
+      WalletStore.saveWallet(wallet);
+      resetChangePasswordForm();
+      showNotice('Wallet password updated successfully.', 'ok');
+    } catch (error) {
+      showNotice(error.message || 'Could not change the wallet password.', 'error');
+    } finally {
+      changeWalletPassphraseButton.disabled = false;
+    }
+  });
+
   document.getElementById('btnExportBackup').addEventListener('click', async () => {
     if (!await requireWalletSession()) return;
-    const w = WalletStore.loadWallet();
-    if (!w.identity || !w.encryptedPrivateKey) return;
-    const blob = new Blob([JSON.stringify(w, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
+    const wallet = WalletStore.loadWallet();
+    if (!wallet.identity || !wallet.encryptedPrivateKey) return;
+    const fileName = `authchain-wallet-${wallet.identity.id.slice(0, 8)}.json`;
+    const blob = new Blob([JSON.stringify(wallet, null, 2)], { type: 'application/json' });
+    const anchor = document.createElement('a');
     const blobUrl = URL.createObjectURL(blob);
-    a.href = blobUrl;
-    a.download = `authchain-wallet-${(w.identity && w.identity.id.slice(0, 8)) || 'backup'}.json`;
-    a.click();
+    anchor.href = blobUrl;
+    anchor.download = fileName;
+    anchor.click();
     setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-    showNotice('Backup exported. Keep the file and your passphrase in a safe place.', 'ok');
+    wallet.settings.lastExport = {
+      fileName,
+      exportedAt: new Date().toISOString()
+    };
+    WalletStore.saveWallet(wallet);
+    renderLastWalletExport(wallet.settings.lastExport);
+    showNotice('Backup export was initiated by the browser. Keep the file and your password in a safe place.', 'ok');
   });
 
   const importInput = document.getElementById('walletImportInput');
@@ -1649,9 +1922,9 @@ SOFTWARE.</pre>
     if (!await requireWalletSession(true)) return;
     importInput.click();
   });
-  importInput.addEventListener('change', async (e) => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = '';
+  importInput.addEventListener('change', async (event) => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = '';
     if (!file) return;
     try {
       if (!await requireWalletSession(true)) return;
@@ -1669,48 +1942,48 @@ SOFTWARE.</pre>
       if (typeof WalletStore.clearSessionKeys === 'function') {
         await WalletStore.clearSessionKeys().catch(() => {});
       }
+      WalletStore.resetPassphraseFailures(normalized.identity.id);
       WalletStore.saveWallet(normalized);
       pendingAvatarDataUrl = '';
       resetCardQrDisplay();
       renderWalletView();
       showNotice('Wallet imported successfully.', 'ok');
-    } catch (err) {
-      showNotice(err.message || 'Could not import the file.', 'error');
+    } catch (error) {
+      showNotice(error.message || 'Could not import the file.', 'error');
     }
   });
 
-  let wipeArmed = false;
+  const clearWalletDialog = document.getElementById('clearWalletDialog');
+  const clearWalletDialogError = document.getElementById('clearWalletDialogError');
+  const confirmClearWalletButton = document.getElementById('btnConfirmClearWallet');
+
   document.getElementById('btnWipeWallet').addEventListener('click', async () => {
-    const btn = document.getElementById('btnWipeWallet');
+    if (!await requireWalletSession()) return;
+    clearWalletDialogError.hidden = true;
+    clearWalletDialogError.textContent = '';
+    clearWalletDialog.showModal();
+  });
+  document.getElementById('btnCloseClearWalletDialog').addEventListener('click', () => clearWalletDialog.close());
+  document.getElementById('btnCancelClearWallet').addEventListener('click', () => clearWalletDialog.close());
+
+  confirmClearWalletButton.addEventListener('click', async () => {
     if (!await requireWalletSession()) {
-      wipeArmed = false;
-      btn.textContent = 'Clear';
+      clearWalletDialog.close();
       return;
     }
-    if (!wipeArmed) {
-      wipeArmed = true;
-      btn.textContent = 'Confirm?';
-      setTimeout(() => {
-        wipeArmed = false;
-        btn.textContent = 'Clear';
-      }, 4000);
-      return;
-    }
+    confirmClearWalletButton.disabled = true;
+    clearWalletDialogError.hidden = true;
+    clearWalletDialogError.textContent = '';
     try {
-      if (!await requireWalletSession()) {
-        wipeArmed = false;
-        btn.textContent = 'Clear';
-        return;
-      }
       await WalletStore.clearStorage();
-      wipeArmed = false;
-      btn.textContent = 'Clear';
+      clearWalletDialog.close();
       showNotice('Wallet removed from this browser.', 'info');
       renderWalletView();
     } catch (error) {
-      wipeArmed = false;
-      btn.textContent = 'Clear';
-      showNotice(error.message || 'Could not clear wallet storage.', 'error');
+      clearWalletDialogError.textContent = error.message || 'Could not clear wallet storage.';
+      clearWalletDialogError.hidden = false;
+    } finally {
+      confirmClearWalletButton.disabled = false;
     }
   });
 
