@@ -202,6 +202,7 @@
     const params = new URLSearchParams(window.location.search);
     const rawMode = params.get('mode') || 'login';
     const mode = (rawMode === 'login' || rawMode === 'plugins' || rawMode === 'sign' || rawMode === 'plugin' || rawMode === 'preference' || rawMode === 'check') ? rawMode : 'login';
+    const action = params.get('action') || '';
     const requestedChatInvitePermission = params.get('enabled') === '1';
     const validatedTargetOrigin = parseStrictTargetOrigin(params.get('origin') || '');
     const safeNodeParam = WalletStore.sanitizeNodeUrl(params.get('node') || '');
@@ -268,6 +269,17 @@
      */
     function hasTrustedOpener() {
       if (!validatedTargetOrigin) return false;
+      if (action === 'chat-popout') {
+        try {
+          return Boolean(
+            window.opener &&
+            window.opener !== window &&
+            window.opener.location.origin === validatedTargetOrigin
+          );
+        } catch (_) {
+          return false;
+        }
+      }
       if (mode === 'check' && window.parent && window.parent !== window) {
         try {
           return new URL(document.referrer).origin === validatedTargetOrigin;
@@ -966,7 +978,20 @@
       }
     });
 
-    if (!failClosedIfUntrustedOrigin()) {
+    if (action === 'chat-popout') {
+      if (failClosedIfUntrustedOrigin()) {
+        // Keep the authorization page visible when the opener cannot be trusted.
+      } else {
+        try {
+          requireActiveHostAuthorization();
+          const destinationParams = new URLSearchParams(window.location.search);
+          destinationParams.delete('action');
+          window.location.replace(`./chat.html?${destinationParams.toString()}`);
+        } catch (error) {
+          replyAuthorizationError(error);
+        }
+      }
+    } else if (!failClosedIfUntrustedOrigin()) {
       if (mode === 'check') {
         try {
           requireActiveHostAuthorization();
