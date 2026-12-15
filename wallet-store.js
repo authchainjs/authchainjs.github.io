@@ -476,8 +476,10 @@
                 : []
             out.push({
                 origin,
+                nodeUrl: sanitizeNodeUrl(item.nodeUrl || ''),
                 scopes,
                 plugins,
+                status: item.status === 'revoked' ? 'revoked' : 'active',
                 updatedAt: isSafeString(item.updatedAt, 64) ? item.updatedAt : new Date().toISOString()
             })
             if (out.length >= 100) break
@@ -686,9 +688,9 @@
     }
 
     /**
-     * Find the saved authorization record for a normalized host origin.
+     * Find the saved authorization record for a normalized host origin, including revoked records.
      */
-    function getHostAuthorization(wallet, rawOrigin) {
+    function getHostAuthorizationRecord(wallet, rawOrigin) {
         const origin = sanitizeNodeUrl(rawOrigin || '')
         if (!origin) return null
         const normalized = normalizeWallet(wallet)
@@ -696,24 +698,73 @@
     }
 
     /**
-     * Persist the selected scopes and plugin keys granted to a host origin.
+     * Return a host authorization only while its status is active.
      */
-    function saveHostAuthorization(wallet, rawOrigin, scopes, pluginKeys) {
+    function getActiveHostAuthorization(wallet, rawOrigin) {
+        const record = getHostAuthorizationRecord(wallet, rawOrigin)
+        return record && record.status === 'active' ? record : null
+    }
+
+    /**
+     * Keep the existing lookup API as a record lookup for compatibility.
+     */
+    function getHostAuthorization(wallet, rawOrigin) {
+        return getHostAuthorizationRecord(wallet, rawOrigin)
+    }
+
+    /**
+     * Persist selected grants and the resolved node for a host origin.
+     * The origin is the unique key; a new approval reactivates the existing record.
+     */
+    function saveHostAuthorization(wallet, rawOrigin, rawNodeUrl, scopes, pluginKeys) {
+        if (Array.isArray(rawNodeUrl)) {
+            pluginKeys = scopes
+            scopes = rawNodeUrl
+            rawNodeUrl = ''
+        }
         const origin = sanitizeNodeUrl(rawOrigin || '')
         if (!origin) throw new Error('Invalid host origin.')
+        const nodeUrl = sanitizeNodeUrl(rawNodeUrl || '')
+        if (!nodeUrl) throw new Error('Invalid host node URL.')
         const normalized = normalizeWallet(wallet)
         const authorization = {
             origin,
+            nodeUrl,
             scopes: Array.isArray(scopes)
                 ? Array.from(new Set(scopes.filter(scope => ALLOWED_SCOPES.has(scope))))
                 : [],
             plugins: Array.isArray(pluginKeys)
                 ? Array.from(new Set(pluginKeys.filter(key => typeof key === 'string' && /^[A-Za-z0-9._:@/-]{1,160}$/.test(key))))
                 : [],
+            status: 'active',
             updatedAt: new Date().toISOString()
         }
         const hostAuthorizations = normalized.hostAuthorizations.filter(item => item.origin !== origin)
         hostAuthorizations.push(authorization)
+        return saveWallet({ ...normalized, hostAuthorizations })
+    }
+
+    /**
+     * Revoke a host without deleting its origin record.
+     */
+    function revokeHostAuthorization(wallet, rawOrigin) {
+        const origin = sanitizeNodeUrl(rawOrigin || '')
+        if (!origin) throw new Error('Invalid host origin.')
+        const normalized = normalizeWallet(wallet)
+        let found = false
+        const hostAuthorizations = normalized.hostAuthorizations.map(item => {
+            if (item.origin !== origin) return item
+            found = true
+            return {
+                ...item,
+                nodeUrl: '',
+                scopes: [],
+                plugins: [],
+                status: 'revoked',
+                updatedAt: new Date().toISOString()
+            }
+        })
+        if (!found) throw new Error('Host authorization record was not found.')
         return saveWallet({ ...normalized, hostAuthorizations })
     }
 
@@ -2269,7 +2320,10 @@
         createEmptyWallet,
         normalizeWallet,
         getHostAuthorization,
+        getHostAuthorizationRecord,
+        getActiveHostAuthorization,
         saveHostAuthorization,
+        revokeHostAuthorization,
         resolveNodeUrl,
         filterProfileByScopes,
         buildSignedProfilePackage,
