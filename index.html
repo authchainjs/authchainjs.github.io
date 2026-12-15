@@ -1763,12 +1763,9 @@ SOFTWARE.</pre>
     newWalletPassphraseError.textContent = '';
     confirmWalletPassphraseError.hidden = true;
     confirmWalletPassphraseError.textContent = '';
-    document.getElementById('btnToggleCurrentWalletPass').click();
-    document.getElementById('btnToggleNewWalletPass').setAttribute('aria-pressed', 'false');
-    document.getElementById('btnToggleConfirmWalletPass').setAttribute('aria-pressed', 'false');
-    [currentWalletPassphrase, newWalletPassphrase, confirmWalletPassphrase].forEach(input => {
-      input.type = 'password';
-    });
+    resetCurrentWalletPassVisibility();
+    resetNewWalletPassVisibility();
+    resetConfirmWalletPassVisibility();
   }
 
   function setSettingsFieldError(element, message) {
@@ -1805,9 +1802,18 @@ SOFTWARE.</pre>
     sessionDurationValue.textContent = `${hours} hours`;
   });
 
-  wirePasswordEye(currentWalletPassphrase, document.getElementById('btnToggleCurrentWalletPass'));
-  wirePasswordEye(newWalletPassphrase, document.getElementById('btnToggleNewWalletPass'));
-  wirePasswordEye(confirmWalletPassphrase, document.getElementById('btnToggleConfirmWalletPass'));
+  const resetCurrentWalletPassVisibility = wirePasswordEye(
+    currentWalletPassphrase,
+    document.getElementById('btnToggleCurrentWalletPass')
+  );
+  const resetNewWalletPassVisibility = wirePasswordEye(
+    newWalletPassphrase,
+    document.getElementById('btnToggleNewWalletPass')
+  );
+  const resetConfirmWalletPassVisibility = wirePasswordEye(
+    confirmWalletPassphrase,
+    document.getElementById('btnToggleConfirmWalletPass')
+  );
 
   verifyCurrentWalletPassphraseButton.addEventListener('click', async () => {
     if (!await requireWalletSession()) return;
@@ -1853,17 +1859,18 @@ SOFTWARE.</pre>
     if (!currentPassphraseVerified || !await requireWalletSession()) return;
     const newPass = newWalletPassphrase.value;
     const confirmPass = confirmWalletPassphrase.value;
+    if (!newPass) {
+      setSettingsFieldError(newWalletPassphraseError, '');
+      setSettingsFieldError(confirmWalletPassphraseError, 'Enter the new password above first.');
+      newWalletPassphrase.focus();
+      return;
+    }
     if (!WalletStore.isValidPassphrase(newPass)) {
       setSettingsFieldError(newWalletPassphraseError, 'Use at least 4 characters and do not include spaces.');
       newWalletPassphrase.focus();
       return;
     }
     setSettingsFieldError(newWalletPassphraseError, '');
-    if (!newPass) {
-      setSettingsFieldError(confirmWalletPassphraseError, 'Enter the new password above first.');
-      newWalletPassphrase.focus();
-      return;
-    }
     if (!confirmPass || confirmPass !== newPass) {
       setSettingsFieldError(confirmWalletPassphraseError, confirmPass
         ? 'The passwords do not match.'
