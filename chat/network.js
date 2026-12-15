@@ -41,7 +41,8 @@ import {
   syncPresenceButton,
   syncSelfStatusUI,
   unreadCountByPeer,
-  isSelfConversation
+  isSelfConversation,
+  initialTargetId
 } from './state.js';
 import {
   applyOutgoingReadReceipts,
