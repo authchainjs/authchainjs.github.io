@@ -37,7 +37,8 @@ import {
   syncComposerActionButtons,
   threadHasMoreByPeer,
   unreadCountByPeer,
-  isSelfConversation
+  isSelfConversation,
+  validatedHostOrigin
 } from './state.js';
 import {
   decryptMessageFromStorage,
@@ -1308,6 +1309,12 @@ export function selectPeer(id) {
   }
   state.activePeerId = nextPeerId;
   state.renderedPeerId = null;
+  if (window.parent !== window && validatedHostOrigin) {
+    window.parent.postMessage({
+      type: 'AUTHCHAIN_CHAT_ACTIVE_PEER',
+      peerId: nextPeerId
+    }, validatedHostOrigin);
+  }
   syncCallButtons();
   document.getElementById('chatWorkspace').setAttribute('data-mobile-view', 'thread');
   renderContactsSidebar();
