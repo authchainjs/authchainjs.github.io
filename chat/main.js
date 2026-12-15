@@ -232,10 +232,7 @@ function reportEmbeddedHostAuthorization(wallet = null) {
 }
 
 async function bootMessenger({ skipEmbedCheck = false } = {}) {
-  const localWallet = WalletStore.loadWallet();
-  const hasLocalWallet = Boolean(localWallet.identity && localWallet.encryptedPrivateKey);
-
-  if (!skipEmbedCheck && isExplicitEmbed && !hasLocalWallet && isCrossOriginEmbedded()) {
+  if (!skipEmbedCheck && isExplicitEmbed && isCrossOriginEmbedded()) {
     let silentGranted = false;
     let shouldTrySilentAccess = false;
 
