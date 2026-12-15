@@ -326,6 +326,7 @@ document.getElementById('unlockForm').addEventListener('submit', async (ev) => {
   showUnlockNotice('Connecting...', 'info');
   try {
     const bundle = await AuthChainClient.unlockKeyBundle(state.wallet.encryptedPrivateKey, pass);
+    WalletStore.resetPassphraseFailures(state.wallet.identity.id);
     passEl.value = '';
     if (typeof WalletStore.saveSessionKeys === 'function') {
       await WalletStore.saveSessionKeys(state.wallet.identity.id, bundle).catch(() => {});
