@@ -862,11 +862,26 @@
     flex-direction: column;
   }
   .wallet-app .plugin-item-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .wallet-app .plugin-item-actions .plugin-action-btn {
+    min-height: 30px;
+    padding: 5px 7px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .wallet-app .plugin-item-actions .plugin-permissions-btn {
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
   }
   .wallet-app .plugin-item-actions .btn {
-    width: 100%;
+    width: auto;
   }
 }
 
