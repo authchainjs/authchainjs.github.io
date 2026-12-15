@@ -235,54 +235,13 @@
     let resolvedAuthorizationNode = '';
 
     /**
-     * Serialize diagnostic values, including complete Error properties and nested objects.
-     */
-    function formatAuthorizationDebugValue(value) {
-      try {
-        const seen = new WeakSet();
-        const serialized = JSON.stringify(value, (key, item) => {
-          if (item instanceof Error) {
-            const details = {};
-            Object.getOwnPropertyNames(item).forEach(name => {
-              details[name] = item[name];
-            });
-            return details;
-          }
-          if (typeof item === 'object' && item !== null) {
-            if (seen.has(item)) return '[Circular]';
-            seen.add(item);
-          }
-          if (typeof item === 'bigint') return item.toString() + 'n';
-          return item;
-        }, 2);
-        return serialized === undefined ? String(value) : serialized;
-      } catch (error) {
-        return String(value) + '\n[Serialization error] ' + String(error);
-      }
-    }
-
-    function authorizationDebug(label, value) {
-      alert('[WALLET CHECK DEBUG] ' + label +
-        (value === undefined ? '' : '\n' + formatAuthorizationDebugValue(value)));
-    }
-
-    /**
      * Require a current authorization for operations using an existing host session.
      */
     function requireActiveHostAuthorization() {
-      authorizationDebug('Etapa 05: entrando em requireActiveHostAuthorization().', {
-        validatedTargetOrigin,
-        mode,
-        action
-      });
       const record = WalletStore.getHostAuthorizationRecord(
         WalletStore.loadWallet(),
         validatedTargetOrigin
       );
-      authorizationDebug('Etapa 06: registro de autorização encontrado na carteira.', record || {
-        record: null,
-        walletLoaded: Boolean(WalletStore.loadWallet())
-      });
       if (!record || record.status !== 'active') {
         const error = new Error(record && record.status === 'revoked'
           ? 'This host authorization has been revoked. Sign in again to request new permissions.'
@@ -299,16 +258,9 @@
      * Send a structured authorization error to the requesting SDK.
      */
     function replyAuthorizationError(error) {
-      authorizationDebug('ERRO: replyAuthorizationError() recebeu:', error);
       const code = error && error.code ? error.code : 'AUTHORIZATION_ERROR';
       const message = error && error.message ? error.message : 'The host authorization could not be verified.';
-      const sent = replyToOpener({ type: 'AUTHCHAIN_ERROR', code, error: message, details: error });
-      authorizationDebug('Resposta de erro preparada/enviada.', {
-        sent,
-        code,
-        message,
-        details: error
-      });
+      replyToOpener({ type: 'AUTHCHAIN_ERROR', code, error: message });
       showMsg(message, 'error');
     }
 
@@ -316,27 +268,9 @@
      * Return whether this request has a valid same-origin parent frame or popup opener.
      */
     function hasTrustedOpener() {
-      if (mode === 'check') {
-        authorizationDebug('Etapa 04: hasTrustedOpener() avaliando contexto.', {
-          validatedTargetOrigin,
-          documentReferrer: document.referrer,
-          referrerOrigin: (() => {
-            try { return new URL(document.referrer).origin; } catch (error) { return null; }
-          })(),
-          parentIsSelf: window.parent === window,
-          openerExists: Boolean(window.opener && window.opener !== window)
-        });
-      }
       if (!validatedTargetOrigin) return false;
       if (action === 'chat-popout') {
         if (!window.opener || window.opener === window) return false;
-        try {
-          return new URL(document.referrer).origin === validatedTargetOrigin;
-        } catch (_) {
-          return false;
-        }
-      }
-      if (mode === 'check' && window.parent && window.parent !== window) {
         try {
           return new URL(document.referrer).origin === validatedTargetOrigin;
         } catch (_) {
@@ -350,21 +284,8 @@
      * Send a response to the requesting SDK window using the validated host origin.
      */
     function replyToOpener(payload) {
-      authorizationDebug('Etapa 08: replyToOpener() recebeu payload.', payload);
-      if (!hasTrustedOpener()) {
-        authorizationDebug('Envio cancelado: hasTrustedOpener() retornou false.');
-        return false;
-      }
-      const target = mode === 'check' && window.parent && window.parent !== window
-        ? window.parent
-        : window.opener;
-      authorizationDebug('Enviando postMessage para o solicitante.', {
-        target: mode === 'check' ? 'window.parent' : 'window.opener',
-        targetOrigin: validatedTargetOrigin,
-        payload
-      });
-      target.postMessage(payload, validatedTargetOrigin);
-      authorizationDebug('postMessage executado sem lançar exceção.');
+      if (!hasTrustedOpener()) return false;
+      window.opener.postMessage(payload, validatedTargetOrigin);
       return true;
     }
 
@@ -372,21 +293,7 @@
      * Disable privileged actions and display an error when the popup cannot verify its opener.
      */
     function failClosedIfUntrustedOrigin() {
-      authorizationDebug('Etapa 03: failClosedIfUntrustedOrigin() iniciado.', {
-        mode,
-        action,
-        validatedTargetOrigin
-      });
-      if (hasTrustedOpener()) {
-        authorizationDebug('Etapa 04b: origem/contexto considerado confiável.');
-        return false;
-      }
-      authorizationDebug('BLOQUEIO: origem/contexto não considerado confiável.', {
-        validatedTargetOrigin,
-        documentReferrer: document.referrer,
-        mode,
-        action
-      });
+      if (hasTrustedOpener()) return false;
       showMsg('The requesting window origin is missing or invalid. Close this window and try again from the originating website.', 'error');
       ['btnOnboardCreate', 'btnApproveLogin', 'btnApproveSign', 'btnApprovePlugin', 'btnApprovePreference'].forEach(id => {
         const el = document.getElementById(id);
@@ -1073,32 +980,15 @@
       }
     } else if (!failClosedIfUntrustedOrigin()) {
       if (mode === 'check') {
-        authorizationDebug('Etapa 02: auth.html entrou no fluxo mode=check.', {
-          href: window.location.href,
-          referrer: document.referrer,
-          parentIsSelf: window.parent === window
-        });
-        (async () => {
-          try {
-            authorizationDebug('Etapa 04c: iniciando verificação da autorização na carteira.');
-            // Host authorization is checked independently of the browser's
-            // third-party storage-access permission. Do not block this check here.
-
-            const authorizationRecord = requireActiveHostAuthorization();
-            authorizationDebug('Etapa 07b: preparando resposta positiva ao SDK.', {
-              active: true,
-              status: authorizationRecord.status
-            });
-            const replySent = replyToOpener({ type: 'AUTHCHAIN_AUTHORIZATION_CHECK_RESULT', active: true });
-            authorizationDebug('Etapa 08b: resultado de replyToOpener().', { replySent });
-          } catch (error) {
-            authorizationDebug('CATCH do fluxo mode=check: objeto de erro completo.', error);
-            replyAuthorizationError(error);
-            if (error && error.code !== 'AUTHCHAIN_CHECK_UNAVAILABLE') {
-              window.setTimeout(() => window.close(), 150);
-            }
+        try {
+          requireActiveHostAuthorization();
+          replyToOpener({ type: 'AUTHCHAIN_AUTHORIZATION_CHECK_RESULT', active: true });
+        } catch (error) {
+          replyAuthorizationError(error);
+          if (error && error.code !== 'AUTHCHAIN_CHECK_UNAVAILABLE') {
+            window.setTimeout(() => window.close(), 150);
           }
-        })();
+        }
       } else {
         showModeView();
         replyToOpener({ type: 'AUTHCHAIN_POPUP_READY' });
