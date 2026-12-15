@@ -724,9 +724,9 @@
         }
         const origin = sanitizeNodeUrl(rawOrigin || '')
         if (!origin) throw new Error('Invalid host origin.')
-        const nodeUrl = sanitizeNodeUrl(rawNodeUrl || '')
-        if (!nodeUrl) throw new Error('Invalid host node URL.')
         const normalized = normalizeWallet(wallet)
+        const nodeUrl = sanitizeNodeUrl(rawNodeUrl || normalized.nodes[0] || '')
+        if (!nodeUrl) throw new Error('Invalid host node URL.')
         const authorization = {
             origin,
             nodeUrl,
