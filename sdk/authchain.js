@@ -3587,6 +3587,15 @@
                     return state.chatOpenPromise
                 }
 
+                if (!state.session) {
+                    loadSession()
+                }
+                if (!state.session) {
+                    const error = new Error('An active AuthChainJS session is required before opening the messenger.')
+                    error.code = 'AUTHCHAIN_SESSION_REQUIRED'
+                    return Promise.reject(error)
+                }
+
                 const usePopup = Boolean(
                     (opts && opts.popup === true) ||
                     typeof document === 'undefined' ||
