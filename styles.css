@@ -2330,6 +2330,11 @@ body {
       accent-color: #0f766e;
       cursor: pointer;
     }
+    .plugin-choice-card .shared-plugin-checkbox:focus,
+    .plugin-choice-card .shared-plugin-checkbox:focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
     .plugin-choice-card .shared-plugin-checkbox:disabled {
       cursor: not-allowed;
     }
