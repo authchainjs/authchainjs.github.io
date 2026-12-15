@@ -198,6 +198,13 @@
           </div>
         </article>
 
+        <div class="identity-card-print-action">
+          <button type="button" id="btnPrintIdentityCard" class="btn btn-primary">
+            <svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+            <span>Print identity card</span>
+          </button>
+        </div>
+
         <section class="identity-hub" aria-labelledby="identityHubTitle">
           <div class="identity-hub-heading">
             <span class="identity-hub-eyebrow">SOVEREIGN IDENTITY</span>
@@ -1771,6 +1778,233 @@ SOFTWARE.</pre>
     if (e.target !== activeCard || (e.key !== 'Enter' && e.key !== ' ')) return;
     e.preventDefault();
     flipActiveCard();
+  });
+
+  /**
+   * Open a print-ready A4 document containing the vertical front and back
+   * of the active identity card at its exact physical dimensions.
+   */
+  document.getElementById('btnPrintIdentityCard').addEventListener('click', async () => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      showNotice('Allow pop-ups to print the identity card.', 'error');
+      return;
+    }
+
+    try {
+      const wallet = WalletStore.loadWallet();
+      const identityId = String(wallet.identity && wallet.identity.id || '').trim().toLowerCase();
+      if (!WalletStore.isValidHexId(identityId)) {
+        printWindow.close();
+        showNotice('No active identity is available to print.', 'error');
+        return;
+      }
+
+      let cardPayload = await WalletStore.getCardPayload();
+      if (!cardPayload || !cardPayload.payload || cardPayload.payload.identityId !== identityId
+          || typeof cardPayload.dataUrl !== 'string') {
+        await ensureIdentityCardBackPayload(wallet);
+        cardPayload = await WalletStore.getCardPayload();
+      }
+      if (!cardPayload || !cardPayload.payload || cardPayload.payload.identityId !== identityId
+          || typeof cardPayload.dataUrl !== 'string') {
+        throw new Error('The signed identity QR code is not available. Unlock the wallet and try again.');
+      }
+
+      const alias = WalletStore.cleanText(wallet.profile && wallet.profile.nickname, 80) || 'Sovereign identity';
+      const avatar = WalletStore.sanitizeAvatarUrl(wallet.profile && wallet.profile.avatar || '');
+      const avatarUrl = new URL(avatar || './assets/wallet-avatar.svg', window.location.href).href;
+      const logoUrl = new URL('./assets/authchainjs.webp', window.location.href).href;
+      const createdAt = document.getElementById('walletCreatedAt').textContent.trim();
+      const formattedId = formatCardId(identityId);
+      const escapeHtml = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      })[char]);
+
+      if (!avatar) {
+        showNotice('This card has no avatar. You can add one to personalize the printed card.', 'error');
+      }
+
+      const documentHtml = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AuthChainJS identity card</title>
+<base href="${escapeHtml(window.location.href)}">
+<style>
+  @page { size: A4 portrait; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #fff; color: #17212b; font-family: Arial, Helvetica, sans-serif; }
+  .print-page {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 210mm;
+    height: 297mm;
+    margin: 0 auto;
+    page-break-after: always;
+    break-after: page;
+    overflow: hidden;
+  }
+  .print-page:last-child { page-break-after: auto; break-after: auto; }
+  .cut-area {
+    position: relative;
+    width: 57.98mm;
+    height: 89.60mm;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0.2mm dashed #8b9299;
+  }
+  .card {
+    position: relative;
+    width: 53.98mm;
+    height: 85.60mm;
+    overflow: hidden;
+    border: 0.25mm solid #d7e0df;
+    border-radius: 1.5mm;
+    background: linear-gradient(145deg, #fff 0%, #f2f7f6 58%, #e4eeec 100%);
+    color: #17212b;
+  }
+  .front {
+    padding: 4.2mm 4mm 3.8mm;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .front-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1.8mm;
+    color: #52616b;
+    font-size: 2.45mm;
+    font-weight: 700;
+    letter-spacing: 0.12mm;
+    white-space: nowrap;
+  }
+  .front-head img { width: 7mm; height: 7mm; object-fit: contain; }
+  .avatar {
+    width: 27mm;
+    height: 27mm;
+    margin-top: 5mm;
+    border: 0.6mm solid #fff;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #e5e9ee;
+    box-shadow: 0 0 0 0.3mm #d7e0df;
+  }
+  .alias {
+    width: 100%;
+    margin-top: 4mm;
+    font-size: 4.2mm;
+    line-height: 1.15;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .front-foot {
+    width: 100%;
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.8mm;
+    text-align: center;
+  }
+  .created { font-size: 2.8mm; color: #64727c; }
+  .identity-id {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 2.65mm;
+    letter-spacing: 0.08mm;
+    overflow-wrap: anywhere;
+  }
+  .back {
+    padding: 5mm 4mm;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    text-align: center;
+  }
+  .back-head { display: flex; flex-direction: column; gap: 1.8mm; }
+  .back-eyebrow { font-size: 2.6mm; font-weight: 700; letter-spacing: 0.65mm; color: #52616b; }
+  .back-title { font-size: 3.5mm; font-weight: 700; color: #17212b; }
+  .back-qr {
+    display: block;
+    width: 39mm;
+    height: 39mm;
+    object-fit: contain;
+    background: #fff;
+    image-rendering: pixelated;
+  }
+  .back-foot { font-size: 2.5mm; color: #64727c; }
+  .screen-note { margin: 12px auto; max-width: 560px; padding: 10px 14px; font: 14px Arial, sans-serif; color: #46515b; text-align: center; }
+  @media print {
+    html, body { width: 210mm; height: auto; }
+    .screen-note { display: none; }
+    .print-page { margin: 0; }
+  }
+  @media screen {
+    body { background: #e9edf0; }
+    .print-page { margin: 12px auto; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.12); }
+  }
+</style>
+</head>
+<body>
+<div class="screen-note">Print the two A4 pages at 100% scale. Cut along the dashed outline, then place the two sides back-to-back.</div>
+<section class="print-page">
+  <div class="cut-area">
+    <article class="card front">
+      <div class="front-head"><span>Your Sovereign Identity</span><img src="${escapeHtml(logoUrl)}" alt="AuthChainJS"></div>
+      <img class="avatar" src="${escapeHtml(avatarUrl)}" alt="Identity avatar">
+      <div class="alias">${escapeHtml(alias)}</div>
+      <div class="front-foot">
+        <div class="created">${escapeHtml(createdAt || 'Date unavailable')}</div>
+        <div class="identity-id">${escapeHtml(formattedId)}</div>
+      </div>
+    </article>
+  </div>
+</section>
+<section class="print-page">
+  <div class="cut-area">
+    <article class="card back">
+      <div class="back-head">
+        <span class="back-eyebrow">AUTHCHAINJS</span>
+        <span class="back-title">Sovereign identity</span>
+      </div>
+      <img class="back-qr" src="${escapeHtml(cardPayload.dataUrl)}" alt="Signed identity QR code">
+      <div class="back-foot">Digitally signed identity payload</div>
+    </article>
+  </div>
+</section>
+</body>
+</html>`;
+
+      printWindow.document.open();
+      printWindow.document.write(documentHtml);
+      printWindow.document.close();
+
+      await Promise.all(Array.from(printWindow.document.images).map((image) => {
+        if (typeof image.decode === 'function') return image.decode().catch(() => {});
+        if (image.complete) return Promise.resolve();
+        return new Promise((resolve) => {
+          image.onload = resolve;
+          image.onerror = resolve;
+        });
+      }));
+      printWindow.focus();
+      window.setTimeout(() => printWindow.print(), 250);
+    } catch (error) {
+      printWindow.close();
+      showNotice(error && error.message ? error.message : 'Could not prepare the identity card for printing.', 'error');
+    }
   });
 
   document.getElementById('createWalletForm').addEventListener('submit', async (ev) => {
