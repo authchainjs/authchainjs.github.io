@@ -257,13 +257,13 @@
         }, 2);
         return serialized === undefined ? String(value) : serialized;
       } catch (error) {
-        return String(value) + '\\n[Serialization error] ' + String(error);
+        return String(value) + '\n[Serialization error] ' + String(error);
       }
     }
 
     function authorizationDebug(label, value) {
       alert('[WALLET CHECK DEBUG] ' + label +
-        (value === undefined ? '' : '\\n' + formatAuthorizationDebugValue(value)));
+        (value === undefined ? '' : '\n' + formatAuthorizationDebugValue(value)));
     }
 
     /**
