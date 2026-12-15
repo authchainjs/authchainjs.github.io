@@ -275,6 +275,13 @@
      * @returns {Promise<object>} Key pair, JWK values, public coordinates, and optional encrypted private-key record.
 */
     static async generateKeyPair({ passphrase = null, iterations = 300000 } = {}) {
+            if (passphrase !== null && (
+                typeof passphrase !== 'string'
+                || passphrase.length < 4
+                || /\s/.test(passphrase)
+            )) {
+                throw new Error('The passphrase must contain at least 4 characters and no spaces.')
+            }
             const crypto = getCrypto()
             const keyPair = await crypto.subtle.generateKey(
                 { name: 'ECDSA', namedCurve: 'P-256' },
@@ -323,6 +330,9 @@
      * @throws {Error} If decryption or key import fails.
 */
     static async unlockKeyBundle(encryptedPrivateKey, passphrase) {
+            if (typeof passphrase !== 'string' || passphrase.length < 4 || /\s/.test(passphrase)) {
+                throw new Error('The passphrase must contain at least 4 characters and no spaces.')
+            }
             const crypto = getCrypto()
             const salt = base64UrlToUint8Array(encryptedPrivateKey.salt)
             const iv = base64UrlToUint8Array(encryptedPrivateKey.iv)
