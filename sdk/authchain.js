@@ -3526,6 +3526,18 @@
                     return state.chatOpenPromise
                 }
 
+                const isFirefox = typeof navigator !== 'undefined'
+                    && /(?:Firefox|FxiOS)\//i.test(navigator.userAgent || '')
+                if (isFirefox) {
+                    const chatWindow = window.open(`${state.portalUrl}/chat.html`, '_blank')
+                    if (!chatWindow) {
+                        const error = new Error('The browser could not open the messenger tab.')
+                        error.code = 'AUTHCHAIN_POPUP_BLOCKED'
+                        return Promise.reject(error)
+                    }
+                    return Promise.resolve(chatWindow)
+                }
+
                 if (!state.session) {
                     loadSession()
                 }
