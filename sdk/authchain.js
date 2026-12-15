@@ -2983,6 +2983,13 @@
                 const msg = event.data
                 if (!msg || typeof msg !== 'object') return
 
+                if (msg.type === 'AUTHCHAIN_CHAT_ACTIVE_PEER' && fromWidget) {
+                    const peerId = typeof msg.peerId === 'string' ? msg.peerId.trim() : ''
+                    state.chatWidgetTargetId = /^[0-9a-f]{64}$/i.test(peerId)
+                        ? peerId.toLowerCase()
+                        : ''
+                    return
+                }
                 if (msg.type === 'AUTHCHAIN_CHAT_UNREAD') {
                     setUnreadCount(msg.unreadCount)
                     return
