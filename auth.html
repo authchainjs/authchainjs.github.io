@@ -273,8 +273,9 @@
         if (!window.opener || window.opener === window) return false;
         try {
           const referrer = new URL(document.referrer);
-          if (referrer.origin !== window.location.origin) return false;
+          if (referrer.origin === validatedTargetOrigin) return true;
 
+          if (referrer.origin !== window.location.origin) return false;
           const openerUrl = new URL(window.opener.location.href);
           if (openerUrl.origin !== window.location.origin) return false;
           if (openerUrl.pathname !== new URL('./chat.html', window.location.href).pathname) return false;
