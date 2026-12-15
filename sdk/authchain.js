@@ -3031,7 +3031,7 @@
                 query.set('to', cleanTarget)
             }
             const authUrl = `${state.portalUrl}/auth.html?${query.toString()}`
-            const popup = window.open(authUrl, 'authchain_messenger')
+            const popup = window.open(authUrl, 'authchain_messenger_popout')
             if (popup) {
                 state.chatPopupWindow = popup
                 const portalOrigin = new URL(state.portalUrl, window.location.href).origin
