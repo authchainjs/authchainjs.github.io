@@ -1472,7 +1472,8 @@ SOFTWARE.</pre>
       if (!data || (data.type !== 'session-locked' && data.type !== 'session-unlocked')) return;
       const wallet = WalletStore.loadWallet();
       const identityId = String(wallet.identity && wallet.identity.id || '').trim().toLowerCase();
-      if (!identityId || data.identityId !== identityId) return;
+      if (identityId && data.identityId !== identityId) return;
+      if (!identityId && data.type !== 'session-locked') return;
       renderWalletView();
     });
   }
