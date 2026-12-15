@@ -1839,7 +1839,15 @@ SOFTWARE.</pre>
 <style>
   @page { size: A4 portrait; margin: 0; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: #fff; color: #17212b; font-family: Arial, Helvetica, sans-serif; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #fff;
+    color: #17212b;
+    font-family: Arial, Helvetica, sans-serif;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
   .print-page {
     position: relative;
     display: flex;
@@ -1877,8 +1885,11 @@ SOFTWARE.</pre>
     overflow: hidden;
     border: 0.25mm solid #d7e0df;
     border-radius: 1.5mm;
-    background: linear-gradient(145deg, #fff 0%, #f2f7f6 58%, #e4eeec 100%);
+    background-color: #e4eeec;
+    background-image: linear-gradient(145deg, #fff 0%, #f2f7f6 58%, #e4eeec 100%);
     color: #17212b;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
   .front {
     padding: 4.2mm 4mm 3.8mm;
