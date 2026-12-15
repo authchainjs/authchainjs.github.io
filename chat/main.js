@@ -191,6 +191,46 @@ function showEmbedAccessPrompt(canRequestAccess) {
   }
 }
 
+function reportEmbeddedHostAuthorization(wallet = null) {
+  if (!isExplicitEmbed || isBackgroundMode || !validatedHostOrigin || window.parent === window) {
+    return;
+  }
+
+  let result = {
+    type: 'AUTHCHAIN_CHAT_AUTHORIZATION_RESULT',
+    active: false,
+    code: 'AUTHCHAIN_CHECK_UNAVAILABLE',
+    error: 'The wallet authorization could not be verified because wallet storage is unavailable.'
+  };
+
+  try {
+    const currentWallet = wallet || WalletStore.loadWallet();
+    if (currentWallet && currentWallet.identity && currentWallet.encryptedPrivateKey) {
+      const record = WalletStore.getHostAuthorizationRecord(currentWallet, validatedHostOrigin);
+      if (record && record.status === 'active') {
+        result = {
+          type: 'AUTHCHAIN_CHAT_AUTHORIZATION_RESULT',
+          active: true
+        };
+      } else {
+        const revoked = Boolean(record && record.status === 'revoked');
+        result = {
+          type: 'AUTHCHAIN_CHAT_AUTHORIZATION_RESULT',
+          active: false,
+          code: revoked ? 'HOST_REVOKED' : 'HOST_NOT_AUTHORIZED',
+          error: revoked
+            ? 'This host authorization has been revoked. Sign in again to request new permissions.'
+            : 'This host has not been authorized by this wallet.'
+        };
+      }
+    }
+  } catch (_) {}
+
+  try {
+    window.parent.postMessage(result, validatedHostOrigin);
+  } catch (_) {}
+}
+
 async function bootMessenger({ skipEmbedCheck = false } = {}) {
   const localWallet = WalletStore.loadWallet();
   const hasLocalWallet = Boolean(localWallet.identity && localWallet.encryptedPrivateKey);
@@ -239,6 +279,7 @@ async function bootMessenger({ skipEmbedCheck = false } = {}) {
   }
 
   state.wallet = WalletStore.loadWallet();
+  reportEmbeddedHostAuthorization(state.wallet);
   if (!state.wallet.identity || !state.wallet.encryptedPrivateKey) {
     if (isBackgroundMode) {
       notifyBackgroundUnavailable();
@@ -309,6 +350,10 @@ if (validatedHostOrigin) {
     if (event.origin !== validatedHostOrigin || (event.source !== window.parent && event.source !== window.opener)) return;
     const msg = event.data;
     if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'AUTHCHAIN_VERIFY_HOST_AUTHORIZATION') {
+      reportEmbeddedHostAuthorization();
+      return;
+    }
     if (msg.type === 'AUTHCHAIN_SELECT_PEER' && WalletStore.isValidHexId(msg.peerId)) {
       const targetId = msg.peerId.toLowerCase();
       state.activePeerId = targetId;
