@@ -2038,6 +2038,7 @@
             chatMsgListener: null,
             autoConnectUnread: true,
             unreadCount: 0,
+            pluginMode: 'embedded',
             listeners: new Set(),
             unreadListeners: new Set()
         }
@@ -2216,6 +2217,34 @@
                     })
             }
             return pluggedingSdkPromise
+        }
+
+        /**
+         * Open an authorized plugin by its session key, keeping Pluggeding private to the Wallet SDK.
+         */
+        async function openAuthorizedPlugin(pluginId) {
+            if (typeof pluginId !== 'string' || !pluginId.trim()) {
+                throw new TypeError('A valid plugin ID is required.')
+            }
+            const session = state.session || loadSession()
+            if (!session) {
+                const error = new Error('An active AuthChainJS session is required before opening a plugin.')
+                error.code = 'AUTHCHAIN_SESSION_REQUIRED'
+                throw error
+            }
+            const plugin = (Array.isArray(session.plugins) ? session.plugins : [])
+                .find(item => item && item.key === pluginId)
+            if (!plugin || !plugin.manifest || typeof plugin.manifest !== 'object' || Array.isArray(plugin.manifest)) {
+                const error = new Error('The requested plugin is not authorized for this website.')
+                error.code = 'AUTHCHAIN_PLUGIN_NOT_AUTHORIZED'
+                throw error
+            }
+            const sdk = await getPluggedingSdk()
+            return sdk.openPlugin({
+                key: plugin.key,
+                manifest: plugin.manifest,
+                granted: Array.isArray(plugin.granted) ? plugin.granted : []
+            })
         }
 
         /**
@@ -2450,7 +2479,7 @@
                   ${profile.bio ? `<div class="row" style="color:#475569;">${escapeHtml(profile.bio)}</div>` : ''}
                   ${linkEntries.length ? `<div class="links">${linkEntries.map(([k, v]) => `<a href="${escapeHtml(v)}" target="_blank" rel="noopener noreferrer">${escapeHtml(k)}</a>`).join('')}</div>` : '<div class="row" style="color:#64748b;">Identity verified on the blockchain</div>'}
                 </div>
-                ${pluginMarkup}
+                ${state.pluginMode === 'embedded' ? pluginMarkup : ''}
                 ${chatInviteMarkup}
                 <div class="actions">
                   <button type="button" class="primary" id="btnOpenChat">
@@ -2478,12 +2507,7 @@
                     button.disabled = true
                     if (feedback) feedback.textContent = 'Opening plugin...'
                     try {
-                        const sdk = await getPluggedingSdk()
-                        await sdk.openPlugin({
-                            key: plugin.key,
-                            manifest: plugin.manifest,
-                            granted: Array.isArray(plugin.granted) ? plugin.granted : []
-                        })
+                        await openAuthorizedPlugin(plugin.key)
                         closePopover()
                     } catch (error) {
                         if (feedback) feedback.textContent = error?.message || 'Could not open the plugin.'
@@ -2577,20 +2601,23 @@
                 })
             })
 
-            shadow.getElementById('btnManagePlugins').addEventListener('click', async (event) => {
-                const button = event.currentTarget
-                const feedback = shadow.getElementById('pluginFeedback')
-                button.disabled = true
-                if (feedback) feedback.textContent = 'Opening wallet authorization...'
-                try {
-                    await AuthChain.managePlugins()
-                    closePopover()
-                    openPopover()
-                } catch (error) {
-                    if (feedback) feedback.textContent = error?.message || 'Could not update authorized plugins.'
-                    button.disabled = false
-                }
-            })
+            const managePluginsButton = shadow.getElementById('btnManagePlugins')
+            if (managePluginsButton) {
+                managePluginsButton.addEventListener('click', async (event) => {
+                    const button = event.currentTarget
+                    const feedback = shadow.getElementById('pluginFeedback')
+                    button.disabled = true
+                    if (feedback) feedback.textContent = 'Opening wallet authorization...'
+                    try {
+                        await AuthChain.managePlugins()
+                        closePopover()
+                        openPopover()
+                    } catch (error) {
+                        if (feedback) feedback.textContent = error?.message || 'Could not update authorized plugins.'
+                        button.disabled = false
+                    }
+                })
+            }
 
             shadow.getElementById('allowHostChatInvite').addEventListener('change', async (event) => {
                 const toggle = event.currentTarget
@@ -3324,6 +3351,7 @@
              * @param {string[]} [options.nodes] - Preferred AuthChainJS node URLs.
              * @param {string} [options.serverUrl] - Legacy single-node option used when nodes is not supplied.
              * @param {string[]} [options.scopes] - Profile scopes requested during login.
+             * @param {'embedded'|'headless'} [options.pluginMode='embedded'] - Whether the Wallet renders its plugin list or leaves plugin presentation to the host.
              * @param {string} [options.storageKey] - localStorage key used for the host session.
              * @param {string|Element} [options.target] - Selector or element that opens the identity popover.
              * @param {(session: object|null) => void} [options.onAuthChange] - Callback invoked with the current session.
@@ -3331,6 +3359,7 @@
              */
             init(options = {}) {
                 state.activeNodeUrl = null
+                state.pluginMode = options.pluginMode === 'headless' ? 'headless' : 'embedded'
                 if (options.portalUrl) {
                     state.portalUrl = String(options.portalUrl).replace(/\/+$/, '')
                 }
@@ -3398,6 +3427,19 @@
              */
             getSession() {
                 return state.session || loadSession()
+            },
+
+            /**
+             * Open one of the plugins authorized in the current host session.
+             *
+             * @param {string} pluginId - The plugin key from getSession().plugins.
+             * @returns {Promise<*>} Resolves with the Pluggeding SDK result.
+             */
+            openPlugin(pluginId) {
+                return openAuthorizedPlugin(pluginId).then(result => {
+                    closePopover()
+                    return result
+                })
             },
 
             /**
