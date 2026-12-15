@@ -827,10 +827,20 @@ SOFTWARE.</pre>
    * Display a wallet-level notice with the requested visual status.
    */
 
-  function showNotice(msg, kind = 'info') {
+  window.showGlobalNotice = function (msg, kind = 'info') {
+    clearTimeout(window.globalNoticeTimer);
     noticeEl.textContent = msg;
     noticeEl.className = `notice ${kind === 'ok' ? 'ok' : (kind === 'error' ? 'error' : '')}`;
     noticeEl.hidden = false;
+    window.globalNoticeTimer = setTimeout(() => {
+      noticeEl.hidden = true;
+      noticeEl.textContent = '';
+      window.globalNoticeTimer = null;
+    }, 3000);
+  };
+
+  function showNotice(msg, kind = 'info') {
+    window.showGlobalNotice(msg, kind);
   }
 
   const hostsListEl = document.getElementById('hostsList');
@@ -2341,10 +2351,7 @@ SOFTWARE.</pre>
    */
 
   function setPluginsNotice(message, kind = 'info') {
-    const notice = document.getElementById('globalNotice');
-    notice.textContent = message;
-    notice.className = `notice ${kind === 'ok' ? 'ok' : (kind === 'error' ? 'error' : '')}`;
-    notice.hidden = false;
+    window.showGlobalNotice(message, kind);
   }
 
   /**
