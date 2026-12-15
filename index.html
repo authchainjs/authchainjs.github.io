@@ -333,7 +333,13 @@
         <button type="button" id="btnAddPluginsEmpty" class="btn btn-primary">Authorize plugins</button>
       </div>
       <div id="pluginsInstalled" hidden>
-        <div id="pluginsList" class="plugins-list"></div>
+        <details class="plugins-accordion">
+          <summary class="plugins-accordion-summary">
+            <span id="pluginsCount">Installed plugins (0)</span>
+            <span class="plugins-accordion-indicator" aria-hidden="true"></span>
+          </summary>
+          <div id="pluginsList" class="plugins-list"></div>
+        </details>
         <button type="button" id="btnAddPlugins" class="btn btn-primary plugins-add-btn">Add plugins</button>
       </div>
 
@@ -2418,6 +2424,7 @@ SOFTWARE.</pre>
     pluginsLoading.hidden = true;
     pluginsEmpty.hidden = installedPlugins.length > 0;
     pluginsInstalled.hidden = installedPlugins.length === 0;
+    document.getElementById('pluginsCount').textContent = `Installed plugins (${installedPlugins.length})`;
     pluginsList.replaceChildren();
 
     installedPlugins.forEach(plugin => {
