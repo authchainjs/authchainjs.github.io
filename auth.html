@@ -230,6 +230,38 @@
     let activeSigningBundle = null;
     let selectedScopes = [...requestedScopes];
     let previousHostAuthorization = null;
+    let selectedPluginKeys = [];
+    let resolvedAuthorizationNode = '';
+
+    /**
+     * Require a current authorization for operations using an existing host session.
+     */
+    function requireActiveHostAuthorization() {
+      const record = WalletStore.getHostAuthorizationRecord(
+        WalletStore.loadWallet(),
+        validatedTargetOrigin
+      );
+      if (!record || record.status !== 'active') {
+        const error = new Error(record && record.status === 'revoked'
+          ? 'This host authorization has been revoked. Sign in again to request new permissions.'
+          : 'This host has not been authorized by this wallet.');
+        error.code = record && record.status === 'revoked'
+          ? 'HOST_REVOKED'
+          : 'HOST_NOT_AUTHORIZED';
+        throw error;
+      }
+      return record;
+    }
+
+    /**
+     * Send a structured authorization error to the requesting SDK.
+     */
+    function replyAuthorizationError(error) {
+      const code = error && error.code ? error.code : 'AUTHORIZATION_ERROR';
+      const message = error && error.message ? error.message : 'The host authorization could not be verified.';
+      replyToOpener({ type: 'AUTHCHAIN_ERROR', code, error: message });
+      showMsg(message, 'error');
+    }
 
     /**
      * Return whether this popup has a valid, same-flow opener origin.
@@ -378,12 +410,23 @@
       }
 
       if (mode === 'login' || mode === 'plugins') {
+        if (mode === 'plugins') {
+          try {
+            requireActiveHostAuthorization();
+          } catch (error) {
+            replyAuthorizationError(error);
+            return;
+          }
+        }
         document.getElementById('loginTargetSite').textContent = validatedTargetOrigin;
         document.getElementById('loginNickView').textContent = w.profile.nickname || w.identity.id.slice(0, 10);
         document.getElementById('loginBlockMeta').textContent = `Block #${w.identity.block}`;
         const listEl = document.getElementById('scopesChecklist');
         listEl.textContent = '';
-        previousHostAuthorization = WalletStore.getHostAuthorization(w, validatedTargetOrigin);
+        const storedAuthorization = WalletStore.getHostAuthorizationRecord(w, validatedTargetOrigin);
+        previousHostAuthorization = storedAuthorization && storedAuthorization.status === 'active'
+          ? storedAuthorization
+          : null;
         const previousAuthorization = previousHostAuthorization;
         listEl.parentElement.classList.toggle('hidden', mode === 'plugins');
         const scopesToRender = requestedScopes.length ? requestedScopes : ['nickname'];
@@ -460,6 +503,12 @@
           : 'Waiting for plugin manifest...';
         document.getElementById('viewPlugin').classList.remove('hidden');
       } else if (mode === 'preference') {
+        try {
+          requireActiveHostAuthorization();
+        } catch (error) {
+          replyAuthorizationError(error);
+          return;
+        }
         document.getElementById('chatInvitePreferenceText').textContent = requestedChatInvitePermission
           ? 'Allow this website to add a chat invitation link using your AuthChainJS identity?'
           : 'Do not allow this website to add a chat invitation link using your AuthChainJS identity?';
@@ -606,6 +655,7 @@
         : (selectedScopes.includes('plugins')
           ? Array.from(document.querySelectorAll('.shared-plugin-checkbox:checked')).map(checkbox => checkbox.value)
           : []);
+      selectedPluginKeys = selectedKeys;
       selectedPluginPayload = installedPlugins
         .filter(item => selectedKeys.includes(item.key))
         .map(item => ({
@@ -613,9 +663,12 @@
           manifest: item.manifest,
           granted: Array.isArray(item.granted) ? item.granted : []
         }));
-      WalletStore.saveHostAuthorization(w, validatedTargetOrigin, selectedScopes, selectedKeys);
-      const nodeUrl = await WalletStore.resolveNodeUrl(safeNodeParam);
-      replyToOpener({ type: 'AUTHCHAIN_IDENTITY_READY', id: w.identity.id, nodeUrl });
+      resolvedAuthorizationNode = await WalletStore.resolveNodeUrl(safeNodeParam);
+      replyToOpener({
+        type: 'AUTHCHAIN_IDENTITY_READY',
+        id: w.identity.id,
+        nodeUrl: resolvedAuthorizationNode
+      });
     }
 
     document.getElementById('btnApproveLogin').onclick = async () => {
@@ -647,13 +700,15 @@
         if (!w.identity || !w.identity.id || !w.encryptedPrivateKey) {
           throw new Error('No authenticated wallet is available.');
         }
+        requireActiveHostAuthorization();
         w.settings = { ...(w.settings || {}), allowHostChatInvite: requestedChatInvitePermission };
         WalletStore.saveWallet(w);
         replyToOpener({ type: 'AUTHCHAIN_PREFERENCE_RESULT', enabled: requestedChatInvitePermission });
         try { window.close(); } catch (_) {}
       } catch (error) {
         btn.disabled = false;
-        showMsg(error.message || 'Could not save the wallet preference.', 'error');
+        if (error && error.code) replyAuthorizationError(error);
+        else showMsg(error.message || 'Could not save the wallet preference.', 'error');
       }
     };
 
@@ -665,6 +720,7 @@
       const w = WalletStore.loadWallet();
       btn.disabled = true;
       try {
+        requireActiveHostAuthorization();
         const bundle = activeSigningBundle && activeSigningBundle.signingKey
           ? activeSigningBundle
           : await AuthChainClient.unlockKeyBundle(w.encryptedPrivateKey, pass);
@@ -687,14 +743,21 @@
             profileSignature: profPkg.profileSignature
           }
         });
-      } catch (_) {
+      } catch (error) {
         btn.disabled = false;
-        showMsg('Incorrect passphrase or signing failed.', 'error');
+        if (error && error.code) replyAuthorizationError(error);
+        else showMsg('Incorrect passphrase or signing failed.', 'error');
       }
     };
 
     document.getElementById('btnApprovePlugin').onclick = () => {
       if (!hasTrustedOpener()) return;
+      try {
+        requireActiveHostAuthorization();
+      } catch (error) {
+        replyAuthorizationError(error);
+        return;
+      }
       if (!pendingPluginObj || typeof pendingPluginObj !== 'object' || !pendingPluginObj.id) {
         return showMsg('Invalid plugin manifest.', 'error');
       }
@@ -747,6 +810,16 @@
             validatedTargetOrigin,
             selectedPluginPayload
           );
+          if (!resolvedAuthorizationNode) {
+            throw new Error('The authorization node was not resolved.');
+          }
+          WalletStore.saveHostAuthorization(
+            w,
+            validatedTargetOrigin,
+            resolvedAuthorizationNode,
+            selectedScopes,
+            selectedPluginKeys
+          );
           activeSigningBundle = null;
           replyToOpener({
             type: 'AUTHCHAIN_LOGIN_SIGNED',
@@ -765,9 +838,9 @@
           if (!w.identity || !w.identity.id || !w.identity.x || !w.identity.y) {
             throw new Error('No active wallet identity is available.');
           }
+          const hostAuthorization = requireActiveHostAuthorization();
           const nodeUrl = await WalletStore.resolveNodeUrl(safeNodeParam);
-          const hostAuthorization = WalletStore.getHostAuthorization(w, validatedTargetOrigin);
-          const allowedScopes = Array.isArray(hostAuthorization?.scopes)
+          const allowedScopes = Array.isArray(hostAuthorization.scopes)
             ? hostAuthorization.scopes
             : [];
           const sharedProfile = {};
@@ -790,15 +863,27 @@
             allowHostChatInvite: w.settings?.allowHostChatInvite === true
           });
         } catch (err) {
-          replyToOpener({ type: 'AUTHCHAIN_ERROR', error: err.message || 'Could not read the active wallet identity.' });
+          replyAuthorizationError(err);
         }
       } else if (msg.type === 'AUTHCHAIN_SIGN_REQUEST') {
+        try {
+          requireActiveHostAuthorization();
+        } catch (error) {
+          replyAuthorizationError(error);
+          return;
+        }
         pendingSignPayload = msg.payload;
         if (msg.reason) {
           document.getElementById('signReasonText').textContent = `${validatedTargetOrigin} — ${WalletStore.cleanText(String(msg.reason), 200)}`;
         }
         showModeView();
       } else if (msg.type === 'AUTHCHAIN_PLUGIN_REQUEST') {
+        try {
+          requireActiveHostAuthorization();
+        } catch (error) {
+          replyAuthorizationError(error);
+          return;
+        }
         pendingPluginObj = msg.plugin;
         showModeView();
       } else if (msg.type === 'AUTHCHAIN_ERROR') {
