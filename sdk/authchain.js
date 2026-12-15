@@ -2077,9 +2077,7 @@
             for (const cb of state.listeners) {
                 try { cb(session) } catch (_) {}
             }
-            if (session) {
-                maybeStartBackgroundUnreadMonitor()
-            }
+            // Background messenger mounting is deferred until openChat() verifies wallet authorization.
         }
 
         /**
@@ -2997,8 +2995,9 @@
                 }
                 if (msg.type === 'AUTHCHAIN_CHAT_POPOUT' && fromWidget) {
                     const targetId = msg.targetId || state.chatWidgetTargetId
-                    closeChatWidget()
-                    AuthChain.openChat(targetId, { popup: true }).catch(() => {})
+                    AuthChain.openChat(targetId, { popup: true })
+                        .then(() => closeChatWidget())
+                        .catch(() => {})
                 } else if (msg.type === 'AUTHCHAIN_CHAT_CLOSE' && fromWidget) {
                     closeChatWidget()
                 }
@@ -3029,7 +3028,9 @@
             const qs = query.toString()
             const chatUrl = `${state.portalUrl}/chat.html${qs ? `?${qs}` : ''}`
             let popup = existingPopup
-            if (popup && !popup.closed) {
+            if (existingPopup) {
+                if (existingPopup.closed) return null
+                popup = existingPopup
                 popup.name = 'authchain_messenger'
                 popup.location.href = chatUrl
             } else {
@@ -3311,8 +3312,9 @@
             popoutBtn.textContent = '↗'
             popoutBtn.onclick = () => {
                 const currentTarget = state.chatWidgetTargetId
-                closeChatWidget()
-                AuthChain.openChat(currentTarget, { popup: true }).catch(() => {})
+                AuthChain.openChat(currentTarget, { popup: true })
+                    .then(() => closeChatWidget())
+                    .catch(() => {})
             }
 
             const closeBtn = document.createElement('button')
@@ -3585,7 +3587,11 @@
                     return state.chatOpenPromise
                 }
 
-                const usePopup = Boolean((opts && opts.popup === true) || typeof document === 'undefined')
+                const usePopup = Boolean(
+                    (opts && opts.popup === true) ||
+                    typeof document === 'undefined' ||
+                    !document.body
+                )
                 const pending = checkHostAuthorizationForChat().then((checkPopup) => {
                     if (usePopup) {
                         const popup = openChatPopupWindow(targetId, checkPopup)
