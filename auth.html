@@ -264,18 +264,25 @@
     }
 
     /**
-     * Return whether this popup has a valid, same-flow opener origin.
+     * Return whether this request has a valid same-origin parent frame or popup opener.
      */
     function hasTrustedOpener() {
-      return Boolean(validatedTargetOrigin && window.opener && window.opener !== window);
+      if (!validatedTargetOrigin) return false;
+      if (mode === 'check' && window.parent && window.parent !== window) {
+        return true;
+      }
+      return Boolean(window.opener && window.opener !== window);
     }
 
     /**
-     * Send a message to the requesting window using the validated target origin.
+     * Send a response to the requesting SDK window using the validated host origin.
      */
     function replyToOpener(payload) {
       if (!hasTrustedOpener()) return false;
-      window.opener.postMessage(payload, validatedTargetOrigin);
+      const target = mode === 'check' && window.parent && window.parent !== window
+        ? window.parent
+        : window.opener;
+      target.postMessage(payload, validatedTargetOrigin);
       return true;
     }
 
