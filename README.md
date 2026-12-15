@@ -83,7 +83,7 @@ All methods below are exposed on the global `AuthChain` object.
 | `logout()` | `void` | Clear the host session and close SDK-owned popovers and messenger UI. |
 | `signAction(payload, {reason})` | `Promise<object>` | Ask the wallet to sign application-defined data. |
 | `requestPluginInstall(descriptor)` | `Promise<object>` | Ask the wallet to approve and store a plugin descriptor. |
-| `openChat(targetId, options)` | `HTMLIFrameElement\|Window\|null` | Open the messenger as an embedded widget or popup. |
+| `openChat(targetId, options)` | `Promise<HTMLIFrameElement\|Window>` | Verify the host authorization in the wallet, then open the messenger as an embedded widget or popup. |
 | `closeChat(options)` | `void` | Hide or destroy the embedded messenger. |
 | `openWallet()` | `Window|null` | Open the wallet portal. |
 | `resolveNode(preferred)` | `Promise<string>` | Resolve a responsive node from the configured candidates. |
@@ -181,14 +181,14 @@ Removing a plugin from the host popover removes it from that website's local aut
 ## Messenger integration
 
 ```js
-// Open the embedded messenger:
-const messengerFrame = AuthChain.openChat();
+// Open the embedded messenger after the wallet confirms this host is authorized:
+const messengerFrame = await AuthChain.openChat();
 
 // Open a conversation directly:
-AuthChain.openChat(peerIdentityId);
+await AuthChain.openChat(peerIdentityId);
 
 // Force a separate popup window:
-AuthChain.openChat(peerIdentityId, { popup: true });
+await AuthChain.openChat(peerIdentityId, { popup: true });
 
 // Hide the widget, or destroy it completely:
 AuthChain.closeChat();
