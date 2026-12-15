@@ -2762,12 +2762,23 @@
                         return
                     }
 
-                    if (msg.type === 'AUTHCHAIN_ERROR' && mode === 'sign') {
+                    if (msg.type === 'AUTHCHAIN_ERROR') {
                         if (!settled) {
                             settled = true
                             cleanup()
                             try { popup.close() } catch (_) {}
-                            reject(new Error(msg.error || 'Could not read the active wallet identity.'))
+
+                            if (msg.code === 'HOST_REVOKED') {
+                                AuthChain.logout()
+                            }
+
+                            const error = new Error(
+                                msg.error || msg.message || 'The wallet rejected this operation.'
+                            )
+                            if (typeof msg.code === 'string' && msg.code) {
+                                error.code = msg.code
+                            }
+                            reject(error)
                         }
                         return
                     }
@@ -3439,6 +3450,7 @@
             logout() {
                 closePopover()
                 state.chatPopupWindow = null
+                state.activeNodeUrl = null
                 closeChatWidget({ destroy: true })
                 setUnreadCount(0)
                 saveSession(null)
