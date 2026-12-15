@@ -1440,7 +1440,7 @@
   white-space: nowrap;
 }
 .wallet-app .session-duration-labels span:nth-child(1) { left: 0; }
-.wallet-app .session-duration-labels span:nth-child(2) { left: 14.2857%; transform: translateX(-8%); }
+.wallet-app .session-duration-labels span:nth-child(2) { left: 14.2857%; transform: translateX(-50%); }
 .wallet-app .session-duration-labels span:nth-child(3) { right: 0; }
 .wallet-app .session-duration-value {
   margin: 12px 0 0;
