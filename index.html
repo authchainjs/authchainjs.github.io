@@ -1848,11 +1848,19 @@ SOFTWARE.</pre>
     width: 210mm;
     height: 297mm;
     margin: 0 auto;
-    page-break-after: always;
-    break-after: page;
     overflow: hidden;
+    page-break-after: auto;
+    break-after: auto;
+    page-break-inside: avoid;
+    break-inside: avoid;
   }
-  .print-page:last-child { page-break-after: auto; break-after: auto; }
+  .cut-layout {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 2mm;
+  }
   .cut-area {
     position: relative;
     width: 57.98mm;
@@ -1958,30 +1966,30 @@ SOFTWARE.</pre>
 </style>
 </head>
 <body>
-<div class="screen-note">Print the two A4 pages at 100% scale. Cut along the dashed outline, then place the two sides back-to-back.</div>
+<div class="screen-note">Print the single A4 sheet at 100% scale. Cut out both sides and place them back-to-back.</div>
 <section class="print-page">
-  <div class="cut-area">
-    <article class="card front">
-      <div class="front-head"><span>Your Sovereign Identity</span><img src="${escapeHtml(logoUrl)}" alt="AuthChainJS"></div>
-      <img class="avatar" src="${escapeHtml(avatarUrl)}" alt="Identity avatar">
-      <div class="alias">${escapeHtml(alias)}</div>
-      <div class="front-foot">
-        <div class="created">${escapeHtml(createdAt || 'Date unavailable')}</div>
-        <div class="identity-id">${escapeHtml(formattedId)}</div>
-      </div>
-    </article>
-  </div>
-</section>
-<section class="print-page">
-  <div class="cut-area">
-    <article class="card back">
-      <div class="back-head">
-        <span class="back-eyebrow">AUTHCHAINJS</span>
-        <span class="back-title">Sovereign identity</span>
-      </div>
-      <img class="back-qr" src="${escapeHtml(cardPayload.dataUrl)}" alt="Signed identity QR code">
-      <div class="back-foot">Digitally signed identity payload</div>
-    </article>
+  <div class="cut-layout">
+    <div class="cut-area">
+      <article class="card front">
+        <div class="front-head"><span>Your Sovereign Identity</span><img src="${escapeHtml(logoUrl)}" alt="AuthChainJS"></div>
+        <img class="avatar" src="${escapeHtml(avatarUrl)}" alt="Identity avatar">
+        <div class="alias">${escapeHtml(alias)}</div>
+        <div class="front-foot">
+          <div class="created">${escapeHtml(createdAt || 'Date unavailable')}</div>
+          <div class="identity-id">${escapeHtml(formattedId)}</div>
+        </div>
+      </article>
+    </div>
+    <div class="cut-area">
+      <article class="card back">
+        <div class="back-head">
+          <span class="back-eyebrow">AUTHCHAINJS</span>
+          <span class="back-title">Sovereign identity</span>
+        </div>
+        <img class="back-qr" src="${escapeHtml(cardPayload.dataUrl)}" alt="Signed identity QR code">
+        <div class="back-foot">Digitally signed identity payload</div>
+      </article>
+    </div>
   </div>
 </section>
 </body>
