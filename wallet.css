@@ -1716,3 +1716,120 @@
 .wallet-app #sectionPlugins > .section-title {
   color: #ffffff;
 }
+
+
+/* ----- Authorized hosts in Connections ----- */
+.wallet-app .hosts-management {
+  margin-top: 30px;
+  padding-top: 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+.wallet-app .hosts-management-heading {
+  margin-bottom: 14px;
+}
+.wallet-app .hosts-management-heading h3 {
+  margin: 0 0 5px;
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 650;
+}
+.wallet-app .hosts-management-heading p {
+  margin: 0;
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.wallet-app .hosts-empty {
+  padding: 18px;
+  border: 1px solid var(--w-line);
+  border-radius: 12px;
+  background: var(--w-surface);
+  color: var(--w-muted);
+  font-size: 13px;
+  text-align: center;
+}
+.wallet-app .hosts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.wallet-app .host-entry {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+}
+.wallet-app .host-entry:first-child {
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+}
+.wallet-app .host-entry-origin {
+  padding: 15px 3px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  list-style: none;
+}
+.wallet-app .host-entry-origin::-webkit-details-marker {
+  display: none;
+}
+.wallet-app .host-entry-origin::after {
+  content: "+";
+  float: right;
+  margin-left: 12px;
+  color: #ffffff;
+  font-size: 18px;
+  line-height: 1;
+}
+.wallet-app .host-entry[open] .host-entry-origin::after {
+  content: "−";
+}
+.wallet-app .host-entry-details {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 0 3px 16px;
+}
+.wallet-app .host-entry-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.wallet-app .host-entry-field strong {
+  color: #ffffff;
+  font-weight: 650;
+}
+.wallet-app .host-entry-field span {
+  color: rgba(255, 255, 255, 0.82);
+  overflow-wrap: anywhere;
+}
+.wallet-app .host-entry-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 3px;
+}
+.wallet-app .host-revoke-button {
+  min-height: 36px;
+  padding: 8px 15px;
+  border: 1px solid #a94b52;
+  border-radius: 8px;
+  background: #a94b52;
+  color: #ffffff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.wallet-app .host-revoke-button:hover {
+  background: #923e45;
+  border-color: #923e45;
+}
+.wallet-app .host-revoke-origin {
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: #f5f5f5;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px !important;
+}
