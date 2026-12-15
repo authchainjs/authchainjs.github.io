@@ -2283,12 +2283,12 @@ body {
       box-sizing: border-box;
     }
     .plugin-choice-card:hover {
-      border-color: var(--accent, #3985e8);
+      border-color: #0f766e;
     }
     .plugin-choice-card.is-selected {
-      border-color: var(--accent, #3985e8);
-      background: rgba(57, 133, 232, 0.09);
-      box-shadow: 0 0 0 1px rgba(57, 133, 232, 0.12);
+      border-color: #0f766e;
+      background: #e6f4f2;
+      box-shadow: 0 0 0 1px rgba(15, 118, 110, 0.16);
     }
     .plugin-choice-content {
       display: flex;
@@ -2327,7 +2327,7 @@ body {
       width: 21px;
       height: 21px;
       margin: 0;
-      accent-color: var(--accent, #3985e8);
+      accent-color: #0f766e;
       cursor: pointer;
     }
     .plugin-choice-card .shared-plugin-checkbox:disabled {
