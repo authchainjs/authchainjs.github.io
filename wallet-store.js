@@ -474,9 +474,10 @@
             const plugins = Array.isArray(item.plugins)
                 ? Array.from(new Set(item.plugins.map(key => cleanText(String(key || ''), 160)).filter(key => /^[A-Za-z0-9._:@/-]{1,160}$/.test(key))))
                 : []
+            const nodeUrl = sanitizeNodeUrl(item.nodeUrl || '')
             out.push({
                 origin,
-                nodeUrl: sanitizeNodeUrl(item.nodeUrl || ''),
+                ...(nodeUrl ? { nodeUrl } : {}),
                 scopes,
                 plugins,
                 status: item.status === 'revoked' ? 'revoked' : 'active',
@@ -755,9 +756,9 @@
         const hostAuthorizations = normalized.hostAuthorizations.map(item => {
             if (item.origin !== origin) return item
             found = true
+            const { nodeUrl, ...revokedRecord } = item
             return {
-                ...item,
-                nodeUrl: '',
+                ...revokedRecord,
                 scopes: [],
                 plugins: [],
                 status: 'revoked',
