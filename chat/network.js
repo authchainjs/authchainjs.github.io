@@ -777,12 +777,10 @@ export async function enterMessengerWithBundle(bundle) {
   await renderContactsSidebar();
   if (state.activePeerId) {
     selectPeer(state.activePeerId);
-    if (initialTargetId && state.activePeerId === initialTargetId) {
-      window.history.replaceState(window.history.state, '', window.location.pathname);
-    }
   } else {
     await renderThread();
   }
+  window.history.replaceState(window.history.state, '', window.location.pathname);
   notifyHostUnreadCount({ force: true });
 
   state.activeNodeUrl = await WalletStore.resolveNodeUrl();
