@@ -1752,16 +1752,18 @@
   display: flex;
   flex-direction: column;
   gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-radius);
+  background: var(--w-surface);
+  color: var(--w-text);
 }
-.wallet-app .host-entry {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-}
-.wallet-app .host-entry:first-child {
-  border-top: 1px solid rgba(255, 255, 255, 0.2);
+.wallet-app .host-entry + .host-entry {
+  border-top: 1px solid var(--w-line);
 }
 .wallet-app .host-entry-origin {
-  padding: 15px 3px;
-  color: #ffffff;
+  padding: 15px 18px;
+  color: var(--w-text);
   font-size: 14px;
   font-weight: 650;
   overflow-wrap: anywhere;
@@ -1775,7 +1777,7 @@
   content: "+";
   float: right;
   margin-left: 12px;
-  color: #ffffff;
+  color: var(--w-muted);
   font-size: 18px;
   line-height: 1;
 }
@@ -1786,7 +1788,7 @@
   display: flex;
   flex-direction: column;
   gap: 11px;
-  padding: 0 3px 16px;
+  padding: 0 18px 16px;
 }
 .wallet-app .host-entry-field {
   display: flex;
@@ -1797,11 +1799,11 @@
   line-height: 1.45;
 }
 .wallet-app .host-entry-field strong {
-  color: #ffffff;
+  color: var(--w-text);
   font-weight: 650;
 }
 .wallet-app .host-entry-field span {
-  color: rgba(255, 255, 255, 0.82);
+  color: var(--w-muted);
   overflow-wrap: anywhere;
 }
 .wallet-app .host-entry-actions {
