@@ -362,7 +362,7 @@
             <p>Choose how long an unlocked wallet session remains active.</p>
           </div>
           <div class="session-duration-control">
-            <input id="sessionDurationRange" type="range" min="6" max="48" step="6" value="12" aria-label="Wallet session duration" />
+            <input id="sessionDurationRange" type="range" min="0" max="7" step="1" value="1" aria-label="Wallet session duration" />
             <div class="session-duration-labels" aria-hidden="true">
               <span>6 hours</span>
               <span>12 hours</span>
@@ -1739,7 +1739,7 @@ SOFTWARE.</pre>
     const hours = [6, 12, 48].includes(Number(wallet.settings.sessionDurationHours))
       ? Number(wallet.settings.sessionDurationHours)
       : 12;
-    sessionDurationRange.value = String(hours);
+    sessionDurationRange.value = hours === 6 ? '0' : (hours === 12 ? '1' : '7');
     sessionDurationValue.textContent = `${hours} hours`;
     const hasWallet = Boolean(wallet.identity && wallet.identity.id && wallet.encryptedPrivateKey);
     sessionDurationRange.disabled = !hasWallet;
@@ -1793,9 +1793,10 @@ SOFTWARE.</pre>
   sessionDurationRange.addEventListener('input', async () => {
     if (!await requireWalletSession()) return;
     const raw = Number(sessionDurationRange.value);
-    const hours = [6, 12, 48].reduce((closest, candidate) =>
-      Math.abs(candidate - raw) < Math.abs(closest - raw) ? candidate : closest, 6);
-    sessionDurationRange.value = String(hours);
+    const selectedIndex = [0, 1, 7].reduce((closest, candidate) =>
+      Math.abs(candidate - raw) < Math.abs(closest - raw) ? candidate : closest, 0);
+    const hours = selectedIndex === 0 ? 6 : (selectedIndex === 1 ? 12 : 48);
+    sessionDurationRange.value = String(selectedIndex);
     const wallet = WalletStore.loadWallet();
     wallet.settings.sessionDurationHours = hours;
     WalletStore.saveWallet(wallet);
@@ -1949,6 +1950,7 @@ SOFTWARE.</pre>
       if (typeof WalletStore.clearSessionKeys === 'function') {
         await WalletStore.clearSessionKeys().catch(() => {});
       }
+      normalized.settings.lastExport = null;
       WalletStore.resetPassphraseFailures(normalized.identity.id);
       WalletStore.saveWallet(normalized);
       pendingAvatarDataUrl = '';
