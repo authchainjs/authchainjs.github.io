@@ -1462,7 +1462,26 @@ SOFTWARE.</pre>
     });
   }
 
+  const walletSessionSyncChannel = typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('authchain_messenger_sync')
+    : null;
+
+  if (walletSessionSyncChannel) {
+    walletSessionSyncChannel.addEventListener('message', (event) => {
+      const data = event && event.data;
+      if (!data || (data.type !== 'session-locked' && data.type !== 'session-unlocked')) return;
+      const wallet = WalletStore.loadWallet();
+      const identityId = String(wallet.identity && wallet.identity.id || '').trim().toLowerCase();
+      if (!identityId || data.identityId !== identityId) return;
+      renderWalletView();
+    });
+  }
+
   window.addEventListener('pageshow', () => {
+    renderWalletView();
+  });
+
+  window.addEventListener('focus', () => {
     renderWalletView();
   });
 
