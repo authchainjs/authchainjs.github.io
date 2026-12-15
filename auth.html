@@ -1081,19 +1081,8 @@
         (async () => {
           try {
             authorizationDebug('Etapa 04c: iniciando verificação da autorização na carteira.');
-            if (typeof document.hasStorageAccess === 'function') {
-              const hasFirstPartyStorageAccess = await document.hasStorageAccess();
-              authorizationDebug('Verificação independente de acesso ao armazenamento (não é a autorização do host).', {
-                hasFirstPartyStorageAccess
-              });
-              if (!hasFirstPartyStorageAccess) {
-                const error = new Error(
-                  'The browser has not granted this embedded wallet access to its first-party storage. The authorization could not be verified.'
-                );
-                error.code = 'AUTHCHAIN_CHECK_UNAVAILABLE';
-                throw error;
-              }
-            }
+            // Host authorization is checked independently of the browser's
+            // third-party storage-access permission. Do not block this check here.
 
             const authorizationRecord = requireActiveHostAuthorization();
             authorizationDebug('Etapa 07b: preparando resposta positiva ao SDK.', {
