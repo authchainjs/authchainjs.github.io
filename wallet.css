@@ -1429,13 +1429,19 @@
   opacity: .5;
 }
 .wallet-app .session-duration-labels {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  position: relative;
+  height: 16px;
   color: var(--w-muted);
   font-size: 11px;
 }
+.wallet-app .session-duration-labels span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+.wallet-app .session-duration-labels span:nth-child(1) { left: 0; }
+.wallet-app .session-duration-labels span:nth-child(2) { left: 14.2857%; transform: translateX(-8%); }
+.wallet-app .session-duration-labels span:nth-child(3) { right: 0; }
 .wallet-app .session-duration-value {
   margin: 12px 0 0;
   color: var(--w-text);
