@@ -306,6 +306,67 @@
     }
 
     /**
+     * Resolve a plugin icon relative to the source declared by its manifest.
+     * Icons must remain inside the plugin source directory and use HTTPS.
+     */
+    function resolvePluginIconUrl(manifest) {
+      const source = manifest && manifest.source;
+      if (!source || typeof source !== 'object') return '';
+
+      const protocol = String(source.protocol || '').trim().toLowerCase().replace(/:$/, '');
+      const host = String(source.host || '').trim();
+      const sourcePath = String(source.path || '').trim();
+      const iconPath = String(manifest.icon || '').trim();
+
+      if (
+        protocol !== 'https' ||
+        !host ||
+        !sourcePath.startsWith('/') ||
+        sourcePath.startsWith('//') ||
+        sourcePath.includes('\\\\') ||
+        /[?#]/.test(sourcePath) ||
+        !iconPath ||
+        iconPath.startsWith('/') ||
+        iconPath.startsWith('\\\\') ||
+        /^[a-z][a-z0-9+.-]*:/i.test(iconPath) ||
+        /[?#]/.test(iconPath) ||
+        iconPath.includes('\\\\')
+      ) {
+        return '';
+      }
+
+      try {
+        const hostUrl = new URL('https://' + host + '/');
+        if (
+          hostUrl.protocol !== 'https:' ||
+          hostUrl.username ||
+          hostUrl.password ||
+          hostUrl.pathname !== '/' ||
+          hostUrl.search ||
+          hostUrl.hash
+        ) {
+          return '';
+        }
+
+        const baseUrl = new URL(sourcePath.endsWith('/') ? sourcePath : sourcePath + '/', hostUrl.origin);
+        if (baseUrl.origin !== hostUrl.origin || !baseUrl.pathname.startsWith('/')) return '';
+
+        const resolvedUrl = new URL(iconPath, baseUrl);
+        if (
+          resolvedUrl.protocol !== 'https:' ||
+          resolvedUrl.origin !== baseUrl.origin ||
+          !resolvedUrl.pathname.startsWith(baseUrl.pathname)
+        ) {
+          return '';
+        }
+
+        return WalletStore.sanitizeHttpUrl(resolvedUrl.href, 1024);
+      } catch (_) {
+        return '';
+      }
+    }
+
+    /**
      * Render the installed plugin choices, reflecting existing grants and incremental authorization exclusions.
      */
     function renderInstalledPlugins(savedKeys = []) {
@@ -342,7 +403,7 @@
         content.style.gap = '9px';
         content.style.minWidth = '0';
 
-        const iconUrl = WalletStore.sanitizeHttpUrl(String(manifest.icon || ''), 1024);
+        const iconUrl = resolvePluginIconUrl(manifest);
         if (iconUrl) {
           const icon = document.createElement('img');
           icon.src = iconUrl;
