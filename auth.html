@@ -323,14 +323,14 @@
         !host ||
         !sourcePath.startsWith('/') ||
         sourcePath.startsWith('//') ||
-        sourcePath.includes('\\\\') ||
+        sourcePath.includes('\\') ||
         /[?#]/.test(sourcePath) ||
         !iconPath ||
         iconPath.startsWith('/') ||
-        iconPath.startsWith('\\\\') ||
+        iconPath.startsWith('\\') ||
         /^[a-z][a-z0-9+.-]*:/i.test(iconPath) ||
         /[?#]/.test(iconPath) ||
-        iconPath.includes('\\\\')
+        iconPath.includes('\\')
       ) {
         return '';
       }
