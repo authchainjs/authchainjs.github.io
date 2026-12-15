@@ -201,7 +201,7 @@
 
     const params = new URLSearchParams(window.location.search);
     const rawMode = params.get('mode') || 'login';
-    const mode = (rawMode === 'login' || rawMode === 'plugins' || rawMode === 'sign' || rawMode === 'plugin' || rawMode === 'preference') ? rawMode : 'login';
+    const mode = (rawMode === 'login' || rawMode === 'plugins' || rawMode === 'sign' || rawMode === 'plugin' || rawMode === 'preference' || rawMode === 'check') ? rawMode : 'login';
     const requestedChatInvitePermission = params.get('enabled') === '1';
     const validatedTargetOrigin = parseStrictTargetOrigin(params.get('origin') || '');
     const safeNodeParam = WalletStore.sanitizeNodeUrl(params.get('node') || '');
@@ -898,8 +898,18 @@
     });
 
     if (!failClosedIfUntrustedOrigin()) {
-      showModeView();
-      replyToOpener({ type: 'AUTHCHAIN_POPUP_READY' });
+      if (mode === 'check') {
+        try {
+          requireActiveHostAuthorization();
+          replyToOpener({ type: 'AUTHCHAIN_AUTHORIZATION_CHECK_RESULT', active: true });
+        } catch (error) {
+          replyAuthorizationError(error);
+          window.setTimeout(() => window.close(), 150);
+        }
+      } else {
+        showModeView();
+        replyToOpener({ type: 'AUTHCHAIN_POPUP_READY' });
+      }
     }
   </script>
 </body>
