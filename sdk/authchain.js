@@ -3047,7 +3047,7 @@
          * Verify this website's authorization in the wallet before opening the messenger.
          * The check popup is opened synchronously to preserve browser user activation.
          */
-        function checkHostAuthorizationForChat() {
+        function checkHostAuthorizationForChat({ popupMode = false } = {}) {
             if (typeof window === 'undefined') {
                 return Promise.reject(new Error('The wallet authorization cannot be checked in this context.'))
             }
@@ -3057,16 +3057,70 @@
                 mode: 'check',
                 origin: window.location.origin
             })
-            const popup = window.open(
-                `${state.portalUrl}/auth.html?${query.toString()}`,
-                'authchain_chat_check',
-                'width=360,height=220,resizable=yes'
-            )
-            if (!popup) {
-                const error = new Error('The browser blocked the wallet authorization check. Allow popups and try again.')
-                error.code = 'AUTHCHAIN_CHECK_UNAVAILABLE'
-                return Promise.reject(error)
+            const checkUrl = `${state.portalUrl}/auth.html?${query.toString()}`
+
+            // Popup mode keeps a synchronously opened window so the final messenger
+            // navigation remains covered by the browser's user-activation rules.
+            if (popupMode) {
+                const popup = window.open(
+                    checkUrl,
+                    'authchain_chat_check',
+                    'width=360,height=220,resizable=yes'
+                )
+                if (!popup) {
+                    const error = new Error('The browser blocked the wallet authorization check. Allow popups and try again.')
+                    error.code = 'AUTHCHAIN_CHECK_UNAVAILABLE'
+                    return Promise.reject(error)
+                }
+
+                return new Promise((resolve, reject) => {
+                    let settled = false
+                    const finish = (callback, value) => {
+                        if (settled) return
+                        settled = true
+                        window.removeEventListener('message', onMessage)
+                        clearInterval(closeTimer)
+                        clearTimeout(timeoutTimer)
+                        callback(value)
+                    }
+                    const onMessage = (event) => {
+                        if (event.origin !== portalOrigin || event.source !== popup) return
+                        const msg = event.data
+                        if (!msg || typeof msg !== 'object') return
+                        if (msg.type === 'AUTHCHAIN_AUTHORIZATION_CHECK_RESULT' && msg.active === true) {
+                            finish(resolve, popup)
+                        } else if (msg.type === 'AUTHCHAIN_ERROR') {
+                            if (msg.code === 'HOST_REVOKED' || msg.code === 'HOST_NOT_AUTHORIZED') AuthChain.logout()
+                            const error = new Error(msg.error || 'This website is not authorized to open the messenger.')
+                            if (typeof msg.code === 'string' && msg.code) error.code = msg.code
+                            finish(reject, error)
+                        }
+                    }
+                    window.addEventListener('message', onMessage)
+                    const closeTimer = setInterval(() => {
+                        if (popup.closed) {
+                            const error = new Error('The wallet authorization check was closed before it could finish.')
+                            error.code = 'AUTHCHAIN_CHECK_UNAVAILABLE'
+                            finish(reject, error)
+                        }
+                    }, 250)
+                    const timeoutTimer = setTimeout(() => {
+                        try { popup.close() } catch (_) {}
+                        const error = new Error('The wallet did not respond to the authorization check.')
+                        error.code = 'AUTHCHAIN_CHECK_UNAVAILABLE'
+                        finish(reject, error)
+                    }, 15000)
+                })
             }
+
+            // Embedded mode performs the same wallet check in a hidden iframe,
+            // avoiding a visible tab/window flash on every host-page navigation.
+            const frame = document.createElement('iframe')
+            frame.title = 'AuthChainJS authorization check'
+            frame.setAttribute('aria-hidden', 'true')
+            frame.tabIndex = -1
+            frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-10000px;top:0;border:0;visibility:hidden;pointer-events:none;'
+            frame.src = checkUrl
 
             return new Promise((resolve, reject) => {
                 let settled = false
@@ -3074,43 +3128,30 @@
                     if (settled) return
                     settled = true
                     window.removeEventListener('message', onMessage)
-                    clearInterval(closeTimer)
                     clearTimeout(timeoutTimer)
+                    frame.remove()
                     callback(value)
                 }
                 const onMessage = (event) => {
-                    if (event.origin !== portalOrigin || event.source !== popup) return
+                    if (event.origin !== portalOrigin || event.source !== frame.contentWindow) return
                     const msg = event.data
                     if (!msg || typeof msg !== 'object') return
-
                     if (msg.type === 'AUTHCHAIN_AUTHORIZATION_CHECK_RESULT' && msg.active === true) {
-                        finish(resolve, popup)
-                        return
-                    }
-                    if (msg.type === 'AUTHCHAIN_ERROR') {
-                        if (msg.code === 'HOST_REVOKED' || msg.code === 'HOST_NOT_AUTHORIZED') {
-                            AuthChain.logout()
-                        }
+                        finish(resolve, true)
+                    } else if (msg.type === 'AUTHCHAIN_ERROR') {
+                        if (msg.code === 'HOST_REVOKED' || msg.code === 'HOST_NOT_AUTHORIZED') AuthChain.logout()
                         const error = new Error(msg.error || 'This website is not authorized to open the messenger.')
                         if (typeof msg.code === 'string' && msg.code) error.code = msg.code
                         finish(reject, error)
                     }
                 }
-
                 window.addEventListener('message', onMessage)
-                const closeTimer = setInterval(() => {
-                    if (popup.closed) {
-                        const error = new Error('The wallet authorization check was closed before it could finish.')
-                        error.code = 'AUTHCHAIN_CHECK_UNAVAILABLE'
-                        finish(reject, error)
-                    }
-                }, 250)
                 const timeoutTimer = setTimeout(() => {
-                    try { popup.close() } catch (_) {}
                     const error = new Error('The wallet did not respond to the authorization check.')
                     error.code = 'AUTHCHAIN_CHECK_UNAVAILABLE'
                     finish(reject, error)
                 }, 15000)
+                ;(document.body || document.documentElement).appendChild(frame)
             })
         }
 
@@ -3601,16 +3642,15 @@
                     typeof document === 'undefined' ||
                     !document.body
                 )
-                const pending = checkHostAuthorizationForChat().then((checkPopup) => {
+                const pending = checkHostAuthorizationForChat({ popupMode: usePopup }).then((checkResult) => {
                     if (usePopup) {
-                        const popup = openChatPopupWindow(targetId, checkPopup)
+                        const popup = openChatPopupWindow(targetId, checkResult)
                         if (!popup) {
-                            try { checkPopup.close() } catch (_) {}
+                            try { checkResult.close() } catch (_) {}
                             throw new Error('The browser could not open the messenger window.')
                         }
                         return popup
                     }
-                    try { checkPopup.close() } catch (_) {}
                     return openChatWidget(targetId)
                 })
 
