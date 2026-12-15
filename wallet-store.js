@@ -150,7 +150,7 @@
     function isValidPassphrase(passphrase) {
         return typeof passphrase === 'string'
             && passphrase.length >= 4
-            && !/\\s/.test(passphrase)
+            && !/\s/.test(passphrase)
     }
 
     /**
