@@ -331,7 +331,8 @@ document.getElementById('unlockForm').addEventListener('submit', async (ev) => {
   }
 });
 
-document.getElementById('btnLockChat').onclick = async () => {
+async function lockMessengerSession({ clearStoredSession = false } = {}) {
+  if (state.isManuallyLocked && !state.keyBundle && !state.client) return;
   state.isManuallyLocked = true;
   state.sessionSupersededByOtherTab = false;
   stopActiveRecording({ discard: true });
@@ -354,7 +355,7 @@ document.getElementById('btnLockChat').onclick = async () => {
     clearInterval(state.presenceIntervalId);
     state.presenceIntervalId = null;
   }
-  if (typeof WalletStore.clearSessionKeys === 'function') {
+  if (clearStoredSession && typeof WalletStore.clearSessionKeys === 'function') {
     await WalletStore.clearSessionKeys().catch(() => {});
   }
   if (state.client) {
@@ -367,6 +368,10 @@ document.getElementById('btnLockChat').onclick = async () => {
   document.getElementById('unlockNotice').classList.add('hidden');
   document.getElementById('btnUnlockChat').disabled = false;
   document.getElementById('unlockGate').classList.remove('hidden');
+}
+
+document.getElementById('btnLockChat').onclick = async () => {
+  await lockMessengerSession({ clearStoredSession: true });
 };
 
 document.getElementById('selfStatusLine').addEventListener('click', () => {
@@ -375,10 +380,57 @@ document.getElementById('selfStatusLine').addEventListener('click', () => {
   }
 });
 
+let sessionSyncReady = false;
+let sessionReconcilePromise = null;
+
+async function reconcileMessengerSession() {
+  if (!sessionSyncReady) return;
+  if (sessionReconcilePromise) return sessionReconcilePromise;
+
+  sessionReconcilePromise = (async () => {
+    state.wallet = WalletStore.loadWallet();
+    const identityId = String(state.wallet.identity && state.wallet.identity.id || '').trim().toLowerCase();
+    if (!identityId || !state.wallet.encryptedPrivateKey) return;
+
+    const bundle = typeof WalletStore.loadSessionKeys === 'function'
+      ? await WalletStore.loadSessionKeys(identityId).catch(() => null)
+      : null;
+    if (!bundle || !bundle.signingKey || !bundle.privateKeyJwk) {
+      if (state.keyBundle || state.client || !state.isManuallyLocked) {
+        await lockMessengerSession();
+      }
+      return;
+    }
+
+    if (!state.keyBundle || state.isManuallyLocked || state.sessionSupersededByOtherTab) {
+      await enterMessengerWithBundle(bundle);
+      return;
+    }
+
+    handleReturnToForeground();
+  })().finally(() => {
+    sessionReconcilePromise = null;
+  });
+
+  return sessionReconcilePromise;
+}
+
 if (syncChannel) {
   syncChannel.addEventListener('message', async (ev) => {
     const data = ev && ev.data;
     if (!data || data.tabId === TAB_ID) return;
+
+    if ((data.type === 'session-locked' || data.type === 'session-unlocked')
+        && state.wallet && state.wallet.identity
+        && data.identityId === String(state.wallet.identity.id).trim().toLowerCase()) {
+      if (data.type === 'session-locked') {
+        await lockMessengerSession();
+      } else {
+        await reconcileMessengerSession();
+      }
+      return;
+    }
+
     if (data.type === 'tab-active' && state.wallet && state.wallet.identity && data.identityId === state.wallet.identity.id) {
       if (!state.sessionSupersededByOtherTab && state.keyBundle && !state.isManuallyLocked) {
         state.sessionSupersededByOtherTab = true;
@@ -442,13 +494,20 @@ function handleReturnToForeground() {
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
-    handleReturnToForeground();
+    reconcileMessengerSession().catch(() => {});
   } else {
     stopLocalTyping();
   }
 });
-window.addEventListener('focus', handleReturnToForeground);
-window.addEventListener('online', handleReturnToForeground);
+window.addEventListener('pageshow', () => {
+  reconcileMessengerSession().catch(() => {});
+});
+window.addEventListener('focus', () => {
+  reconcileMessengerSession().catch(() => {});
+});
+window.addEventListener('online', () => {
+  reconcileMessengerSession().catch(() => {});
+});
 
 window.addEventListener('storage', async (ev) => {
   if (ev.key && ev.key !== 'authchain_wallet_v1') return;
@@ -638,4 +697,6 @@ document.getElementById('msgInput').addEventListener('keydown', (e) => {
   }
 });
 
-bootMessenger();
+bootMessenger().finally(() => {
+  sessionSyncReady = true;
+});
