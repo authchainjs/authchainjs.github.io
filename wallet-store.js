@@ -13,6 +13,7 @@
     const DB_VERSION = 2
     const SESSION_KEY_ID = 'active_session'
     const SESSION_TTL_MS = 12 * 60 * 60 * 1000
+    const PASS_FAILURE_PREFIX = 'authchain_wallet_passphrase_failures_v1:'
     const SESSION_SYNC_CHANNEL = typeof BroadcastChannel !== 'undefined'
         ? new BroadcastChannel('authchain_messenger_sync')
         : null
@@ -142,6 +143,44 @@
     function isValidHexId(id) {
         return typeof id === 'string' && HEX_ID_RE.test(id.trim())
     }
+
+    /**
+     * Enforce the wallet passphrase rules shared by the portal and messenger.
+     */
+    function isValidPassphrase(passphrase) {
+        return typeof passphrase === 'string'
+            && passphrase.length >= 4
+            && !/\\s/.test(passphrase)
+    }
+
+    /**
+     * Count incorrect current-passphrase checks for one wallet identity.
+     */
+    function recordPassphraseFailure(identityId) {
+        if (!isValidHexId(identityId)) return 0
+        const storage = getLocalStorageApi()
+        if (!storage) return 0
+        const key = PASS_FAILURE_PREFIX + identityId.trim().toLowerCase()
+        let count = 0
+        try {
+            count = Math.max(0, Number.parseInt(storage.getItem(key) || '0', 10) || 0) + 1
+            storage.setItem(key, String(count))
+        } catch (_) {}
+        return count
+    }
+
+    /**
+     * Reset incorrect current-passphrase checks after a successful verification.
+     */
+    function resetPassphraseFailures(identityId) {
+        if (!isValidHexId(identityId)) return
+        const storage = getLocalStorageApi()
+        if (!storage) return
+        try {
+            storage.removeItem(PASS_FAILURE_PREFIX + identityId.trim().toLowerCase())
+        } catch (_) {}
+    }
+
 
     /**
      * Determine whether a hostname refers to a loopback address.
@@ -407,7 +446,9 @@
             settings: {
                 announcePresence: true,
                 hidePresence: false,
-                allowHostChatInvite: false
+                allowHostChatInvite: false,
+                sessionDurationHours: 12,
+                lastExport: null
             },
             contacts: [],
             plugins: [],
@@ -624,7 +665,19 @@
             settings: {
                 announcePresence,
                 hidePresence,
-                allowHostChatInvite: rawSettings.allowHostChatInvite === true
+                allowHostChatInvite: rawSettings.allowHostChatInvite === true,
+                sessionDurationHours: [6, 12, 48].includes(Number(rawSettings.sessionDurationHours))
+                    ? Number(rawSettings.sessionDurationHours)
+                    : 12,
+                lastExport: rawSettings.lastExport && typeof rawSettings.lastExport === 'object'
+                    && !Array.isArray(rawSettings.lastExport)
+                    && isSafeString(rawSettings.lastExport.fileName, 180)
+                    && isSafeString(rawSettings.lastExport.exportedAt, 64)
+                    ? {
+                        fileName: cleanText(rawSettings.lastExport.fileName, 180),
+                        exportedAt: rawSettings.lastExport.exportedAt
+                    }
+                    : null
             },
             contacts: normalizeContacts(raw.contacts),
             plugins: normalizePlugins(raw.plugins),
@@ -1563,7 +1616,11 @@
             wrappingKey,
             iv,
             ciphertext,
-            expiresAt: Date.now() + SESSION_TTL_MS
+            expiresAt: Date.now() + (
+                [6, 12, 48].includes(Number(loadWallet().settings.sessionDurationHours))
+                    ? Number(loadWallet().settings.sessionDurationHours)
+                    : SESSION_TTL_MS / (60 * 60 * 1000)
+            ) * 60 * 60 * 1000
         })
         broadcastSessionState('session-unlocked', normalizedIdentityId)
         return true
@@ -2228,6 +2285,9 @@
         resolveSafeMediaMime,
         sanitizeFileName,
         cleanText,
+        isValidPassphrase,
+        recordPassphraseFailure,
+        resetPassphraseFailures,
         saveSessionKeys,
         loadSessionKeys,
         clearSessionKeys,
