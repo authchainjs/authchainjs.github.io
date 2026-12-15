@@ -1850,3 +1850,73 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px !important;
 }
+
+
+/* ----- Installed plugins: single accordion container ----- */
+.wallet-app .plugins-accordion {
+  overflow: hidden;
+  border: 1px solid var(--w-line);
+  border-radius: var(--w-radius);
+  background: var(--w-surface);
+  color: var(--w-text);
+}
+.wallet-app .plugins-accordion-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 54px;
+  padding: 14px 18px;
+  color: var(--w-text);
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+.wallet-app .plugins-accordion-summary::-webkit-details-marker {
+  display: none;
+}
+.wallet-app .plugins-accordion-indicator {
+  flex: 0 0 9px;
+  width: 9px;
+  height: 9px;
+  margin-right: 3px;
+  border-right: 2px solid var(--w-muted);
+  border-bottom: 2px solid var(--w-muted);
+  transform: rotate(45deg);
+  transition: transform 0.18s ease;
+}
+.wallet-app .plugins-accordion[open] .plugins-accordion-indicator {
+  transform: rotate(225deg);
+}
+.wallet-app .plugins-accordion .plugins-list {
+  gap: 0;
+  padding: 0 18px;
+}
+.wallet-app .plugins-accordion .plugin-item {
+  align-items: center;
+  gap: 18px;
+  padding: 16px 0;
+  border: 0;
+  border-top: 1px solid var(--w-line);
+  border-radius: 0;
+  background: transparent;
+}
+.wallet-app .plugins-accordion .plugin-item-info {
+  min-width: 0;
+}
+.wallet-app .plugins-accordion .plugin-item-actions {
+  flex: 0 0 auto;
+}
+@media (max-width: 600px) {
+  .wallet-app .plugins-accordion .plugin-item {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .wallet-app .plugins-accordion .plugin-item-actions {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+}
