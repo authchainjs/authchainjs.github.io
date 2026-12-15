@@ -336,7 +336,34 @@
         <div id="pluginsList" class="plugins-list"></div>
         <button type="button" id="btnAddPlugins" class="btn btn-primary plugins-add-btn">Add plugins</button>
       </div>
+
+      <section class="hosts-management" aria-labelledby="hostsManagementTitle">
+        <div class="hosts-management-heading">
+          <h3 id="hostsManagementTitle">Authorized Hosts</h3>
+          <p>Websites that have permission to use your AuthChainJS identity.</p>
+        </div>
+        <div id="hostsEmpty" class="hosts-empty" hidden>No active host authorizations.</div>
+        <div id="hostsList" class="hosts-list"></div>
+      </section>
     </section>
+
+    <dialog id="hostRevokeDialog" class="clear-wallet-dialog" aria-labelledby="hostRevokeDialogTitle">
+      <div class="clear-wallet-dialog-content">
+        <div class="clear-wallet-dialog-heading">
+          <h3 id="hostRevokeDialogTitle">Revoke host authorization</h3>
+          <button type="button" id="btnCloseHostRevokeDialog" class="clear-wallet-dialog-close" aria-label="Close">×</button>
+        </div>
+        <div class="clear-wallet-dialog-divider"></div>
+        <p>Are you sure you want to revoke this host?</p>
+        <p class="clear-wallet-dialog-warning">The host will lose all previously granted scopes and plugins. Its origin record will remain so the wallet can recognize that it was revoked. The host may request authorization again later.</p>
+        <p id="hostRevokeOrigin" class="host-revoke-origin"></p>
+        <p id="hostRevokeDialogError" class="clear-wallet-dialog-error" role="alert" hidden></p>
+        <div class="clear-wallet-dialog-actions">
+          <button type="button" id="btnCancelHostRevoke" class="clear-wallet-cancel">Cancel</button>
+          <button type="button" id="btnConfirmHostRevoke" class="clear-wallet-confirm">Revoke</button>
+        </div>
+      </div>
+    </dialog>
 
     <dialog id="pluginRemoveDialog" class="plugin-remove-dialog" aria-labelledby="pluginRemoveTitle">
       <div class="plugin-remove-dialog-content">
@@ -800,6 +827,73 @@ SOFTWARE.</pre>
     noticeEl.hidden = false;
   }
 
+  const hostsListEl = document.getElementById('hostsList');
+  const hostsEmptyEl = document.getElementById('hostsEmpty');
+
+  /**
+   * Render active host authorizations; revoked records remain stored but hidden.
+   */
+  function renderHosts() {
+    const wallet = WalletStore.loadWallet();
+    const activeHosts = (wallet.hostAuthorizations || [])
+      .filter(host => host && host.status !== 'revoked')
+      .sort((a, b) => String(a.origin).localeCompare(String(b.origin)));
+
+    hostsListEl.replaceChildren();
+    hostsEmptyEl.hidden = activeHosts.length > 0;
+
+    activeHosts.forEach(host => {
+      const item = document.createElement('details');
+      item.className = 'host-entry';
+
+      const summary = document.createElement('summary');
+      summary.className = 'host-entry-origin';
+      summary.textContent = host.origin;
+
+      const details = document.createElement('div');
+      details.className = 'host-entry-details';
+
+      const fields = [
+        ['Node', host.nodeUrl || 'Not recorded'],
+        ['Granted scopes', Array.isArray(host.scopes) && host.scopes.length ? host.scopes.join(', ') : 'None'],
+        ['Authorized plugins', Array.isArray(host.plugins) && host.plugins.length ? host.plugins.join(', ') : 'None']
+      ];
+      fields.forEach(([labelText, valueText]) => {
+        const row = document.createElement('div');
+        row.className = 'host-entry-field';
+        const label = document.createElement('strong');
+        label.textContent = labelText;
+        const value = document.createElement('span');
+        value.textContent = valueText;
+        row.append(label, value);
+        details.appendChild(row);
+      });
+
+      const updatedRow = document.createElement('div');
+      updatedRow.className = 'host-entry-field';
+      const updatedLabel = document.createElement('strong');
+      updatedLabel.textContent = 'Last update';
+      const updatedValue = document.createElement('span');
+      const updatedDate = new Date(host.updatedAt);
+      updatedValue.textContent = Number.isNaN(updatedDate.getTime()) ? 'Unknown' : updatedDate.toLocaleString();
+      updatedRow.append(updatedLabel, updatedValue);
+      details.appendChild(updatedRow);
+
+      const actions = document.createElement('div');
+      actions.className = 'host-entry-actions';
+      const revokeButton = document.createElement('button');
+      revokeButton.type = 'button';
+      revokeButton.className = 'host-revoke-button';
+      revokeButton.textContent = 'Revoke';
+      revokeButton.addEventListener('click', () => openHostRevokeDialog(host.origin));
+      actions.appendChild(revokeButton);
+      details.appendChild(actions);
+
+      item.append(summary, details);
+      hostsListEl.appendChild(item);
+    });
+  }
+
   /**
 
    * Temporarily show feedback text in the supplied interface element.
@@ -877,6 +971,9 @@ SOFTWARE.</pre>
       if (w.identity && w.identity.id && w.encryptedPrivateKey
           && !await requireWalletSession()) return;
       renderSettings();
+    }
+    if (name === 'plugins') {
+      renderHosts();
     }
     document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== name; });
     document.querySelectorAll('[data-section]').forEach((b) => {
@@ -2006,6 +2103,58 @@ SOFTWARE.</pre>
       clearWalletDialogError.hidden = false;
     } finally {
       confirmClearWalletButton.disabled = false;
+    }
+  });
+
+  const hostRevokeDialog = document.getElementById('hostRevokeDialog');
+  const hostRevokeOrigin = document.getElementById('hostRevokeOrigin');
+  const hostRevokeDialogError = document.getElementById('hostRevokeDialogError');
+  const confirmHostRevokeButton = document.getElementById('btnConfirmHostRevoke');
+  let pendingHostRevocationOrigin = '';
+
+  async function openHostRevokeDialog(origin) {
+    if (!await requireWalletSession()) return;
+    pendingHostRevocationOrigin = origin;
+    hostRevokeOrigin.textContent = origin;
+    hostRevokeDialogError.hidden = true;
+    hostRevokeDialogError.textContent = '';
+    hostRevokeDialog.showModal();
+  }
+
+  function closeHostRevokeDialog() {
+    if (hostRevokeDialog.open) hostRevokeDialog.close();
+    pendingHostRevocationOrigin = '';
+  }
+
+  document.getElementById('btnCloseHostRevokeDialog').addEventListener('click', closeHostRevokeDialog);
+  document.getElementById('btnCancelHostRevoke').addEventListener('click', closeHostRevokeDialog);
+  hostRevokeDialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    closeHostRevokeDialog();
+  });
+  hostRevokeDialog.addEventListener('click', event => {
+    if (event.target === hostRevokeDialog) closeHostRevokeDialog();
+  });
+
+  confirmHostRevokeButton.addEventListener('click', async () => {
+    if (!pendingHostRevocationOrigin) return;
+    if (!await requireWalletSession()) {
+      closeHostRevokeDialog();
+      return;
+    }
+    confirmHostRevokeButton.disabled = true;
+    hostRevokeDialogError.hidden = true;
+    hostRevokeDialogError.textContent = '';
+    try {
+      WalletStore.revokeHostAuthorization(WalletStore.loadWallet(), pendingHostRevocationOrigin);
+      closeHostRevokeDialog();
+      renderHosts();
+      showNotice('Host authorization revoked successfully.', 'ok');
+    } catch (error) {
+      hostRevokeDialogError.textContent = error.message || 'Could not revoke this host authorization.';
+      hostRevokeDialogError.hidden = false;
+    } finally {
+      confirmHostRevokeButton.disabled = false;
     }
   });
 
