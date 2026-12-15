@@ -1610,17 +1610,17 @@
         const encoded = new TextEncoder().encode(JSON.stringify(keyBundle.privateKeyJwk))
         const ciphertext = await subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, encoded)
         const normalizedIdentityId = identityId.trim().toLowerCase()
+        const walletSettings = loadWallet().settings || {}
+        const sessionHours = [6, 12, 48].includes(Number(walletSettings.sessionDurationHours))
+            ? Number(walletSettings.sessionDurationHours)
+            : SESSION_TTL_MS / (60 * 60 * 1000)
         await dbPut('session', {
             id: SESSION_KEY_ID,
             identityId: normalizedIdentityId,
             wrappingKey,
             iv,
             ciphertext,
-            expiresAt: Date.now() + (
-                [6, 12, 48].includes(Number(loadWallet().settings.sessionDurationHours))
-                    ? Number(loadWallet().settings.sessionDurationHours)
-                    : SESSION_TTL_MS / (60 * 60 * 1000)
-            ) * 60 * 60 * 1000
+            expiresAt: Date.now() + sessionHours * 60 * 60 * 1000
         })
         broadcastSessionState('session-unlocked', normalizedIdentityId)
         return true
