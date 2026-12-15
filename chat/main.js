@@ -164,10 +164,7 @@ function isCrossOriginEmbedded() {
 }
 
 function triggerPopoutMessenger() {
-  if (!validatedHostOrigin) {
-    alert('POP-OUT DEBUG\\nNão foi possível montar a URL.\\nMotivo: validatedHostOrigin está vazio.');
-    return null;
-  }
+  if (!validatedHostOrigin) return null;
 
   const target = state.activePeerId || initialTargetId || '';
   const query = new URLSearchParams({
@@ -180,18 +177,7 @@ function triggerPopoutMessenger() {
   }
 
   const authUrl = new URL(`../auth.html?${query.toString()}`, import.meta.url).href;
-  const popup = window.open(authUrl, 'authchain_messenger_popout');
-
-  alert(
-    'POP-OUT DEBUG\\n' +
-    'URL montada:\\n' + authUrl + '\\n\\n' +
-    'Método utilizado: window.open(url, "authchain_messenger_popout")\\n' +
-    'Retorno de window.open: ' + (popup ? 'janela criada (Window)' : 'null — abertura bloqueada ou recusada') + '\\n' +
-    'Origem do anfitrião: ' + validatedHostOrigin + '\\n' +
-    'Destino (to): ' + (WalletStore.isValidHexId(target) ? target.toLowerCase() : '(nenhum)')
-  );
-
-  return popup;
+  return window.open(authUrl, 'authchain_messenger_popout');
 }
 
 function showEmbedAccessPrompt(canRequestAccess) {
