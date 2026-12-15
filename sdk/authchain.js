@@ -2995,15 +2995,43 @@
                 }
                 if (msg.type === 'AUTHCHAIN_CHAT_POPOUT' && fromWidget) {
                     const targetId = msg.targetId || state.chatWidgetTargetId
-                    AuthChain.openChat(targetId, { popup: true })
-                        .then(() => closeChatWidget())
-                        .catch(() => {})
+                    const popup = openChatPopoutWindow(targetId)
+                    if (popup) closeChatWidget()
                 } else if (msg.type === 'AUTHCHAIN_CHAT_CLOSE' && fromWidget) {
                     closeChatWidget()
                 }
             }
             window.addEventListener('message', onChatMsg)
             state.chatMsgListener = onChatMsg
+        }
+
+        /**
+         * Open the wallet authorization page for a standalone messenger window.
+         * The wallet verifies the host and then redirects this same window to chat.html.
+         */
+        function openChatPopoutWindow(targetId = '') {
+            if (typeof window === 'undefined' || !window.location || !window.location.origin) {
+                return null
+            }
+            const cleanTarget = typeof targetId === 'string' && /^[0-9a-f]{64}$/i.test(targetId.trim())
+                ? targetId.trim().toLowerCase()
+                : ''
+            const query = new URLSearchParams({
+                action: 'chat-popout',
+                origin: window.location.origin,
+                hostOrigin: window.location.origin
+            })
+            if (cleanTarget) {
+                query.set('to', cleanTarget)
+            }
+            const authUrl = `${state.portalUrl}/auth.html?${query.toString()}`
+            const popup = window.open(authUrl, 'authchain_messenger')
+            if (popup) {
+                state.chatPopupWindow = popup
+                const portalOrigin = new URL(state.portalUrl, window.location.href).origin
+                ensureChatMessageListener(portalOrigin)
+            }
+            return popup
         }
 
         /**
@@ -3352,10 +3380,8 @@
             popoutBtn.setAttribute('aria-label', 'Open in a new tab')
             popoutBtn.textContent = '↗'
             popoutBtn.onclick = () => {
-                const currentTarget = state.chatWidgetTargetId
-                AuthChain.openChat(currentTarget, { popup: true })
-                    .then(() => closeChatWidget())
-                    .catch(() => {})
+                const popup = openChatPopoutWindow(state.chatWidgetTargetId)
+                if (popup) closeChatWidget()
             }
 
             const closeBtn = document.createElement('button')
