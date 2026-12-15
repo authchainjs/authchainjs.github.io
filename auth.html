@@ -270,12 +270,9 @@
     function hasTrustedOpener() {
       if (!validatedTargetOrigin) return false;
       if (action === 'chat-popout') {
+        if (!window.opener || window.opener === window) return false;
         try {
-          return Boolean(
-            window.opener &&
-            window.opener !== window &&
-            window.opener.location.origin === validatedTargetOrigin
-          );
+          return new URL(document.referrer).origin === validatedTargetOrigin;
         } catch (_) {
           return false;
         }
