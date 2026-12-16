@@ -1224,7 +1224,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
       deleteSelectedBtn.disabled = count === 0;
       const list = buckets[activeTab] || [];
       const allSelected = list.length > 0 && list.every(e => selectedKeys.has(e.key));
-      selectAllBtn.textContent = allSelected ? 'Desmarcar' : 'Todos';
+      selectAllBtn.textContent = allSelected ? 'Deselect all' : 'Select all';
     }
   }
 
