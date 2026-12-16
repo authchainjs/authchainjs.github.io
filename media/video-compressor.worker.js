@@ -10,12 +10,20 @@
 const te = new TextEncoder();
 const td = new TextDecoder();
 
+/**
+ * Encode an unsigned 32-bit integer as a big-endian byte array.
+ * @param {*} v - v value.
+ */
 const u32 = (v) => {
   const a = new Uint8Array(4);
   new DataView(a.buffer).setUint32(0, v >>> 0, false);
   return a;
 };
 
+/**
+ * Encode an unsigned 64-bit integer as a big-endian byte array.
+ * @param {*} v - v value.
+ */
 const u64 = (v) => {
   const a = new Uint8Array(8);
   const view = new DataView(a.buffer);
@@ -26,8 +34,16 @@ const u64 = (v) => {
   return a;
 };
 
+/**
+ * Encode an ASCII string as UTF-8 bytes for MP4 box identifiers.
+ * @param {*} s - s value.
+ */
 const ascii = (s) => te.encode(s);
 
+/**
+ * Concatenate byte-array segments into one contiguous Uint8Array.
+
+ */
 const cat = (...parts) => {
   const total = parts.reduce((sum, p) => sum + p.byteLength, 0);
   const out = new Uint8Array(total);
@@ -39,6 +55,10 @@ const cat = (...parts) => {
   return out;
 };
 
+/**
+ * Normalize an ArrayBuffer or typed-array input to a Uint8Array view.
+ * @param {*} buf - buf value.
+ */
 function toUint8Array(buf) {
   if (!buf) return null;
   if (buf instanceof Uint8Array) return buf;
@@ -52,11 +72,21 @@ function toUint8Array(buf) {
 }
 
 
+/**
+ * Build an ISO BMFF box with the supplied four-character type and payload parts.
+ * @param {*} type - type value.
+ */
 function box(type, ...parts) {
   const body = cat(...parts);
   return cat(u32(body.length + 8), ascii(type), body);
 }
 
+/**
+ * Build an ISO BMFF full box including its version and flags header.
+ * @param {*} type - type value.
+ * @param {*} version - version value.
+ * @param {*} flags - flags value.
+ */
 function fullBox(type, version, flags, ...parts) {
   const vf = new Uint8Array([
     version & 0xff,
@@ -67,6 +97,12 @@ function fullBox(type, version, flags, ...parts) {
   return box(type, vf, ...parts);
 }
 
+/**
+ * Parse the sequence of ISO BMFF boxes within the specified byte range.
+ * @param {*} b - b value.
+ * @param {*} start - start value.
+ * @param {*} end - end value.
+ */
 function readBoxes(b, start = 0, end = b.length) {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const out = [];
@@ -98,11 +134,22 @@ function readBoxes(b, start = 0, end = b.length) {
   return out;
 }
 
+/**
+ * Find a child box of the requested type within a parsed parent box.
+ * @param {*} b - b value.
+ * @param {*} parent - parent value.
+ * @param {*} type - type value.
+ */
 function child(b, parent, type) {
   if (!parent) return null;
   return readBoxes(b, parent.data, parent.end).find((x) => x.type === type) || null;
 }
 
+/**
+ * Read the media-time offset from a track edit-list box when present.
+ * @param {*} b - b value.
+ * @param {*} edts - edts value.
+ */
 function parseElstMediaTime(b, edts) {
   const elst = child(b, edts, 'elst');
   if (!elst || elst.data + 8 > elst.end) return null;
@@ -137,6 +184,15 @@ function parseElstMediaTime(b, edts) {
   return null;
 }
 
+/**
+ * Build an edit-list box that preserves the source video's presentation timing after transcoding.
+ * @param {*} srcElst - srcElst value.
+ * @param {*} srcFirstPtsTicks - srcFirstPtsTicks value.
+ * @param {*} outShiftTicks - outShiftTicks value.
+ * @param {*} totalDurationTrackTicks - totalDurationTrackTicks value.
+ * @param {*} videoTimescale - videoTimescale value.
+ * @param {*} movieTimescale - movieTimescale value.
+ */
 function buildVideoEdts(srcElst, srcFirstPtsTicks, outShiftTicks, totalDurationTrackTicks, videoTimescale, movieTimescale) {
   const movieDur = Math.max(1, Math.round(totalDurationTrackTicks * movieTimescale / videoTimescale));
   if (!srcElst) {
@@ -175,6 +231,11 @@ function buildVideoEdts(srcElst, srcFirstPtsTicks, outShiftTicks, totalDurationT
   return box('edts', fullBox('elst', 0, 0, u32(1), u32(movieDur), mtBytes, rate));
 }
 
+/**
+ * Parse the timing, sample descriptions, and sample tables for an MP4 track.
+ * @param {*} b - b value.
+ * @param {*} trak - trak value.
+ */
 function parseTrack(b, trak) {
   const tkhd = child(b, trak, 'tkhd');
   const mdia = child(b, trak, 'mdia');
@@ -369,6 +430,13 @@ function parseTrack(b, trak) {
   };
 }
 
+/**
+ * Rebuild the sample-table boxes for an output MP4 track.
+ * @param {*} track - track value.
+ * @param {*} samples - samples value.
+ * @param {*} offsets - offsets value.
+ * @param {*} description - description value.
+ */
 function makeTable(track, samples, offsets, description) {
   const stsd = fullBox('stsd', 0, 0, u32(1), description);
   const runs = [];
@@ -426,6 +494,13 @@ function makeTable(track, samples, offsets, description) {
   return box('stbl', stsd, stts, ...(hasCto ? [ctts] : []), stsc, stsz, stco, ...(stss.length ? [stss] : []));
 }
 
+/**
+ * Update a versioned full-box duration field using the appropriate byte offset.
+ * @param {*} boxBytes - boxBytes value.
+ * @param {*} durationOffsetV0 - durationOffsetV0 value.
+ * @param {*} durationOffsetV1 - durationOffsetV1 value.
+ * @param {*} duration - duration value.
+ */
 function setFullBoxDuration(boxBytes, durationOffsetV0, durationOffsetV1, duration) {
   const out = boxBytes.slice();
   if (out.length < 12) return out;
@@ -443,6 +518,13 @@ function setFullBoxDuration(boxBytes, durationOffsetV0, durationOffsetV1, durati
   return out;
 }
 
+/**
+ * Build an AVC1 sample entry using the source metadata and output encoder configuration.
+ * @param {*} sourceEntry - sourceEntry value.
+ * @param {*} encoderConfig - encoderConfig value.
+ * @param {*} outW - outW value.
+ * @param {*} outH - outH value.
+ */
 function buildAvc1SampleEntry(sourceEntry, encoderConfig, outW, outH) {
   const srcView = new DataView(sourceEntry.buffer, sourceEntry.byteOffset, sourceEntry.byteLength);
   const dataRefIndex = sourceEntry.length >= 16 ? (srcView.getUint16(14, false) || 1) : 1;
@@ -466,6 +548,17 @@ function buildAvc1SampleEntry(sourceEntry, encoderConfig, outW, outH) {
   return box('avc1', header, ...children);
 }
 
+/**
+ * Construct an output MP4 track box with the supplied encoded samples and timing metadata.
+ * @param {*} track - track value.
+ * @param {*} samples - samples value.
+ * @param {*} offsets - offsets value.
+ * @param {*} entry - entry value.
+ * @param {*} width - width value.
+ * @param {*} height - height value.
+ * @param {*} customEdts - customEdts value.
+ * @param {*} movieTimescale - movieTimescale value.
+ */
 function makeTrack(track, samples, offsets, entry, width, height, customEdts, movieTimescale) {
   const trackDurationTicks = samples.reduce((n, s) => n + s.duration, 0);
   const movieDurationTicks = movieTimescale
@@ -493,6 +586,12 @@ function makeTrack(track, samples, offsets, entry, width, height, customEdts, mo
   );
 }
 
+/**
+ * Generate ordered AVC codec configuration candidates for the requested output dimensions and frame rate.
+ * @param {*} outW - outW value.
+ * @param {*} outH - outH value.
+ * @param {*} fps - fps value.
+ */
 function selectCodecCandidates(outW, outH, fps) {
   const mbs = Math.ceil(outW / 16) * Math.ceil(outH / 16);
   const mbps = mbs * fps;
@@ -515,6 +614,13 @@ function selectCodecCandidates(outW, outH, fps) {
   return candidates;
 }
 
+/**
+ * Wait for an encoder or decoder queue to fall below its configured backpressure threshold.
+ * @param {*} codec - codec value.
+ * @param {*} prop - prop value.
+ * @param {*} maxDepth - maxDepth value.
+ * @param {*} getErr - getErr value.
+ */
 function waitForCodecQueue(codec, prop, maxDepth, getErr) {
   const err = getErr();
   if (err) return Promise.reject(err);
@@ -522,7 +628,11 @@ function waitForCodecQueue(codec, prop, maxDepth, getErr) {
   return new Promise((resolve, reject) => {
     let settled = false;
     let timer = null;
-    const cleanup = () => {
+    /**
+ * Remove the dequeue listener and clear the codec queue waiter's pending state.
+
+ */
+const cleanup = () => {
       if (timer) {
         clearInterval(timer);
         timer = null;
@@ -531,7 +641,11 @@ function waitForCodecQueue(codec, prop, maxDepth, getErr) {
         codec.removeEventListener('dequeue', onDequeue);
       }
     };
-    const onDequeue = () => {
+    /**
+ * Resolve the codec queue wait when the queued work drops below the configured threshold.
+
+ */
+const onDequeue = () => {
       if (settled) return;
       const currentErr = getErr();
       if (currentErr) {
@@ -553,6 +667,12 @@ function waitForCodecQueue(codec, prop, maxDepth, getErr) {
   });
 }
 
+/**
+ * Transcode a video file to the requested target height and report processing progress.
+ * @param {*} file - file value.
+ * @param {*} targetHeight - targetHeight value.
+ * @param {*} progress - progress value.
+ */
 async function processVideo(file, targetHeight, progress) {
   if (typeof VideoDecoder === 'undefined' || typeof VideoEncoder === 'undefined') {
     throw Error('WebCodecs unavailable');
