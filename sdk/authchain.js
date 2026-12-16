@@ -3031,7 +3031,6 @@
                                         plugin.manifest && typeof plugin.manifest === 'object' &&
                                         !Array.isArray(plugin.manifest)
                                     ).map(plugin => {
-                                        alert(JSON.stringify(plugin.manifest));
                                         return {
                                             key: plugin.key,
                                             manifest: plugin.manifest,
