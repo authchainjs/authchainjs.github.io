@@ -28,10 +28,19 @@ export const EMOJI_CATEGORIES = [
   { id: 'flags', icon: '🇧🇷', label: 'Flags', items: [] }
 ];
 
+/**
+ * Remove Unicode variation selector-16 characters from an emoji string.
+ * @param {string} str - Emoji or text to normalize.
+ * @returns {string} The string without variation selector-16 characters.
+ */
 const stripVS = (str) => str.replace(/\uFE0F/g, '');
 const SKIN_VARIANT_OF = new Map();
 const SKIN_VARIANTS_BY_BASE = new Map();
 
+/**
+ * Build lookup maps connecting supported skin-tone variants to their base emoji templates.
+ * @returns {void}
+ */
 function buildSkinToneIndex() {
   for (const cat of EMOJI_CATEGORIES) {
     if (cat.id === 'recent') continue;
@@ -59,6 +68,11 @@ const PAIR_PEOPLE = {
   '💏': ['🧑', '🧑', '\u200D❤\u200D💋\u200D']
 };
 
+/**
+ * Create skin-tone template metadata for a supported two-person emoji.
+ * @param {string} key - Base pair emoji.
+ * @returns {{template: string, slots: number, sameTemplate: string}|null} Pair metadata, or null when the emoji is not a configured pair.
+ */
 function pairInfo(key) {
   const p = PAIR_PEOPLE[key];
   if (!p) return null;
@@ -69,14 +83,31 @@ function pairInfo(key) {
   };
 }
 
+/**
+ * Resolve a skin-tone index to its Unicode modifier.
+ * @param {number} t - Skin-tone index from 0 through 4.
+ * @returns {string} The corresponding modifier, or an empty string for an invalid index.
+ */
 function toneChar(t) {
   return Number.isInteger(t) && t >= 0 && t <= 4 ? SKIN_TONE_MODS[t] : '';
 }
 
+/**
+ * Replace skin-tone placeholders in an emoji template with the selected modifiers.
+ * @param {string} tpl - Emoji template containing numbered placeholders.
+ * @param {number[]} tones - Skin-tone indexes for the template slots.
+ * @returns {string} The completed emoji string.
+ */
 function fillTemplate(tpl, tones) {
   return tpl.replace(/\{(\d)\}/g, (_, k) => toneChar(tones[Number(k)] ?? -1));
 }
 
+/**
+ * Build the emoji represented by skin-tone metadata and the selected modifiers.
+ * @param {{template: string, slots: number, sameTemplate?: string}} info - Emoji template metadata.
+ * @param {number[]} tones - Skin-tone indexes for each slot.
+ * @returns {string} The resulting emoji sequence.
+ */
 function valueFor(info, tones) {
   if (info.sameTemplate && tones.length === 2 && tones[0] !== -1 && tones[0] === tones[1]) {
     return fillTemplate(info.sameTemplate, [tones[0]]);
@@ -87,6 +118,11 @@ function valueFor(info, tones) {
 let emojiDataReady = null;
 let SUPPORTED_EMOJI = new Set();
 
+/**
+ * Load the emoji dataset once, populate category entries, and build skin-tone indexes.
+ * @returns {Promise<void>} A promise fulfilled when the emoji data is ready.
+ * @throws {Error} Re-throws an error if the emoji dataset cannot be loaded.
+ */
 export function ensureEmojiData() {
   if (!emojiDataReady) {
     emojiDataReady = import('../emojis-data.js').then((mod) => {
@@ -107,6 +143,10 @@ export function ensureEmojiData() {
   return emojiDataReady;
 }
 
+/**
+ * Read the user's saved skin-tone selections from the active storage backend.
+ * @returns {number[]} Saved skin-tone indexes, or an empty array when unavailable.
+ */
 function loadSkinTones() {
   try {
     const ls = getActiveLocalStorage();
@@ -117,6 +157,11 @@ function loadSkinTones() {
   }
 }
 
+/**
+ * Persist the selected skin-tone indexes in the active storage backend.
+ * @param {number[]} tones - Skin-tone indexes to save.
+ * @returns {void}
+ */
 function saveSkinTones(tones) {
   try {
     const ls = getActiveLocalStorage();
@@ -124,12 +169,23 @@ function saveSkinTones(tones) {
   } catch (_) {}
 }
 
+/**
+ * Extract the base emoji character immediately preceding a template slot.
+ * @param {string} tpl - Emoji template containing numbered placeholders.
+ * @param {number} k - Slot index to inspect.
+ * @returns {string} The base character associated with the slot.
+ */
 function slotBase(tpl, k) {
   const idx = tpl.indexOf(`{${k}}`);
   const before = tpl.slice(0, idx).replace(/\{\d\}/g, '');
   return before.split('\u200D').pop();
 }
 
+/**
+ * Apply the user's saved skin tones to an emoji when the resulting variant is supported.
+ * @param {string} ch - Base emoji character or sequence.
+ * @returns {string} The personalized supported variant, or the original emoji.
+ */
 function displayEmoji(ch) {
   const key = stripVS(ch);
   const info = SKIN_VARIANTS_BY_BASE.has(key) ? (pairInfo(key) || SKIN_VARIANTS_BY_BASE.get(key)) : null;
@@ -141,6 +197,10 @@ function displayEmoji(ch) {
   return SUPPORTED_EMOJI.has(v) ? v : ch;
 }
 
+/**
+ * Remove the skin-tone picker overlay and its selection bar from the document.
+ * @returns {void}
+ */
 export function closeSkinTonePopup() {
   const o = document.getElementById('waSkinOverlay');
   if (o) o.remove();
@@ -148,6 +208,12 @@ export function closeSkinTonePopup() {
   if (b) b.remove();
 }
 
+/**
+ * Open and position the skin-tone selector for an emoji next to its trigger element.
+ * @param {string} baseCh - Base emoji whose skin-tone variants are being edited.
+ * @param {HTMLElement} anchorEl - Element used to position the selector.
+ * @returns {void}
+ */
 function openSkinTonePopup(baseCh, anchorEl) {
   const key = stripVS(baseCh);
   const info = SKIN_VARIANTS_BY_BASE.has(key) ? (pairInfo(key) || SKIN_VARIANTS_BY_BASE.get(key)) : null;
@@ -190,6 +256,11 @@ function openSkinTonePopup(baseCh, anchorEl) {
   bottom.appendChild(montBtn);
   bar.appendChild(bottom);
 
+  /**
+   * Save the current skin-tone choices and insert the selected emoji into the composer.
+   * @param {string} value - Emoji sequence to insert.
+   * @returns {void}
+   */
   const commit = (value) => {
     saveSkinTones(tones.slice());
     closeSkinTonePopup();
@@ -197,6 +268,10 @@ function openSkinTonePopup(baseCh, anchorEl) {
     renderEmojiPopup();
   };
 
+  /**
+   * Render the available skin-tone choices and update the selector's preview buttons.
+   * @returns {void}
+   */
   const render = () => {
     rows.forEach((row, k) => {
       row.innerHTML = '';
@@ -258,6 +333,10 @@ function openSkinTonePopup(baseCh, anchorEl) {
   bar.style.top = `${top}px`;
 }
 
+/**
+ * Load the recently used emoji list, falling back to the default suggestions.
+ * @returns {string[]} Recently used emoji characters.
+ */
 function loadRecentEmojis() {
   try {
     const ls = getActiveLocalStorage();
@@ -268,6 +347,11 @@ function loadRecentEmojis() {
   return ['😀', '😂', '❤️', '👍', '🙏', '🔥', '😍', '🎉', '😊', '😎', '✅', '🚀'];
 }
 
+/**
+ * Move an emoji to the beginning of the recent-use list and persist the capped list.
+ * @param {string} ch - Emoji character or sequence to record.
+ * @returns {void}
+ */
 function recordRecentEmoji(ch) {
   const list = loadRecentEmojis().filter(item => item !== ch);
   list.unshift(ch);
@@ -277,6 +361,10 @@ function recordRecentEmoji(ch) {
   } catch (_) {}
 }
 
+/**
+ * Render the emoji category tabs and the current category or search results.
+ * @returns {void}
+ */
 export function renderEmojiPopup() {
   const tabsEl = document.getElementById('emojiCategoryTabs');
   const bodyEl = document.getElementById('emojiGridContainer');
@@ -301,6 +389,12 @@ export function renderEmojiPopup() {
 
   bodyEl.textContent = '';
 
+  /**
+   * Append a titled emoji grid to the picker when the supplied list is not empty.
+   * @param {string} titleText - Heading displayed above the grid.
+   * @param {string[]} emojiChars - Emoji characters to render.
+   * @returns {void}
+   */
   const appendSection = (titleText, emojiChars) => {
     if (!emojiChars.length) return;
     const title = document.createElement('div');
@@ -379,6 +473,11 @@ export function renderEmojiPopup() {
   appendSection(selectedCat.label, selectedCat.items.map(item => item[0]).filter(ch => !SKIN_VARIANT_OF.has(ch)));
 }
 
+/**
+ * Show or hide the emoji picker and refresh its content when it is opened.
+ * @param {boolean} open - Whether the picker should be visible.
+ * @returns {void}
+ */
 export function setEmojiPopupOpen(open) {
   const popup = document.getElementById('emojiPickerPopup');
   const btn = document.getElementById('btnEmojiPicker');
@@ -393,12 +492,21 @@ export function setEmojiPopupOpen(open) {
   }
 }
 
+/**
+ * Adjust the message composer height to fit its content within the configured limit.
+ * @returns {void}
+ */
 export function autoSizeComposer() {
   const textarea = document.getElementById('msgInput');
   textarea.style.height = 'auto';
   textarea.style.height = `${Math.min(textarea.scrollHeight, 116)}px`;
 }
 
+/**
+ * Insert an emoji at the current composer selection and update related UI state.
+ * @param {string} emoji - Emoji character or sequence to insert.
+ * @returns {void}
+ */
 export function insertEmojiIntoComposer(emoji) {
   const input = document.getElementById('msgInput');
   if (input.disabled) {
