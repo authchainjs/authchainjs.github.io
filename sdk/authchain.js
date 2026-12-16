@@ -2206,7 +2206,8 @@
                             typeof sdk.uninstallPlugin !== 'function' ||
                             typeof sdk.getUninstalledPluginKeys !== 'function' ||
                             typeof sdk.restorePlugin !== 'function' ||
-                            typeof sdk.closePluginPanel !== 'function') {
+                            typeof sdk.closePluginPanel !== 'function' ||
+                            typeof sdk.editPluginPermissions !== 'function') {
                             throw new Error('The Pluggeding SDK does not expose the required functions.')
                         }
                         sdk.initSdk()
@@ -2361,13 +2362,35 @@
                 return button
             }
 
-            const infoButton = makeButton('ⓘ', 'Plugin information')
-            infoButton.addEventListener('click', () => showAuthorizedPluginInfo(plugin))
+            const infoButton = makeButton('ⓘ', 'Plugin permissions')
+            infoButton.addEventListener('click', async () => {
+                infoButton.disabled = true
+                try {
+                    const granted = await sdk.editPluginPermissions(plugin.key)
+                    if (Array.isArray(granted)) {
+                        const session = state.session || loadSession()
+                        if (session) {
+                            saveSession({
+                                ...session,
+                                plugins: (Array.isArray(session.plugins) ? session.plugins : [])
+                                    .map(item => item?.key === plugin.key
+                                        ? { ...item, granted }
+                                        : item)
+                            })
+                        }
+                        plugin.granted = granted
+                    }
+                } catch (error) {
+                    status.textContent = error?.message || 'Could not update plugin permissions.'
+                } finally {
+                    infoButton.disabled = false
+                }
+            })
 
             const removeButton = makeButton('Remove', 'Remove plugin from this website')
             removeButton.addEventListener('click', async () => {
                 const name = plugin.manifest?.name || plugin.key
-                if (!window.confirm(`Remove "${name}" from this website?`)) return
+                if (!await showPluginRemovalConfirm(name, root)) return
                 removeButton.disabled = true
                 removeButton.textContent = 'Removing…'
                 try {
@@ -2384,11 +2407,14 @@
                 } catch (error) {
                     removeButton.disabled = false
                     removeButton.textContent = 'Remove'
-                    window.alert(error?.message || 'Could not remove the plugin.')
+                    status.textContent = error?.message || 'Could not remove the plugin.'
                 }
             })
 
-            controls.append(infoButton, removeButton)
+            const status = document.createElement('span')
+            status.setAttribute('role', 'status')
+            status.style.cssText = 'max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:11px system-ui,sans-serif;color:#b91c1c;'
+            controls.append(infoButton, removeButton, status)
             header.insertBefore(controls, closeButton)
         }
 
@@ -2422,6 +2448,129 @@
                 addHeadlessPluginControls(sdk, plugin)
             }
             return result
+        }
+
+        /**
+         * Display the Wallet SDK confirmation dialog in the supplied DOM or shadow root.
+         */
+        function showPluginRemovalConfirm(pluginName, container) {
+            if (!container) return Promise.resolve(false)
+
+            if (!container.getElementById('authchain-plugin-confirm-styles')) {
+                const style = document.createElement('style')
+                style.id = 'authchain-plugin-confirm-styles'
+                style.textContent = `
+                    .plugin-confirm-backdrop {
+                        position: fixed;
+                        inset: 0;
+                        z-index: 2147483647;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        padding: 16px;
+                        background: rgba(15, 23, 42, .48);
+                        box-sizing: border-box;
+                    }
+                    .plugin-confirm {
+                        width: min(100%, 290px);
+                        padding: 18px;
+                        border: 1px solid #e2e8f0;
+                        border-radius: 12px;
+                        background: #ffffff;
+                        color: #0f172a;
+                        box-shadow: 0 18px 48px rgba(15, 23, 42, .24);
+                        font-family: system-ui, sans-serif;
+                        box-sizing: border-box;
+                    }
+                    .plugin-confirm-title {
+                        margin: 0 0 7px;
+                        font-size: 14px;
+                        font-weight: 700;
+                    }
+                    .plugin-confirm-message {
+                        margin: 0;
+                        color: #64748b;
+                        font-size: 12px;
+                        line-height: 1.5;
+                    }
+                    .plugin-confirm-actions {
+                        display: flex;
+                        justify-content: flex-end;
+                        gap: 8px;
+                        margin-top: 18px;
+                    }
+                    .plugin-confirm-actions button {
+                        border: 1px solid #cbd5e1;
+                        border-radius: 7px;
+                        padding: 7px 11px;
+                        background: #ffffff;
+                        color: #334155;
+                        font: 600 11px system-ui, sans-serif;
+                        cursor: pointer;
+                    }
+                    .plugin-confirm-actions .plugin-confirm-delete {
+                        border-color: #dc2626;
+                        background: #dc2626;
+                        color: #ffffff;
+                    }
+                `
+                container.append(style)
+            }
+
+            return new Promise(resolve => {
+                const overlay = document.createElement('div')
+                overlay.className = 'plugin-confirm-backdrop'
+
+                const dialog = document.createElement('section')
+                dialog.className = 'plugin-confirm'
+                dialog.setAttribute('role', 'dialog')
+                dialog.setAttribute('aria-modal', 'true')
+                dialog.setAttribute('aria-labelledby', 'pluginConfirmTitle')
+                dialog.setAttribute('tabindex', '-1')
+
+                const title = document.createElement('h2')
+                title.className = 'plugin-confirm-title'
+                title.id = 'pluginConfirmTitle'
+                title.textContent = 'Uninstall plugin'
+
+                const message = document.createElement('p')
+                message.className = 'plugin-confirm-message'
+                message.textContent = `Remove "${pluginName}" from this website?`
+
+                const actions = document.createElement('div')
+                actions.className = 'plugin-confirm-actions'
+
+                const cancel = document.createElement('button')
+                cancel.type = 'button'
+                cancel.textContent = 'Cancel'
+
+                const confirm = document.createElement('button')
+                confirm.type = 'button'
+                confirm.className = 'plugin-confirm-delete'
+                confirm.textContent = 'Uninstall'
+
+                const finish = value => {
+                    document.removeEventListener('keydown', onKeydown)
+                    overlay.remove()
+                    resolve(value)
+                }
+                const onKeydown = event => {
+                    if (event.key === 'Escape') finish(false)
+                }
+
+                cancel.addEventListener('click', () => finish(false))
+                confirm.addEventListener('click', () => finish(true))
+                overlay.addEventListener('click', event => {
+                    if (event.target === overlay) finish(false)
+                })
+                document.addEventListener('keydown', onKeydown)
+
+                actions.append(cancel, confirm)
+                dialog.append(title, message, actions)
+                overlay.appendChild(dialog)
+                container.append(overlay)
+                cancel.focus()
+            })
         }
 
         /**
@@ -2693,70 +2842,12 @@
                 })
             })
 
-            /**
-         * Display the SDK-owned accessible confirmation dialog for removing a plugin from this host's local list.
-         */
-        function showPluginRemovalConfirm(pluginName) {
-                return new Promise(resolve => {
-                    const overlay = document.createElement('div')
-                    overlay.className = 'plugin-confirm-backdrop'
-
-                    const dialog = document.createElement('section')
-                    dialog.className = 'plugin-confirm'
-                    dialog.setAttribute('role', 'dialog')
-                    dialog.setAttribute('aria-modal', 'true')
-                    dialog.setAttribute('aria-labelledby', 'pluginConfirmTitle')
-                    dialog.setAttribute('tabindex', '-1')
-
-                    const title = document.createElement('h2')
-                    title.className = 'plugin-confirm-title'
-                    title.id = 'pluginConfirmTitle'
-                    title.textContent = 'Uninstall plugin'
-
-                    const message = document.createElement('p')
-                    message.className = 'plugin-confirm-message'
-                    message.textContent = `Remove "${pluginName}" from this website?`
-
-                    const actions = document.createElement('div')
-                    actions.className = 'plugin-confirm-actions'
-
-                    const cancel = document.createElement('button')
-                    cancel.type = 'button'
-                    cancel.textContent = 'Cancel'
-
-                    const confirm = document.createElement('button')
-                    confirm.type = 'button'
-                    confirm.className = 'plugin-confirm-delete'
-                    confirm.textContent = 'Uninstall'
-
-                    const finish = value => {
-                        overlay.remove()
-                        resolve(value)
-                    }
-
-                    cancel.addEventListener('click', () => finish(false))
-                    confirm.addEventListener('click', () => finish(true))
-                    overlay.addEventListener('click', event => {
-                        if (event.target === overlay) finish(false)
-                    })
-                    dialog.addEventListener('keydown', event => {
-                        if (event.key === 'Escape') finish(false)
-                    })
-
-                    actions.append(cancel, confirm)
-                    dialog.append(title, message, actions)
-                    overlay.appendChild(dialog)
-                    shadow.appendChild(overlay)
-                    cancel.focus()
-                })
-            }
-
             shadow.querySelectorAll('[data-plugin-remove-index]').forEach(button => {
                 button.addEventListener('click', async () => {
                     const plugin = plugins[Number(button.getAttribute('data-plugin-remove-index'))]
                     if (!plugin) return
                     const name = plugin.manifest?.name || plugin.key
-                    if (!await showPluginRemovalConfirm(name)) return
+                    if (!await showPluginRemovalConfirm(name, shadow)) return
                     const feedback = shadow.getElementById('pluginFeedback')
                     button.disabled = true
                     if (feedback) feedback.textContent = 'Uninstalling plugin...'
