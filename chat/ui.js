@@ -242,8 +242,8 @@ export async function renderContactsSidebar() {
       if (c.pinned) {
         const pinEl = document.createElement('span');
         pinEl.className = 'wa-chat-pin';
-        pinEl.title = 'Conversa fixada';
-        pinEl.setAttribute('aria-label', 'Conversa fixada');
+        pinEl.title = 'Pinned conversation';
+        pinEl.setAttribute('aria-label', 'Pinned conversation');
         pinEl.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>';
         metaBadges.appendChild(pinEl);
       }
