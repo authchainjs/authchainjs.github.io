@@ -19,7 +19,12 @@
         : null
     const SESSION_SYNC_TAB_ID = `wallet_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`
 
-    function broadcastSessionState(type, identityId) {
+    /**
+ * Broadcast a wallet session-state change to other active contexts.
+ * @param {*} type - type value.
+ * @param {*} identityId - identityId value.
+ */
+function broadcastSessionState(type, identityId) {
         if (!SESSION_SYNC_CHANNEL || !identityId) return
         try {
             SESSION_SYNC_CHANNEL.postMessage({
@@ -859,7 +864,11 @@
     const NODE_CACHE_KEY = 'authchain_healthy_node_v1'
     const NODE_CACHE_TTL_MS = 5 * 60 * 1000
 
-    function readCachedHealthyNode() {
+    /**
+ * Read the previously cached healthy node URL from the available storage backend.
+
+ */
+function readCachedHealthyNode() {
         const now = Date.now()
         if (cachedHealthyNode && cachedHealthyNode.expiresAt > now) {
             return cachedHealthyNode.url
@@ -880,7 +889,11 @@
         return ''
     }
 
-    function writeCachedHealthyNode(url) {
+    /**
+ * Persist the URL of the most recently confirmed healthy node.
+ * @param {*} url - url value.
+ */
+function writeCachedHealthyNode(url) {
         const clean = sanitizeNodeUrl(url)
         if (!clean) return
         const entry = { url: clean, expiresAt: Date.now() + NODE_CACHE_TTL_MS }
@@ -892,7 +905,12 @@
         } catch (_) {}
     }
 
-    async function probeNodeHealth(base, timeoutMs) {
+    /**
+ * Probe a node health endpoint with a bounded request timeout.
+ * @param {*} base - base value.
+ * @param {*} timeoutMs - timeoutMs value.
+ */
+async function probeNodeHealth(base, timeoutMs) {
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
         const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
         try {
@@ -925,7 +943,11 @@
 
         const wallet = loadWallet()
         const candidates = []
-        const addCandidate = (raw) => {
+        /**
+ * Normalize and append a candidate node URL if it has not already been considered.
+ * @param {*} raw - raw value.
+ */
+const addCandidate = (raw) => {
             const clean = sanitizeNodeUrl(raw)
             if (clean && !candidates.includes(clean)) {
                 candidates.push(clean)
@@ -968,7 +990,11 @@
 */
     function filterProfileByScopes(wallet, scopes = []) {
         const allowAll = !Array.isArray(scopes)
-        const has = (name) => allowAll || scopes.includes(name)
+        /**
+ * Check whether the requested profile scope is granted by the current authorization.
+ * @param {*} name - name value.
+ */
+const has = (name) => allowAll || scopes.includes(name)
         const p = wallet.profile || {}
         const out = {}
         if (has('nickname')) out.nickname = cleanText(p.nickname || '', 80)
@@ -1139,7 +1165,11 @@
             }
             ctx.drawImage(bitmap || imgEl, 0, 0, targetW, targetH)
 
-            const encodeCanvas = (mime) => new Promise((resolve) => {
+            /**
+ * Encode the resized canvas as a data URL using the requested MIME type.
+ * @param {*} mime - mime value.
+ */
+const encodeCanvas = (mime) => new Promise((resolve) => {
                 if (typeof canvas.toBlob === 'function') {
                     canvas.toBlob((b) => resolve(b), mime, quality)
                 } else {
@@ -1797,7 +1827,11 @@
 
     const QR_REMAINDER_BITS = [0, 0, 7, 7, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 3, 3]
 
-    function qrRsGeneratorPoly(ecLen) {
+    /**
+ * Generate the Reed-Solomon error-correction generator polynomial for the requested degree.
+ * @param {*} ecLen - ecLen value.
+ */
+function qrRsGeneratorPoly(ecLen) {
         let poly = [1]
         for (let i = 0; i < ecLen; i++) {
             const next = new Array(poly.length + 1).fill(0)
@@ -1813,7 +1847,12 @@
         return poly
     }
 
-    function qrRsRemainder(dataBytes, ecLen) {
+    /**
+ * Calculate the Reed-Solomon remainder bytes for a QR data block.
+ * @param {*} dataBytes - dataBytes value.
+ * @param {*} ecLen - ecLen value.
+ */
+function qrRsRemainder(dataBytes, ecLen) {
         const gen = qrRsGeneratorPoly(ecLen)
         const buf = new Uint8Array(dataBytes.length + ecLen)
         buf.set(dataBytes, 0)
@@ -1831,7 +1870,11 @@
         return buf.slice(dataBytes.length)
     }
 
-    function qrBchDigit(val) {
+    /**
+ * Calculate the bit length used by the QR BCH format and version calculations.
+ * @param {*} val - val value.
+ */
+function qrBchDigit(val) {
         let digit = 0
         while (val !== 0) {
             digit++
@@ -1840,7 +1883,11 @@
         return digit
     }
 
-    function qrFormatInfoBits(mask) {
+    /**
+ * Generate the masked QR format-information bit sequence for the selected mask pattern.
+ * @param {*} mask - mask value.
+ */
+function qrFormatInfoBits(mask) {
         // ECC Level M = 0b00
         const data = mask & 7
         let d = data << 10
@@ -1851,7 +1898,11 @@
         return ((data << 10) | d) ^ 0x5412
     }
 
-    function qrVersionInfoBits(version) {
+    /**
+ * Generate the BCH-protected QR version-information bit sequence.
+ * @param {*} version - version value.
+ */
+function qrVersionInfoBits(version) {
         let d = version << 12
         const poly = 0x1f25
         while (qrBchDigit(d) - qrBchDigit(poly) >= 0) {
@@ -1860,7 +1911,13 @@
         return (version << 12) | d
     }
 
-    function qrMaskCondition(mask, r, c) {
+    /**
+ * Evaluate the QR data-mask condition for the specified mask and module coordinates.
+ * @param {*} mask - mask value.
+ * @param {*} r - r value.
+ * @param {*} c - c value.
+ */
+function qrMaskCondition(mask, r, c) {
         switch (mask) {
             case 0: return ((r + c) & 1) === 0
             case 1: return (r & 1) === 0
@@ -1873,7 +1930,12 @@
         }
     }
 
-    function qrPenaltyScore(grid, size) {
+    /**
+ * Calculate the QR mask penalty score for a completed module matrix.
+ * @param {*} grid - grid value.
+ * @param {*} size - size value.
+ */
+function qrPenaltyScore(grid, size) {
         let penalty = 0
         let darkCount = 0
 
@@ -1920,7 +1982,12 @@
             }
         }
 
-        const matchesFinder = (getAt, len) => {
+        /**
+ * Count finder-like patterns in a QR matrix row or column for mask penalty scoring.
+ * @param {*} getAt - getAt value.
+ * @param {*} len - len value.
+ */
+const matchesFinder = (getAt, len) => {
             let hits = 0
             for (let i = 0; i <= len - 11; i++) {
                 if (
@@ -1972,7 +2039,12 @@
         const spec = QR_M_SPECS[version]
         const dataCapBytes = spec.blocks.reduce((sum, [cnt, cap]) => sum + cnt * cap, 0)
         const bitBuf = []
-        const pushBits = (val, len) => {
+        /**
+ * Append the requested number of most-significant bits from a value to the QR bit buffer.
+ * @param {*} val - val value.
+ * @param {*} len - len value.
+ */
+const pushBits = (val, len) => {
             for (let i = len - 1; i >= 0; i--) {
                 bitBuf.push((val >>> i) & 1)
             }
@@ -2033,13 +2105,24 @@
         const base = Array.from({ length: size }, () => new Int8Array(size).fill(-1))
         const isFunc = Array.from({ length: size }, () => new Uint8Array(size))
 
-        const setFunc = (r, c, dark) => {
+        /**
+ * Set a QR function module and mark its matrix position as reserved.
+ * @param {*} r - r value.
+ * @param {*} c - c value.
+ * @param {*} dark - dark value.
+ */
+const setFunc = (r, c, dark) => {
             if (r < 0 || c < 0 || r >= size || c >= size) return
             base[r][c] = dark ? 1 : 0
             isFunc[r][c] = 1
         }
 
-        const drawFinder = (r0, c0) => {
+        /**
+ * Draw a QR finder pattern and its separator at the specified matrix origin.
+ * @param {*} r0 - r0 value.
+ * @param {*} c0 - c0 value.
+ */
+const drawFinder = (r0, c0) => {
             for (let dr = -1; dr <= 7; dr++) {
                 for (let dc = -1; dc <= 7; dc++) {
                     const r = r0 + dr
