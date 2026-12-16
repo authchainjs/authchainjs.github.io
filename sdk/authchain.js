@@ -107,11 +107,19 @@
     const BINARY_MAGIC_2 = 0x42 // 'B'
     const BINARY_MAGIC_3 = 0x4B // 'K'
 
-    function getVerifyCacheKey(publicKeyXY) {
+    /**
+ * Build the cache key used to look up a verified peer public key.
+ * @param {*} publicKeyXY - publicKeyXY value.
+ */
+function getVerifyCacheKey(publicKeyXY) {
         return `${publicKeyXY.x}:${publicKeyXY.y}`
     }
 
-    async function getCachedVerifyKey(publicKeyXY) {
+    /**
+ * Retrieve a previously imported verification key from the in-memory verification cache.
+ * @param {*} publicKeyXY - publicKeyXY value.
+ */
+async function getCachedVerifyKey(publicKeyXY) {
         const key = getVerifyCacheKey(publicKeyXY)
         let promise = verifyKeyCache.get(key)
         if (!promise) {
@@ -135,14 +143,24 @@
         return promise
     }
 
-    function concatUint8Arrays(a, b) {
+    /**
+ * Concatenate two Uint8Array values into a new byte array.
+ * @param {*} a - a value.
+ * @param {*} b - b value.
+ */
+function concatUint8Arrays(a, b) {
         const out = new Uint8Array(a.byteLength + b.byteLength)
         out.set(a, 0)
         out.set(b, a.byteLength)
         return out
     }
 
-    function waitForBufferedAmountLow(channel, maxBuffered = 512 * 1024) {
+    /**
+ * Wait until a data channel's buffered amount is low enough for another send operation.
+ * @param {*} channel - channel value.
+ * @param {*} maxBuffered - maxBuffered value.
+ */
+function waitForBufferedAmountLow(channel, maxBuffered = 512 * 1024) {
         if (channel.bufferedAmount <= maxBuffered) {
             return Promise.resolve()
         }
@@ -152,7 +170,11 @@
                 return
             }
             let settled = false
-            const done = () => {
+            /**
+ * Resolve the pending buffered-amount wait and remove its event listeners.
+
+ */
+const done = () => {
                 if (settled) return
                 settled = true
                 clearTimeout(timer)
@@ -160,10 +182,18 @@
                 channel.removeEventListener('close', onClose)
                 resolve()
             }
-            const onLow = () => {
+            /**
+ * Handle the data channel's buffered-amount-low event.
+
+ */
+const onLow = () => {
                 if (channel.bufferedAmount <= maxBuffered) done()
             }
-            const onClose = () => {
+            /**
+ * Reject the pending buffered-amount wait when the data channel closes.
+
+ */
+const onClose = () => {
                 if (settled) return
                 settled = true
                 clearTimeout(timer)
@@ -496,7 +526,11 @@
                 }
             }
 
-            const promise = (async () => {
+            /**
+ * Derive and cache the shared peer encryption key using the current identity key material.
+
+ */
+const promise = (async () => {
                 const crypto = getCrypto()
                 const cleanPrivateJwk = {
                     kty: 'EC',
@@ -894,14 +928,22 @@
                 let settled = false
                 let connectTimer = null
 
-                const clearConnectTimer = () => {
+                /**
+ * Clear the connection timeout associated with the pending signaling attempt.
+
+ */
+const clearConnectTimer = () => {
                     if (connectTimer) {
                         clearTimeout(connectTimer)
                         connectTimer = null
                     }
                 }
 
-                const fail = (err) => {
+                /**
+ * Handle a connection setup failure and reject the pending connection operation.
+ * @param {*} err - err value.
+ */
+const fail = (err) => {
                     clearConnectTimer()
                     if (!settled) {
                         settled = true
@@ -1277,7 +1319,11 @@
             return envelope.description
         }
 
-        async hashPeerDescription(envelope) {
+        /**
+ * Calculate a stable cryptographic hash for an authenticated peer-description envelope.
+ * @param {*} envelope - envelope value.
+ */
+async hashPeerDescription(envelope) {
             if (!envelope || !envelope.signature || !envelope.description) {
                 throw new Error('Cannot hash an incomplete signed WebRTC description.')
             }
@@ -1498,7 +1544,11 @@
             }
 
             const cacheKey = `authchain_turn_credentials_v1:${identityId}`
-            const mergeIceServers = (turnServers) => {
+            /**
+ * Merge the configured ICE server entries with the TURN servers returned by the credential service.
+ * @param {*} turnServers - turnServers value.
+ */
+const mergeIceServers = (turnServers) => {
                 const merged = []
                 const seen = new Set()
                 for (const server of [...this.baseIceServers, ...turnServers]) {
@@ -1629,7 +1679,11 @@
                 this._wireDataChannel(remoteId, event.channel)
             }
 
-            const clearDisconnectTimer = () => {
+            /**
+ * Clear the peer-disconnection grace timer for the current connection.
+
+ */
+const clearDisconnectTimer = () => {
                 const dt = this.iceDisconnectTimers.get(remoteId)
                 if (dt) {
                     clearTimeout(dt)
@@ -1637,7 +1691,11 @@
                 }
             }
 
-            const scheduleDisconnectGrace = () => {
+            /**
+ * Schedule delayed peer cleanup to allow transient connection interruptions to recover.
+
+ */
+const scheduleDisconnectGrace = () => {
                 if (this.iceDisconnectTimers.has(remoteId)) return
                 const timer = setTimeout(() => {
                     this.iceDisconnectTimers.delete(remoteId)
@@ -1917,7 +1975,11 @@
             }
         }
 
-    _pruneIncomingChunks(remoteId = null) {
+    /**
+ * Remove expired or excess incoming chunk-transfer buffers, optionally scoped to one peer.
+ * @param {*} remoteId - remoteId value.
+ */
+_pruneIncomingChunks(remoteId = null) {
             const cutoff = Date.now() - 120000
             for (const [key, entry] of this.incomingChunks.entries()) {
                 if (!entry || (remoteId && entry.remoteId === remoteId) || (entry.updatedAt && entry.updatedAt < cutoff)) {
@@ -2144,7 +2206,11 @@
                 return state.activeNodeUrl
             }
             const candidates = []
-            const pushCandidate = (u) => {
+            /**
+ * Normalize and append a candidate signaling node URL without adding duplicates.
+ * @param {*} u - u value.
+ */
+const pushCandidate = (u) => {
                 const clean = String(u || '').trim().replace(/\/+$/, '')
                 if (clean && !candidates.includes(clean)) candidates.push(clean)
             }
@@ -2241,7 +2307,12 @@
                 marginLeft: 'auto'
             })
 
-            const makeButton = (label, title) => {
+            /**
+ * Create a plugin control button with the supplied visible label and accessible title.
+ * @param {*} label - label value.
+ * @param {*} title - title value.
+ */
+const makeButton = (label, title) => {
                 const button = document.createElement('button')
                 button.type = 'button'
                 button.textContent = label
@@ -2423,12 +2494,20 @@
                 confirm.className = 'plugin-confirm-delete'
                 confirm.textContent = 'Uninstall'
 
-                const finish = value => {
+                /**
+ * Complete the plugin-removal confirmation flow with the selected result.
+
+ */
+const finish = value => {
                     document.removeEventListener('keydown', onKeydown)
                     overlay.remove()
                     resolve(value)
                 }
-                const onKeydown = event => {
+                /**
+ * Handle keyboard actions within the plugin-removal confirmation dialog.
+
+ */
+const onKeydown = event => {
                     if (event.key === 'Escape') finish(false)
                 }
 
@@ -2814,7 +2893,17 @@
         /**
          * Run the origin-validated popup protocol for login, incremental plugin authorization, signed actions, or plugin installation.
          */
-        function openPopupHandshake({ mode, scopes, payload, reason, plugin, excludedPlugins, enabled }) {
+        /**
+ * Open the authorization popup and establish its message handshake with the requesting host.
+ * @param {*} mode - mode value.
+ * @param {*} scopes - scopes value.
+ * @param {*} payload - payload value.
+ * @param {*} reason - reason value.
+ * @param {*} plugin - plugin value.
+ * @param {*} excludedPlugins - excludedPlugins value.
+ * @param {*} enabled - enabled value.
+ */
+function openPopupHandshake({ mode, scopes, payload, reason, plugin, excludedPlugins, enabled }) {
             return new Promise(async (resolve, reject) => {
                 const portalOrigin = new URL(state.portalUrl, window.location.href).origin
                 const nodeHint = await resolveHealthyNode().catch(() => '')
@@ -2849,7 +2938,11 @@
                 let settled = false
                 let pendingChallenge = null
 
-                const cleanup = () => {
+                /**
+ * Remove popup-handshake listeners and release temporary popup resources.
+
+ */
+const cleanup = () => {
                     window.removeEventListener('message', onMsg)
                     clearInterval(closeTimer)
                 }
@@ -2862,7 +2955,11 @@
                     }
                 }, 300)
 
-                const onMsg = async (event) => {
+                /**
+ * Validate and process messages received from the authorization popup.
+ * @param {*} event - event value.
+ */
+const onMsg = async (event) => {
                     if (event.origin !== portalOrigin || event.source !== popup) {
                         return
                     }
@@ -3152,7 +3249,11 @@
             state.chatWidgetOrigin = portalOrigin
             if (state.chatMsgListener) return
 
-            const onChatMsg = (event) => {
+            /**
+ * Validate and route chat-widget messages received from the portal window.
+ * @param {*} event - event value.
+ */
+const onChatMsg = (event) => {
                 if (event.origin !== state.chatWidgetOrigin) {
                     return
                 }
