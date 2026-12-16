@@ -357,11 +357,11 @@ The popup protocol includes message types for readiness, identity exchange, chal
 - Do not treat a profile received through a host message as trusted until its signature, origin, and identity have been verified.
 - The implementation is browser-first and does not currently provide a package-manager build or TypeScript declaration bundle.
 
-## Projetos relacionados
+## Related Projects
 
-- **[Pluggeding](https://github.com/Pluggeding/pluggeding.github.io)** — Sistema de gerenciamento de plugins integrado ao SDK AuthChainJS. Permite apresentar, autorizar e executar plugins na plataforma, mantendo o isolamento de execução e o controle de permissões concedidas pelo usuário.
+- **[Pluggeding](https://github.com/Pluggeding/pluggeding.github.io)** — A plugin management system integrated with the AuthChainJS SDK. It allows the platform to discover, authorize, and run plugins while preserving execution isolation and user-controlled permissions.
 
-- **[AuthChainJS Signaling](https://github.com/authchainjs/signaling)** — Servidor responsável pela autenticação de identidades, presença e sinalização WebRTC. Também mantém o registro blockchain de identidades e participa da rede federada, sincronizando blocos e encaminhando eventos entre nós.
+- **[AuthChainJS Signaling](https://github.com/authchainjs/signaling)** — The server responsible for identity authentication, online presence, and WebRTC signaling. It also maintains the blockchain identity ledger and participates in the federated network by synchronizing blocks and relaying events between nodes.
 
 ## Third-party software and licenses
 
