@@ -10,7 +10,7 @@
     const WALLET_KEY = 'authchain_wallet_v1'
     const TURN_CREDENTIALS_PREFIX = 'authchain_turn_credentials_v1:'
     const DB_NAME = 'authchain_messenger_db'
-    const DB_VERSION = 2
+    const DB_VERSION = 1
     const SESSION_KEY_ID = 'active_session'
     const SESSION_TTL_MS = 12 * 60 * 60 * 1000
     const PASS_FAILURE_PREFIX = 'authchain_wallet_passphrase_failures_v1:'
@@ -1260,6 +1260,7 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
                     chunks.createIndex('transferId', 'transferId', { unique: false })
                     chunks.createIndex('peerId', 'peerId', { unique: false })
                 }
+                db.createObjectStore('backbones', { keyPath: 'nodeId' })
             }
             req.onsuccess = () => {
                 const db = req.result
