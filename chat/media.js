@@ -21,6 +21,10 @@ import {
   syncComposerActionButtons
 } from './state.js';
 
+/**
+ * Derive a stable numeric seed from a string for deterministic audio waveform rendering.
+ * @param {*} str - str value.
+ */
 function audioWaveSeed(str) {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
@@ -30,6 +34,13 @@ function audioWaveSeed(str) {
   return h >>> 0;
 }
 
+/**
+ * Create an inline audio player for a message attachment and bind its playback controls.
+ * @param {*} url - url value.
+ * @param {*} peerContact - peerContact value.
+ * @param {*} metaEl - metaEl value.
+ * @param {*} seedId - seedId value.
+ */
 export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
   const isMine = !peerContact;
   const card = document.createElement('div');
@@ -103,12 +114,24 @@ export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
   card.appendChild(top);
   card.appendChild(audio);
 
-  const hasDuration = () => Number.isFinite(audio.duration) && audio.duration > 0;
-  const setProgress = (ratio) => {
+  /**
+ * Check whether the audio element has a finite, positive duration.
+
+ */
+const hasDuration = () => Number.isFinite(audio.duration) && audio.duration > 0;
+  /**
+ * Update the audio player's progress display from a normalized playback ratio.
+ * @param {*} ratio - ratio value.
+ */
+const setProgress = (ratio) => {
     const r = Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0;
     bars.forEach((b, i) => b.classList.toggle('played', (i + 0.5) / BARS <= r));
   };
-  const showRemaining = () => {
+  /**
+ * Display the remaining playback time for the audio element.
+
+ */
+const showRemaining = () => {
     const remaining = hasDuration() ? Math.max(0, audio.duration - audio.currentTime) : 0;
     durationEl.textContent = formatAudioTime(remaining);
   };
@@ -162,6 +185,10 @@ export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
   return card;
 }
 
+/**
+ * Enter fullscreen playback for the supplied video element when the browser supports it.
+ * @param {*} video - video value.
+ */
 export async function enterVideoFullscreen(video) {
   if (!video) return false;
   try {
@@ -184,6 +211,11 @@ export async function enterVideoFullscreen(video) {
 
 export { closeImageViewer };
 
+/**
+ * Open the full-screen image viewer for the supplied image source.
+ * @param {*} src - src value.
+ * @param {*} title - title value.
+ */
 export function openImageViewer(src, title = 'Image') {
   if (!src) return;
   closeImageViewer();
@@ -249,6 +281,11 @@ export function openImageViewer(src, title = 'Image') {
   closeBtn.focus();
 }
 
+/**
+ * Open the full-screen video viewer for the supplied video source.
+ * @param {*} src - src value.
+ * @param {*} title - title value.
+ */
 export function openVideoViewer(src, title = 'Video') {
   if (!src) return;
   closeImageViewer();
@@ -261,7 +298,11 @@ export function openVideoViewer(src, title = 'Video') {
   overlay.setAttribute('aria-label', title || 'Video player');
 
   const video = document.createElement('video');
-  const closePlayer = () => {
+  /**
+ * Close the current media viewer and release its playback resources.
+
+ */
+const closePlayer = () => {
     try { video.pause(); } catch (_) {}
     closeImageViewer();
   };
@@ -318,6 +359,11 @@ export function openVideoViewer(src, title = 'Video') {
   closeBtn.focus();
 }
 
+/**
+ * Open the full-screen audio viewer and load the requested audio source.
+ * @param {*} loadAudio - loadAudio value.
+ * @param {*} title - title value.
+ */
 export function openAudioViewer(loadAudio, title = 'Audio') {
   if (typeof loadAudio !== 'function') return;
   closeImageViewer();
@@ -450,6 +496,10 @@ export function openAudioViewer(loadAudio, title = 'Audio') {
 }
 
 
+/**
+ * Open the camera capture interface and initialize its capture controls.
+
+ */
 function openCameraCaptureModal() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     setToast('Camera unavailable in this browser.');
@@ -514,7 +564,11 @@ function openCameraCaptureModal() {
   let timerId = null;
   let busy = false;
   let discardRecording = false;
-  const stopStream = () => {
+  /**
+ * Stop all tracks in the currently active camera stream.
+
+ */
+const stopStream = () => {
     if (timerId) clearInterval(timerId);
     if (recorder && recorder.state === 'recording') {
       discardRecording = true;
@@ -523,8 +577,16 @@ function openCameraCaptureModal() {
     if (stream) stream.getTracks().forEach(track => track.stop());
     stream = null;
   };
-  const closeCamera = () => stopStream();
-  const startCamera = async () => {
+  /**
+ * Close the camera capture session and stop its active media stream.
+
+ */
+const closeCamera = () => stopStream();
+  /**
+ * Request camera access and attach the resulting stream to the capture preview.
+
+ */
+const startCamera = async () => {
     if (stream) stream.getTracks().forEach(track => track.stop());
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -539,7 +601,11 @@ function openCameraCaptureModal() {
       closeOverlay();
     }
   };
-  const setMode = async (nextMode) => {
+  /**
+ * Switch the camera capture interface between its supported capture modes.
+ * @param {*} nextMode - nextMode value.
+ */
+const setMode = async (nextMode) => {
     if (recorder && recorder.state === 'recording') return;
     mode = nextMode;
     photoBtn.classList.toggle('active', mode === 'photo');
@@ -603,7 +669,11 @@ function openCameraCaptureModal() {
       recorder.start(1000);
       startedAt = Date.now();
       timer.classList.remove('hidden');
-      const updateTimer = () => {
+      /**
+ * Refresh the elapsed recording-time display while a capture is in progress.
+
+ */
+const updateTimer = () => {
         const seconds = Math.floor((Date.now() - startedAt) / 1000);
         timer.textContent = '● ' + String(Math.floor(seconds / 60)).padStart(2,'0') + ':' + String(seconds % 60).padStart(2,'0');
       };
@@ -619,6 +689,13 @@ function openCameraCaptureModal() {
   setMode('photo');
 }
 
+/**
+ * Open the preview modal for a selected media file before it is sent.
+ * @param {*} kind - kind value.
+ * @param {*} blob - blob value.
+ * @param {*} fileName - fileName value.
+ * @param {*} mimeType - mimeType value.
+ */
 function openMediaPreviewModal({ kind, blob, fileName, mimeType }) {
   const isVisualMedia = kind === 'video' || (kind === 'file' && /^image\//i.test(mimeType));
   if (isVisualMedia) {
@@ -703,7 +780,11 @@ function openMediaPreviewModal({ kind, blob, fileName, mimeType }) {
     return;
   }
   const objectUrl = URL.createObjectURL(blob);
-  const cleanupUrl = () => {
+  /**
+ * Revoke the temporary object URL created for the media preview.
+
+ */
+const cleanupUrl = () => {
     try { URL.revokeObjectURL(objectUrl); } catch (_) {}
   };
 
@@ -791,7 +872,11 @@ function openMediaPreviewModal({ kind, blob, fileName, mimeType }) {
   sendBtn.style.borderColor = 'var(--wa-accent-dark)';
   sendBtn.textContent = 'Send';
 
-  const submitSend = async () => {
+  /**
+ * Validate and send the media item currently displayed in the preview modal.
+
+ */
+const submitSend = async () => {
     if (sendBtn.disabled) return;
     sendBtn.disabled = true;
     const caption = captionInput.value.trim();
@@ -865,6 +950,10 @@ export async function compressVideoForTransfer(file) {
   }
 }
 
+/**
+ * Reset the media recorder controls and visual state after a recording session.
+
+ */
 function resetRecorderUi() {
   if (state.recordTimerInterval) {
     clearInterval(state.recordTimerInterval);
@@ -883,6 +972,10 @@ function resetRecorderUi() {
   syncComposerActionButtons();
 }
 
+/**
+ * Stop the active media recording and optionally discard the captured result.
+ * @param {*} discard - discard value.
+ */
 export function stopActiveRecording({ discard = false } = {}) {
   if (!state.mediaRecorder || state.mediaRecorder.state !== 'recording') {
     resetRecorderUi();
@@ -896,6 +989,10 @@ export function stopActiveRecording({ discard = false } = {}) {
   }
 }
 
+/**
+ * Validate and prepare a user-selected media file for sending.
+ * @param {*} file - file value.
+ */
 async function processSelectedMediaFile(file) {
   if (!file) return;
     const hintedMime = WalletStore.resolveSafeMediaMime(file.type, file.name, 'file');
@@ -978,8 +1075,16 @@ async function processSelectedMediaFile(file) {
     });
 }
 
+/**
+ * Register the messenger's media selection, camera, and recording event handlers.
+
+ */
 export function wireMediaAndRecorderHandlers() {
-  const handleMediaInputChange = async (e) => {
+  /**
+ * Process a media file selected through the file input control.
+ * @param {*} e - e value.
+ */
+const handleMediaInputChange = async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
     await processSelectedMediaFile(file);
