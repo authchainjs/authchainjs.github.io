@@ -2448,22 +2448,32 @@
         }
 
         /**
-         * Build and display the identity popover, including profile details and authorized plugin actions.
+         * Refresh the host's plugin removal state before opening the incremental authorization flow.
+         * Plugins uninstalled by the host are excluded from the current session and can be imported again.
          */
-        async function openPopover() {
-            if (!state.targetEl || !state.session) return
-            closePopover()
+        async function refreshHostPluginState() {
             try {
                 const pluginSdk = await getPluggedingSdk()
                 hostUninstalledPluginKeys = await pluginSdk.getUninstalledPluginKeys()
-                const visiblePlugins = (state.session.plugins || []).filter(plugin => !hostUninstalledPluginKeys.includes(plugin.key))
-                if (visiblePlugins.length !== (state.session.plugins || []).length) {
+                const visiblePlugins = (state.session?.plugins || []).filter(
+                    plugin => !hostUninstalledPluginKeys.includes(plugin.key)
+                )
+                if (state.session && visiblePlugins.length !== (state.session.plugins || []).length) {
                     state.session = { ...state.session, plugins: visiblePlugins }
                     saveSession(state.session)
                 }
             } catch (_) {
                 hostUninstalledPluginKeys = []
             }
+        }
+
+        /**
+         * Build and display the identity popover, including profile details and authorized plugin actions.
+         */
+        async function openPopover() {
+            if (!state.targetEl || !state.session) return
+            closePopover()
+            await refreshHostPluginState()
             if (!state.session) return
 
             const rect = state.targetEl.getBoundingClientRect()
@@ -3638,7 +3648,8 @@
              * 
              * @returns {Promise<object>} Resolves with the updated authenticated session and authorized plugin list.
              */
-            managePlugins() {
+            async managePlugins() {
+                await refreshHostPluginState()
                 return openPopupHandshake({
                     mode: 'plugins',
                     scopes: ['plugins'],
