@@ -401,6 +401,10 @@ export function openAudioViewer(loadAudio, title = 'Audio') {
   closeBtn.setAttribute('aria-label', 'Close audio player');
   closeBtn.textContent = '✕';
 
+  /**
+   * Close the audio viewer and release its playback resources.
+   * @returns {void}
+   */
   const closePlayer = () => {
     try { audio.pause(); } catch (_) {}
     closeImageViewer();
