@@ -2597,18 +2597,29 @@ SOFTWARE.</pre>
       lenEl.textContent = String(typeof chainData.length === 'number' ? chainData.length : 0);
       lastEl.textContent = chainData.lastBlockHash ? `${String(chainData.lastBlockHash).slice(0, 16)}...` : '—';
 
-      const peers = Array.isArray(peersData.peers) ? peersData.peers : [];
+      const inbound = Array.isArray(peersData.inbound) ? peersData.inbound : [];
+      const outbound = Array.isArray(peersData.outbound) ? peersData.outbound : [];
+      const peersById = new Map();
+
+      [...inbound, ...outbound].forEach((peer) => {
+        if (!peer || peer.connected !== true || peer.authenticated !== true) return;
+        const key = String(peer.nodeId || peer.url || '').trim();
+        if (!key) return;
+        peersById.set(key, peer);
+      });
+
+      const peers = Array.from(peersById.values());
       countEl.textContent = String(peers.length);
       peersListEl.textContent = '';
       if (!peers.length) {
         const li = document.createElement('li');
-        li.textContent = 'Operating on a single node';
+        li.textContent = 'No authenticated federation peers connected';
         peersListEl.appendChild(li);
       } else {
-        peers.forEach((p) => {
+        peers.forEach((peer) => {
           const li = document.createElement('li');
           li.className = 'mono';
-          li.textContent = (p && (p.url || p.nodeId)) ? String(p.url || p.nodeId) : 'Connected peer';
+          li.textContent = String(peer.url || peer.nodeId || 'Connected peer');
           peersListEl.appendChild(li);
         });
       }
