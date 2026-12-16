@@ -32,6 +32,10 @@ import {
 } from './storage.js';
 import { renderContactsSidebar, renderThread, selectPeer } from './ui.js';
 
+/**
+ * Parse a user-entered peer identifier or invitation value into a normalized peer reference.
+ * @param {*} raw - raw value.
+ */
 export function parsePeerInput(raw) {
   const clean = String(raw || '').trim();
   if (!clean) return '';
@@ -48,6 +52,10 @@ export function parsePeerInput(raw) {
   return '';
 }
 
+/**
+ * Build the local identity's shareable conversation invitation URL.
+
+ */
 function buildOwnInviteLink() {
   if (!state.wallet || !state.wallet.identity || !WalletStore.isValidHexId(state.wallet.identity.id)) return '';
   const target = new URL('./chat.html', window.location.href);
@@ -56,6 +64,10 @@ function buildOwnInviteLink() {
 }
 
 let jsQrLoadPromise = null;
+/**
+ * Load the bundled QR decoding fallback when the native detector is unavailable.
+
+ */
 function loadJsQrFallback() {
   if (typeof window.jsQR === 'function') return Promise.resolve(window.jsQR);
   if (jsQrLoadPromise) return jsQrLoadPromise;
@@ -77,6 +89,10 @@ function loadJsQrFallback() {
 }
 
 let nativeBarcodeDetectorPromise = null;
+/**
+ * Create or retrieve the browser's native QR code detector when supported.
+
+ */
 async function getNativeQrDetector() {
   if (nativeBarcodeDetectorPromise) return nativeBarcodeDetectorPromise;
   nativeBarcodeDetectorPromise = (async () => {
@@ -94,6 +110,10 @@ async function getNativeQrDetector() {
   return nativeBarcodeDetectorPromise;
 }
 
+/**
+ * Open the new-conversation dialog in the requested initial mode.
+ * @param {*} initialMode - initialMode value.
+ */
 export function openNewConversationModal(initialMode = 'choice') {
   const card = document.createElement('div');
   card.className = 'wa-newchat-modal';
@@ -137,7 +157,12 @@ export function openNewConversationModal(initialMode = 'choice') {
     shareFeedback.className = 'wa-newchat-status ok';
     shareFeedback.style.minHeight = '0';
     let shareTimer = null;
-    const flashShare = (ok, msg) => {
+    /**
+ * Display temporary feedback for the outcome of a conversation invitation share action.
+ * @param {*} ok - ok value.
+ * @param {*} msg - msg value.
+ */
+const flashShare = (ok, msg) => {
       shareFeedback.className = ok ? 'wa-newchat-status ok' : 'wa-newchat-status error';
       shareFeedback.textContent = msg;
       clearTimeout(shareTimer);
@@ -188,7 +213,11 @@ export function openNewConversationModal(initialMode = 'choice') {
   let scanCanvas = null;
   let scanCtx = null;
 
-  function stopCamera() {
+  /**
+ * Stop the active QR-scanning camera stream and release its media tracks.
+
+ */
+function stopCamera() {
     scanStopped = true;
     if (scanTimer) {
       clearTimeout(scanTimer);
@@ -204,7 +233,12 @@ export function openNewConversationModal(initialMode = 'choice') {
     }
   }
 
-  async function handleResolvedInput(rawValue, statusEl) {
+  /**
+ * Resolve a parsed conversation input and update the dialog with its validation status.
+ * @param {*} rawValue - rawValue value.
+ * @param {*} statusEl - statusEl value.
+ */
+async function handleResolvedInput(rawValue, statusEl) {
     const targetId = parsePeerInput(rawValue);
     if (!targetId) {
       statusEl.className = 'wa-newchat-status error';
@@ -232,7 +266,11 @@ export function openNewConversationModal(initialMode = 'choice') {
     }
   }
 
-  function renderChoiceView() {
+  /**
+ * Render the initial choice screen in the new-conversation dialog.
+
+ */
+function renderChoiceView() {
     stopCamera();
     bodySlot.textContent = '';
 
@@ -268,7 +306,11 @@ export function openNewConversationModal(initialMode = 'choice') {
     bodySlot.appendChild(grid);
   }
 
-  function renderManualView() {
+  /**
+ * Render the manual peer-identifier entry screen.
+
+ */
+function renderManualView() {
     stopCamera();
     bodySlot.textContent = '';
 
@@ -321,7 +363,11 @@ export function openNewConversationModal(initialMode = 'choice') {
     setTimeout(() => input.focus(), 20);
   }
 
-  async function renderQrView() {
+  /**
+ * Render the QR invitation scanner and initialize camera detection when available.
+
+ */
+async function renderQrView() {
     stopCamera();
     scanStopped = false;
     bodySlot.textContent = '';
@@ -367,7 +413,14 @@ export function openNewConversationModal(initialMode = 'choice') {
 
     let nativeDetector = await getNativeQrDetector();
 
-    async function decodeFrameWithFallback(source, width, height, attemptBoth = false) {
+    /**
+ * Decode a QR code from a video frame using the available native and fallback decoders.
+ * @param {*} source - source value.
+ * @param {*} width - width value.
+ * @param {*} height - height value.
+ * @param {*} attemptBoth - attemptBoth value.
+ */
+async function decodeFrameWithFallback(source, width, height, attemptBoth = false) {
       if (nativeDetector) {
         try {
           const results = await nativeDetector.detect(source);
@@ -457,7 +510,11 @@ export function openNewConversationModal(initialMode = 'choice') {
       statusEl.textContent = 'Point the camera at a wallet QR code...';
 
       let lastInvalidAt = 0;
-      const scanLoop = async () => {
+      /**
+ * Run one QR-scanning iteration and schedule the next frame while scanning remains active.
+
+ */
+const scanLoop = async () => {
         if (scanStopped || !activeStream) return;
         try {
           if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
@@ -506,6 +563,10 @@ export function openNewConversationModal(initialMode = 'choice') {
   openOverlay(card, { onClose: stopCamera });
 }
 
+/**
+ * Resolve a media item's safe MIME type and broad media kind.
+ * @param {*} item - item value.
+ */
 function resolveItemMimeAndKind(item) {
   const kind = item && ['audio', 'video', 'file'].includes(item.kind) ? item.kind : 'file';
   const fileName = WalletStore.sanitizeFileName(
@@ -517,6 +578,11 @@ function resolveItemMimeAndKind(item) {
   return { kind, fileName, safeMime };
 }
 
+/**
+ * Classify a stored media item into the conversation gallery category.
+ * @param {*} item - item value.
+ * @param {*} safeMime - safeMime value.
+ */
 function classifyMediaCategory(item, safeMime) {
   if (!item) return 'documents';
   if (item.kind === 'video' || (safeMime && safeMime.startsWith('video/'))) return 'videos';
@@ -530,6 +596,11 @@ function classifyMediaCategory(item, safeMime) {
   return 'documents';
 }
 
+/**
+ * Resolve a displayable media URL for an item in the specified conversation.
+ * @param {*} peerId - peerId value.
+ * @param {*} item - item value.
+ */
 async function resolveConversationMediaHref(peerId, item) {
   const rawRec = await WalletStore.messages.get(item.msgId);
   if (!rawRec) throw new Error('File record no longer exists.');
@@ -561,6 +632,12 @@ async function resolveConversationMediaHref(peerId, item) {
   return { href, fileName, kind, safeMime, isTempObjectUrl };
 }
 
+/**
+ * Load a conversation attachment on demand and trigger its download.
+ * @param {*} peerId - peerId value.
+ * @param {*} item - item value.
+ * @param {*} downloadBtn - downloadBtn value.
+ */
 async function downloadConversationFileLazy(peerId, item, downloadBtn) {
   downloadBtn.disabled = true;
   try {
@@ -589,6 +666,10 @@ async function downloadConversationFileLazy(peerId, item, downloadBtn) {
   }
 }
 
+/**
+ * Format a media timestamp as a compact date label for gallery tiles.
+ * @param {*} ts - ts value.
+ */
 function formatMediaDateShort(ts) {
   if (!ts) return '';
   try {
@@ -598,6 +679,10 @@ function formatMediaDateShort(ts) {
   }
 }
 
+/**
+ * Format a media timestamp as a detailed date and time label.
+ * @param {*} ts - ts value.
+ */
 function formatMediaDateFull(ts) {
   if (!ts) return '';
   try {
@@ -613,6 +698,11 @@ function formatMediaDateFull(ts) {
   }
 }
 
+/**
+ * Determine the short file-type badge shown for a media attachment.
+ * @param {*} fileName - fileName value.
+ * @param {*} safeMime - safeMime value.
+ */
 function getFileExtensionBadge(fileName, safeMime) {
   const clean = String(fileName || '').trim();
   const dot = clean.lastIndexOf('.');
@@ -629,6 +719,10 @@ function getFileExtensionBadge(fileName, safeMime) {
   return 'DOC';
 }
 
+/**
+ * Extract candidate HTTP or HTTPS links from message text while rejecting unsafe schemes.
+ * @param {*} rawText - rawText value.
+ */
 function extractSafeUrlsFromText(rawText) {
   if (typeof rawText !== 'string' || !rawText) return [];
   const matches = rawText.match(/(?:https?:\/\/|www\.)[^\s<>"'`]+/gi);
@@ -650,6 +744,10 @@ function extractSafeUrlsFromText(rawText) {
   return urls;
 }
 
+/**
+ * Retrieve and sanitize Open Graph metadata for a link preview.
+ * @param {*} rawUrl - rawUrl value.
+ */
 async function fetchOpenGraphPreview(rawUrl) {
   const safeUrl = WalletStore.sanitizeHttpUrl(rawUrl, 1024);
   if (!safeUrl || typeof fetch !== 'function' || typeof DOMParser === 'undefined') return null;
@@ -672,7 +770,11 @@ async function fetchOpenGraphPreview(rawUrl) {
     if (!html || html.length > 2 * 1024 * 1024) return null;
 
     const doc = new DOMParser().parseFromString(html, 'text/html');
-    const readMeta = (property) => {
+    /**
+ * Read a metadata value from the parsed link-preview document.
+ * @param {*} property - property value.
+ */
+const readMeta = (property) => {
       const node = doc.querySelector(
         `meta[property="${property}"], meta[name="${property}"]`
       );
@@ -683,7 +785,11 @@ async function fetchOpenGraphPreview(rawUrl) {
     const description = readMeta('og:description');
     const rawImage = readMeta('og:image');
     const rawCanonical = readMeta('og:url');
-    const resolveSafeUrl = (value) => {
+    /**
+ * Resolve and validate a URL found in untrusted link-preview metadata.
+ * @param {*} value - value value.
+ */
+const resolveSafeUrl = (value) => {
       if (!value) return '';
       try {
         const resolved = new URL(value, baseUrl);
@@ -705,6 +811,11 @@ async function fetchOpenGraphPreview(rawUrl) {
   }
 }
 
+/**
+ * Open the media gallery for a peer conversation and render its available attachments.
+ * @param {*} peerId - peerId value.
+ * @param {*} contactName - contactName value.
+ */
 export function openConversationMediaModal(peerId, contactName = '') {
   if (!peerId) return;
   const contact = findContact(peerId);
@@ -918,7 +1029,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
   audioBar.appendChild(audioBarCloseBtn);
   card.appendChild(audioBar);
 
-  function closeActionSheet() {
+  /**
+ * Close the currently displayed media-gallery action sheet.
+
+ */
+function closeActionSheet() {
     if (typeof activeSheetCleanup === 'function') {
       const fn = activeSheetCleanup;
       activeSheetCleanup = null;
@@ -926,7 +1041,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
     }
   }
 
-  function isRealAudioLoaded() {
+  /**
+ * Check whether the active audio element has a usable source and media metadata.
+
+ */
+function isRealAudioLoaded() {
     return Boolean(
       galleryAudioEl.src &&
       galleryAudioEl.src !== SILENT_AUDIO_PRIMER &&
@@ -934,16 +1053,28 @@ export function openConversationMediaModal(peerId, contactName = '') {
     );
   }
 
-  function waitForAudioReady(seq) {
+  /**
+ * Wait for the selected audio item to become ready, ignoring stale playback requests.
+ * @param {*} seq - seq value.
+ */
+function waitForAudioReady(seq) {
     if (galleryAudioEl.readyState >= 2) return Promise.resolve();
     return new Promise((resolve, reject) => {
       let timer = null;
-      const cleanup = () => {
+      /**
+ * Remove temporary audio event listeners and release resources for the pending load.
+
+ */
+const cleanup = () => {
         galleryAudioEl.removeEventListener('canplay', onReady);
         galleryAudioEl.removeEventListener('error', onError);
         if (timer) clearTimeout(timer);
       };
-      const onReady = () => {
+      /**
+ * Handle successful audio readiness for the current gallery playback request.
+
+ */
+const onReady = () => {
         cleanup();
         if (isClosed || audioPlaySeq !== seq) {
           reject(new Error('Audio playback was cancelled.'));
@@ -951,7 +1082,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
         }
         resolve();
       };
-      const onError = () => {
+      /**
+ * Handle an audio loading or decoding error for the current playback request.
+
+ */
+const onError = () => {
         cleanup();
         reject(new Error('Audio could not be loaded.'));
       };
@@ -965,7 +1100,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
     });
   }
 
-  function syncAudioUiState() {
+  /**
+ * Synchronize the gallery's audio controls with the current playback state.
+
+ */
+function syncAudioUiState() {
     const hasTrack = Boolean(activeAudioKey && activeAudioEntry);
     audioBar.classList.toggle('hidden', !hasTrack);
     if (hasTrack) {
@@ -1005,7 +1144,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
     });
   }
 
-  function stopActiveAudio() {
+  /**
+ * Stop the active gallery audio playback and reset its associated UI state.
+
+ */
+function stopActiveAudio() {
     audioPlaySeq += 1;
     try { galleryAudioEl.pause(); } catch (_) {}
     galleryAudioEl.removeAttribute('src');
@@ -1078,7 +1221,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
   audioBarRange.addEventListener('change', () => { isSeekingAudio = false; });
   audioBarCloseBtn.addEventListener('click', stopActiveAudio);
 
-  async function playAudioEntry(entry) {
+  /**
+ * Load and play the selected audio attachment from the conversation gallery.
+ * @param {*} entry - entry value.
+ */
+async function playAudioEntry(entry) {
     if (!entry || !entry.hasMedia || isClosed) return;
     if (activeAudioKey === entry.key && isRealAudioLoaded()) {
       if (galleryAudioEl.paused) {
@@ -1159,7 +1306,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
     }
   }
 
-  function getCachedMediaUrl(item) {
+  /**
+ * Retrieve a cached object URL for a media item when one is available.
+ * @param {*} item - item value.
+ */
+function getCachedMediaUrl(item) {
     if (cachedHrefs.has(item.msgId)) {
       return Promise.resolve(cachedHrefs.get(item.msgId));
     }
@@ -1184,11 +1335,19 @@ export function openConversationMediaModal(peerId, contactName = '') {
     return p;
   }
 
-  function totalAllItemsCount() {
+  /**
+ * Return the number of media entries across all gallery categories.
+
+ */
+function totalAllItemsCount() {
     return categories.reduce((sum, cat) => sum + buckets[cat.id].length, 0);
   }
 
-  function updateHeaderSubtitle() {
+  /**
+ * Update the gallery header subtitle to reflect its current category and item count.
+
+ */
+function updateHeaderSubtitle() {
     const totalCount = totalAllItemsCount();
     subtitleEl.textContent = totalCount === 1
       ? 'Media, links, and documents · 1 item'
@@ -1196,7 +1355,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
     selectToggleBtn.classList.toggle('hidden', selectionMode || (buckets[activeTab] || []).length === 0);
   }
 
-  function getSelectedEntries() {
+  /**
+ * Return the media gallery entries currently selected for bulk actions.
+
+ */
+function getSelectedEntries() {
     const found = [];
     for (const cat of categories) {
       for (const entry of buckets[cat.id]) {
@@ -1206,7 +1369,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
     return found;
   }
 
-  function syncHeaderSelectionUI() {
+  /**
+ * Update the gallery header controls for the current selection mode.
+
+ */
+function syncHeaderSelectionUI() {
     header.classList.toggle('selecting', selectionMode);
     backBtn.classList.toggle('hidden', selectionMode);
     headerText.classList.toggle('hidden', selectionMode);
@@ -1228,7 +1395,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
     }
   }
 
-  function syncVisibleSelectionCheckmarks() {
+  /**
+ * Refresh selection checkmarks on all currently rendered gallery tiles.
+
+ */
+function syncVisibleSelectionCheckmarks() {
     body.querySelectorAll('[data-entry-key]').forEach((el) => {
       const key = el.getAttribute('data-entry-key');
       const checked = selectionMode && selectedKeys.has(key);
@@ -1239,7 +1410,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
     });
   }
 
-  function enterSelectionMode(initialEntry = null) {
+  /**
+ * Enter bulk-selection mode and optionally select the supplied initial entry.
+ * @param {*} initialEntry - initialEntry value.
+ */
+function enterSelectionMode(initialEntry = null) {
     stopActiveAudio();
     selectionMode = true;
     if (initialEntry) selectedKeys.add(initialEntry.key);
@@ -1247,21 +1422,33 @@ export function openConversationMediaModal(peerId, contactName = '') {
     syncVisibleSelectionCheckmarks();
   }
 
-  function exitSelectionMode() {
+  /**
+ * Exit bulk-selection mode and clear the current gallery selection.
+
+ */
+function exitSelectionMode() {
     selectionMode = false;
     selectedKeys.clear();
     syncHeaderSelectionUI();
     syncVisibleSelectionCheckmarks();
   }
 
-  function toggleSelection(entry) {
+  /**
+ * Toggle a gallery entry's selected state and update selection controls.
+ * @param {*} entry - entry value.
+ */
+function toggleSelection(entry) {
     if (selectedKeys.has(entry.key)) selectedKeys.delete(entry.key);
     else selectedKeys.add(entry.key);
     syncHeaderSelectionUI();
     syncVisibleSelectionCheckmarks();
   }
 
-  function syncTabsUI() {
+  /**
+ * Synchronize gallery category tabs with the currently active category.
+
+ */
+function syncTabsUI() {
     categories.forEach(cat => {
       const btn = tabButtons.get(cat.id);
       if (!btn) return;
@@ -1273,14 +1460,22 @@ export function openConversationMediaModal(peerId, contactName = '') {
     });
   }
 
-  function disconnectObserver() {
+  /**
+ * Disconnect the gallery's active intersection observer, if any.
+
+ */
+function disconnectObserver() {
     if (observer) {
       observer.disconnect();
       observer = null;
     }
   }
 
-  async function executeDeleteEntries(entries) {
+  /**
+ * Delete the selected gallery entries and refresh the affected conversation media view.
+ * @param {*} entries - entries value.
+ */
+async function executeDeleteEntries(entries) {
     const uniqueMsgIds = Array.from(new Set(entries.map(e => e.msgId).filter(Boolean)));
     if (!uniqueMsgIds.length) return;
     const msgIdSet = new Set(uniqueMsgIds);
@@ -1310,7 +1505,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
     setTimeout(() => setToast(''), 2200);
   }
 
-  function openSheet(renderFn) {
+  /**
+ * Open the shared bottom action sheet and render its supplied content.
+ * @param {*} renderFn - renderFn value.
+ */
+function openSheet(renderFn) {
     closeActionSheet();
     const backdrop = document.createElement('div');
     backdrop.className = 'wa-mg-sheet-backdrop';
@@ -1320,7 +1519,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
     sheet.setAttribute('aria-modal', 'true');
     backdrop.appendChild(sheet);
 
-    const dismiss = () => {
+    /**
+ * Dismiss the currently open action sheet and release its temporary state.
+
+ */
+const dismiss = () => {
       if (backdrop.parentNode) backdrop.remove();
       if (activeSheetCleanup === dismiss) activeSheetCleanup = null;
     };
@@ -1332,7 +1535,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
     card.appendChild(backdrop);
   }
 
-  function openDeleteConfirmSheet(entries) {
+  /**
+ * Open a confirmation sheet for deleting the supplied media entries.
+ * @param {*} entries - entries value.
+ */
+function openDeleteConfirmSheet(entries) {
     const uniqueCount = new Set(entries.map(e => e.msgId)).size;
     const hasLinkOrCaption = entries.some(e => e.category === 'links');
     openSheet((sheet, dismiss) => {
@@ -1383,7 +1590,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
     });
   }
 
-  function openInfoSheet(entry) {
+  /**
+ * Open a details sheet showing metadata for the selected media entry.
+ * @param {*} entry - entry value.
+ */
+function openInfoSheet(entry) {
     openSheet((sheet, dismiss) => {
       const title = document.createElement('div');
       title.className = 'wa-mg-sheet-title';
@@ -1391,7 +1602,12 @@ export function openConversationMediaModal(peerId, contactName = '') {
 
       const infoList = document.createElement('div');
       infoList.className = 'wa-mg-info-rows';
-      const addInfoRow = (label, value) => {
+      /**
+ * Append a labeled metadata row to the media information sheet.
+ * @param {*} label - label value.
+ * @param {*} value - value value.
+ */
+const addInfoRow = (label, value) => {
         if (!value) return;
         const row = document.createElement('div');
         row.className = 'wa-mg-info-item';
@@ -1440,7 +1656,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
     });
   }
 
-  function openItemContextMenu(entry) {
+  /**
+ * Open the context menu for a media gallery entry.
+ * @param {*} entry - entry value.
+ */
+function openItemContextMenu(entry) {
     openSheet((sheet, dismiss) => {
       const head = document.createElement('div');
       head.className = 'wa-mg-sheet-head';
@@ -1454,7 +1674,13 @@ export function openConversationMediaModal(peerId, contactName = '') {
       head.appendChild(sub);
       sheet.appendChild(head);
 
-      const addBtn = (label, onClick, extraClass = '') => {
+      /**
+ * Create and append an action button to the current media context menu.
+ * @param {*} label - label value.
+ * @param {*} onClick - onClick value.
+ * @param {*} extraClass - extraClass value.
+ */
+const addBtn = (label, onClick, extraClass = '') => {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = `wa-mg-sheet-item ${extraClass}`.trim();
@@ -1492,13 +1718,23 @@ export function openConversationMediaModal(peerId, contactName = '') {
     });
   }
 
-  function bindTileGestures(el, entry, onShortTap) {
+  /**
+ * Bind tap, long-press, and context-menu gestures to a media gallery tile.
+ * @param {*} el - el value.
+ * @param {*} entry - entry value.
+ * @param {*} onShortTap - onShortTap value.
+ */
+function bindTileGestures(el, entry, onShortTap) {
     let pressTimer = null;
     let longPressed = false;
     let startX = 0;
     let startY = 0;
 
-    const clearTimer = () => {
+    /**
+ * Clear the pending long-press timer for the current gallery tile.
+
+ */
+const clearTimer = () => {
       if (pressTimer) {
         clearTimeout(pressTimer);
         pressTimer = null;
@@ -1560,14 +1796,22 @@ export function openConversationMediaModal(peerId, contactName = '') {
     });
   }
 
-  function createSelectionBadge() {
+  /**
+ * Create the visual badge used to indicate a selected gallery item.
+
+ */
+function createSelectionBadge() {
     const check = document.createElement('span');
     check.className = 'wa-mg-check';
     check.setAttribute('aria-hidden', 'true');
     return check;
   }
 
-  function renderActiveTab() {
+  /**
+ * Render the currently selected media gallery category and its visible entries.
+
+ */
+function renderActiveTab() {
     disconnectObserver();
     stopActiveAudio();
     body.textContent = '';
@@ -1873,7 +2117,11 @@ export function openConversationMediaModal(peerId, contactName = '') {
     syncVisibleSelectionCheckmarks();
   }
 
-  const onKeyDown = (ev) => {
+  /**
+ * Handle keyboard navigation and dismissal while the media gallery is open.
+ * @param {*} ev - ev value.
+ */
+const onKeyDown = (ev) => {
     if (ev.key === 'Escape') {
       if (document.getElementById('waImageLightbox')) {
         ev.stopPropagation();
@@ -1996,6 +2244,10 @@ export function openConversationMediaModal(peerId, contactName = '') {
   })();
 }
 
+/**
+ * Open the contact information view for the currently selected conversation.
+
+ */
 export function openContactInfo() {
   if (!state.activePeerId) return;
   const peerId = state.activePeerId;
@@ -2029,7 +2281,11 @@ export function openContactInfo() {
       avatar.setAttribute('role', 'button');
       avatar.setAttribute('tabindex', '0');
       avatar.setAttribute('aria-label', 'Open full-size avatar');
-      const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName(name, 'profile') + '-avatar.jpg');
+      /**
+ * Open the local profile avatar in the full-screen image viewer.
+
+ */
+const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName(name, 'profile') + '-avatar.jpg');
       avatar.addEventListener('click', openAvatar);
       avatar.addEventListener('keydown', event => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -2116,7 +2372,11 @@ export function openContactInfo() {
     avatar.setAttribute('role', 'button');
     avatar.setAttribute('tabindex', '0');
     avatar.setAttribute('aria-label', 'Open full-size avatar');
-    const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName(name, 'contact') + '-avatar.jpg');
+    /**
+ * Open the contact avatar in the full-screen image viewer.
+
+ */
+const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName(name, 'contact') + '-avatar.jpg');
     avatar.addEventListener('click', openAvatar);
     avatar.addEventListener('keydown', event => {
       if (event.key === 'Enter' || event.key === ' ') {
@@ -2266,7 +2526,11 @@ export function openContactInfo() {
   pinBadgeIcon.setAttribute('aria-hidden', 'true');
   pinBadgeIcon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>';
   let isPinned = Boolean(contact && contact.pinned);
-  const syncPinBtn = () => {
+  /**
+ * Synchronize the contact conversation's pin control with its current pinned state.
+
+ */
+const syncPinBtn = () => {
     pinBtn.classList.toggle('is-pinned', isPinned);
     pinLabelSpan.textContent = isPinned ? 'Unpin conversation' : 'Pin conversation to top';
   };
@@ -2315,7 +2579,11 @@ export function openContactInfo() {
   let contactDeleted = false;
   let noteSaveTimer = null;
   let noteFeedbackTimer = null;
-  const persistPrivateNote = () => {
+  /**
+ * Persist the edited private contact note to the local wallet record.
+
+ */
+const persistPrivateNote = () => {
     clearTimeout(noteSaveTimer);
     if (contactDeleted) return;
     const cleaned = WalletStore.cleanText(notesInput.value, 1000);
@@ -2425,6 +2693,10 @@ export function openContactInfo() {
   });
 }
 
+/**
+ * Open the contact picker used to share a contact with the specified peer.
+ * @param {*} sharedPeerId - sharedPeerId value.
+ */
 export function openShareContactPicker(sharedPeerId) {
   if (!WalletStore.isValidHexId(sharedPeerId)) return;
   const sharedContact = findContact(sharedPeerId);
@@ -2508,6 +2780,11 @@ export function openShareContactPicker(sharedPeerId) {
   openOverlay(card);
 }
 
+/**
+ * Forward a message to another peer while preserving its supported content metadata.
+ * @param {*} message - message value.
+ * @param {*} targetPeerId - targetPeerId value.
+ */
 async function forwardMessageToPeer(message, targetPeerId) {
   const payload = {
     text: typeof message.text === 'string' ? message.text : '',
@@ -2540,6 +2817,10 @@ async function forwardMessageToPeer(message, targetPeerId) {
   await actions.queueAndSendMessage(message.kind, payload);
 }
 
+/**
+ * Open the peer picker for forwarding the supplied message.
+ * @param {*} message - message value.
+ */
 export function openForwardMessagePicker(message) {
   const card = document.createElement('div');
   const title = document.createElement('div');
@@ -2584,6 +2865,11 @@ export function openForwardMessagePicker(message) {
   openOverlay(card);
 }
 
+/**
+ * Update the local blocked state for a contact and synchronize its visible controls.
+ * @param {*} peerId - peerId value.
+ * @param {*} blocked - blocked value.
+ */
 export function setContactBlocked(peerId, blocked) {
   ensureContactInWallet(peerId);
   state.wallet = WalletStore.loadWallet();
@@ -2596,6 +2882,13 @@ export function setContactBlocked(peerId, blocked) {
   renderThread();
 }
 
+/**
+ * Open a shared contact card and expose the available conversation or call actions.
+ * @param {*} contactId - contactId value.
+ * @param {*} contactName - contactName value.
+ * @param {*} contactAvatar - contactAvatar value.
+ * @param {*} shouldCall - shouldCall value.
+ */
 export function openSharedContact(contactId, contactName, contactAvatar, shouldCall) {
   if (!WalletStore.isValidHexId(contactId)) {
     setToast('Invalid shared contact.');
