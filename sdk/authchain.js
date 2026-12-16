@@ -4,6 +4,10 @@
  * @license The MIT License (MIT) - [https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE]
  * @copyright Copyright (c) 2026 Lauro Moraes - [https://github.com/subversivo58]
  */
+if (typeof window !== 'undefined') {
+    window.alert('Atualização da carteira AuthChainJS: antes de continuar, limpe o IndexedDB do site nas configurações do navegador. Depois, volte para esta página.');
+}
+
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
         module.exports = factory()
