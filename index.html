@@ -554,6 +554,10 @@
           <div class="net-value mono" id="netPeersCount">0</div>
           <ul id="netPeersList" class="net-peers-list"></ul>
         </div>
+        <div class="net-stat">
+          <div class="net-label">Known backbones</div>
+          <ul id="netBackbonesList" class="net-backbones-list"></ul>
+        </div>
         <section class="net-stat" aria-labelledby="turnTestTitle">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
             <h3 id="turnTestTitle" class="net-label" style="margin:0;">WebRTC STUN / TURN</h3>
@@ -2578,10 +2582,12 @@ SOFTWARE.</pre>
     const lastEl = document.getElementById('netLastBlock');
     const countEl = document.getElementById('netPeersCount');
     const peersListEl = document.getElementById('netPeersList');
+    const backbonesListEl = document.getElementById('netBackbonesList');
 
     statusEl.textContent = 'Checking network...';
     try {
       const nodeUrl = await WalletStore.resolveNodeUrl();
+      await renderKnownBackbones(nodeUrl);
       const [healthRes, peersRes, chainRes] = await Promise.all([
         fetch(`${nodeUrl}/health`),
         fetch(`${nodeUrl}/api/peers`),
@@ -2630,7 +2636,60 @@ SOFTWARE.</pre>
       lastEl.textContent = '—';
       countEl.textContent = '0';
       peersListEl.textContent = '';
+      renderKnownBackbones('');
     }
+  }
+
+  /**
+   * Display the default backbone and saved federation peers without probing them.
+   * Only the node selected by resolveNodeUrl is marked as connected.
+   * @param {string} selectedUrl - HTTP base URL currently selected by the wallet.
+   */
+  async function renderKnownBackbones(selectedUrl) {
+    const list = document.getElementById('netBackbonesList');
+    if (!list) return;
+    list.textContent = '';
+
+    const defaultUrl = 'https://signaling-um.onrender.com';
+    const records = [{ url: defaultUrl, label: 'Render (default)' }];
+
+    try {
+      const saved = await WalletStore.backbones.list();
+      saved.forEach(record => {
+        const url = WalletStore.sanitizeNodeUrl(record && record.url);
+        if (!url || records.some(item => item.url === url)) return;
+        records.push({ url, label: 'Federated backbone' });
+      });
+    } catch (_) {}
+
+    const selected = WalletStore.sanitizeNodeUrl(selectedUrl);
+    if (selected && !records.some(item => item.url === selected)) {
+      records.push({ url: selected, label: 'Selected backbone' });
+    }
+
+    records.forEach(record => {
+      const item = document.createElement('li');
+      item.className = 'net-backbone-item';
+      if (selected && record.url === selected) item.classList.add('is-connected');
+
+      const name = document.createElement('span');
+      name.className = 'net-backbone-name';
+      name.textContent = record.label;
+      item.appendChild(name);
+
+      if (selected && record.url === selected) {
+        const status = document.createElement('small');
+        status.className = 'net-backbone-status';
+        status.textContent = 'connected';
+        item.appendChild(status);
+      }
+
+      const address = document.createElement('span');
+      address.className = 'net-backbone-url mono';
+      address.textContent = record.url.replace(/^https:/, 'wss:') + '/signaling';
+      item.appendChild(address);
+      list.appendChild(item);
+    });
   }
 
   document.getElementById('btnRefreshNet').addEventListener('click', refreshNetworkInfo);
