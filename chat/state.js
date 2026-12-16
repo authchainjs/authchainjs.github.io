@@ -131,7 +131,7 @@ export const actions = {
 /**
  * Return the active localStorage implementation, including the configured storage adapter when present.
 
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function getActiveLocalStorage() {
   if (typeof WalletStore.getStorageBackend === 'function') {
@@ -144,7 +144,7 @@ export function getActiveLocalStorage() {
 /**
  * Generate a unique message identifier for locally created chat records.
 
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function generateMsgId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -158,7 +158,7 @@ export function generateMsgId() {
 /**
  * Format a timestamp as a compact localized time string for message metadata.
  * @param {*} ts - ts value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function formatShortTime(ts) {
   if (!ts) return '';
@@ -168,7 +168,7 @@ export function formatShortTime(ts) {
 /**
  * Format an audio duration in seconds as a minutes-and-seconds timestamp.
  * @param {*} sec - sec value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function formatAudioTime(sec) {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
@@ -179,7 +179,7 @@ export function formatAudioTime(sec) {
 /**
  * Format a call duration in seconds for the call interface.
  * @param {*} totalSeconds - totalSeconds value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function formatCallDuration(totalSeconds) {
   const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
@@ -196,7 +196,7 @@ export function formatCallDuration(totalSeconds) {
 /**
  * Format a video file size for display in the message interface.
  * @param {*} bytes - bytes value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function formatVideoFileSize(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return '—';
@@ -209,7 +209,7 @@ export function formatVideoFileSize(bytes) {
 /**
  * Format a byte count as a human-readable file size.
  * @param {*} bytes - bytes value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function formatFileSize(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return '';
@@ -221,7 +221,7 @@ export function formatFileSize(bytes) {
 /**
  * Estimate the decoded byte size represented by a data URL.
  * @param {*} dataUrl - dataUrl value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function estimateDataUrlSize(dataUrl) {
   if (typeof dataUrl !== 'string') return 0;
@@ -244,7 +244,7 @@ export function estimateDataUrlSize(dataUrl) {
  * Display an unlock-related notice using the requested visual severity.
  * @param {*} msg - msg value.
  * @param {*} kind - kind value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function showUnlockNotice(msg, kind = 'info') {
   const el = document.getElementById('unlockNotice');
@@ -256,7 +256,7 @@ export function showUnlockNotice(msg, kind = 'info') {
 /**
  * Show or update the transient toast message in the messenger interface.
  * @param {*} msg - msg value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function setToast(msg) {
   const el = document.getElementById('transferStatus');
@@ -274,7 +274,7 @@ export function setToast(msg) {
  * @param {*} boxEl - boxEl value.
  * @param {*} avatarUrl - avatarUrl value.
  * @param {*} fallbackText - fallbackText value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function setAvatarContent(boxEl, avatarUrl, fallbackText) {
   boxEl.textContent = '';
@@ -296,7 +296,7 @@ export function setAvatarContent(boxEl, avatarUrl, fallbackText) {
 /**
  * Find a saved contact by its identity ID.
  * @param {*} id - id value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function findContact(id) {
   return (state.wallet.contacts || []).find(c => c.id === id) || null;
@@ -306,7 +306,7 @@ export function findContact(id) {
  * Update the recorded activity timestamp for a peer.
  * @param {*} peerId - peerId value.
  * @param {*} activityAt - activityAt value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function recordPeerActivity(peerId, activityAt = Date.now()) {
   const normalizedId = String(peerId || '').toLowerCase();
@@ -320,7 +320,7 @@ export function recordPeerActivity(peerId, activityAt = Date.now()) {
 /**
  * Determine whether the specified peer ID represents the local identity.
  * @param {*} peerId - peerId value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function isSelfConversation(peerId = state.activePeerId) {
   const ownId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').toLowerCase();
@@ -331,7 +331,7 @@ export function isSelfConversation(peerId = state.activePeerId) {
  * Ensure a peer has a contact record in the wallet and merge the supplied contact details.
  * @param {*} peerId - peerId value.
  * @param {*} extra - extra value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function ensureContactInWallet(peerId, extra = {}) {
   if (!WalletStore.isValidHexId(peerId)) return;
@@ -370,7 +370,7 @@ export function ensureContactInWallet(peerId, extra = {}) {
 /**
  * Resolve and validate the public key associated with a peer identity.
  * @param {*} peerId - peerId value.
- * @returns {Promise<void>} Result of the operation.
+ * @returns {Promise<*>} The asynchronous operation result.
  */
 export async function resolvePeerPublicKey(peerId) {
   if (!WalletStore.isValidHexId(peerId)) {
@@ -417,7 +417,7 @@ export async function resolvePeerPublicKey(peerId) {
 /**
  * Start background resolution of public keys for saved contacts.
 
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function prefetchContactPublicKeys() {
   const missing = (state.wallet.contacts || []).filter(c => c.status !== 'blocked' && (!c.x || !c.y));
@@ -428,7 +428,7 @@ export function prefetchContactPublicKeys() {
 /**
  * Build the local identity profile payload shared with a peer.
 
- * @returns {Promise<void>} Result of the operation.
+ * @returns {Promise<*>} The asynchronous operation result.
  */
 export async function buildOwnProfilePayload() {
   try {
@@ -453,7 +453,7 @@ export async function buildOwnProfilePayload() {
  * Validate and apply a profile payload received from a peer.
  * @param {*} peerId - peerId value.
  * @param {*} payload - payload value.
- * @returns {Promise<void>} Result of the operation.
+ * @returns {Promise<*>} The asynchronous operation result.
  */
 export async function applyPeerProfile(peerId, payload) {
   if (!payload || !payload.profileText || !payload.profileSignature) return null;
@@ -496,7 +496,7 @@ export async function applyPeerProfile(peerId, payload) {
 /**
  * Synchronize call controls with the current peer and call state.
 
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function syncCallButtons() {
   const contact = state.activePeerId ? findContact(state.activePeerId) : null;
@@ -508,7 +508,7 @@ export function syncCallButtons() {
 /**
  * Update composer action buttons according to the current input and attachment state.
 
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function syncComposerActionButtons() {
   const hasTarget = Boolean(state.activePeerId);
@@ -532,7 +532,7 @@ export function syncComposerActionButtons() {
 /**
  * Refresh the interface elements that display the local user's status.
 
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function syncSelfStatusUI() {
   const el = document.getElementById('selfStatusLine');
@@ -563,7 +563,7 @@ export function syncSelfStatusUI() {
 /**
  * Update the presence control to reflect the current availability setting.
 
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function syncPresenceButton() {
   const active = Boolean(state.wallet.settings && state.wallet.settings.announcePresence);
@@ -577,7 +577,7 @@ export function syncPresenceButton() {
 /**
  * Refresh the active conversation's contact metadata in the interface.
 
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function syncActivePeerMetaUI() {
   const metaEl = document.getElementById('activePeerMeta');
@@ -615,7 +615,7 @@ export function syncActivePeerMetaUI() {
 /**
  * Check whether a peer ID is present in the current outgoing-message queue index.
  * @param {*} peerId - peerId value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 function outboxPeerIds_has(peerId) {
   return state.outboxPeerIds.has(peerId);
@@ -626,7 +626,7 @@ function outboxPeerIds_has(peerId) {
  * @param {*} tickEl - tickEl value.
  * @param {*} acked - acked value.
  * @param {*} read - read value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function setTickState(tickEl, acked, read = false) {
   if (!acked) {
@@ -647,7 +647,7 @@ export function setTickState(tickEl, acked, read = false) {
 /**
  * Create the compact text preview used for a message in conversation lists.
  * @param {*} msg - msg value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function previewTextForMessage(msg) {
   if (!msg) return 'Tap to chat';
@@ -672,7 +672,7 @@ export function previewTextForMessage(msg) {
 /**
  * Compute the comparable safety code for the local identity and the specified peer.
  * @param {*} peerId - peerId value.
- * @returns {Promise<void>} Result of the operation.
+ * @returns {Promise<*>} The asynchronous operation result.
  */
 export async function computeSafetyCode(peerId) {
   try {
@@ -704,7 +704,7 @@ export async function computeSafetyCode(peerId) {
 /**
  * Set the message currently being quoted and update the reply composer UI.
  * @param {*} replyObj - replyObj value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function setReplyTo(replyObj) {
   state.replyTo = replyObj && replyObj.msgId ? {
@@ -771,7 +771,7 @@ export function setReplyTo(replyObj) {
 /**
  * Clear the active reply target and reset the reply composer UI.
 
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function clearReplyTo() {
   setReplyTo(null);
@@ -781,7 +781,7 @@ export function clearReplyTo() {
  * Append a notice explaining that media is unavailable or blocked in the supplied container.
  * @param {*} container - container value.
  * @param {*} label - label value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function appendBlockedMediaNotice(container, label) {
   const warn = document.createElement('div');
@@ -794,7 +794,7 @@ export function appendBlockedMediaNotice(container, label) {
 /**
  * Close the currently displayed generic overlay and run its close callback.
 
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function closeOverlay() {
   if (typeof state.activeOverlayCleanup === 'function') {
@@ -810,7 +810,7 @@ export function closeOverlay() {
  * Display the supplied content card in the shared overlay container.
  * @param {*} card - card value.
  * @param {*} onClose - onClose value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function openOverlay(card, { onClose = null } = {}) {
   closeOverlay();
@@ -830,7 +830,7 @@ export function openOverlay(card, { onClose = null } = {}) {
 /**
  * Close the image viewer and release its active display resources.
 
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function closeImageViewer() {
   const box = document.getElementById('waImageLightbox');
@@ -841,7 +841,7 @@ export function closeImageViewer() {
  * Copy text to the clipboard and report the outcome through the messenger UI.
  * @param {*} text - text value.
  * @param {*} okMsg - okMsg value.
- * @returns {Promise<void>} Result of the operation.
+ * @returns {Promise<*>} The asynchronous operation result.
  */
 export async function copyText(text, okMsg) {
   try {
@@ -856,7 +856,7 @@ export async function copyText(text, okMsg) {
 /**
  * Broadcast a state synchronization event to other active messenger contexts.
  * @param {*} payload - payload value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function broadcastSyncEvent(payload) {
   if (!syncChannel) return;
@@ -868,7 +868,7 @@ export function broadcastSyncEvent(payload) {
 /**
  * Revoke the object URL currently associated with a message ID.
  * @param {*} msgId - msgId value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function revokeObjectUrlForMessage(msgId) {
   const url = activeObjectUrls.get(msgId);
@@ -881,7 +881,7 @@ export function revokeObjectUrlForMessage(msgId) {
 /**
  * Revoke every object URL tracked by the messenger state.
 
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function revokeAllObjectUrls() {
   closeImageViewer();
@@ -895,7 +895,7 @@ export function revokeAllObjectUrls() {
  * Resolve a safe display URL for a message attachment of the expected media kind.
  * @param {*} msg - msg value.
  * @param {*} expectedKind - expectedKind value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function getMessageMediaUrl(msg, expectedKind) {
   if (msg.blob instanceof Blob) {
@@ -923,7 +923,7 @@ export function getMessageMediaUrl(msg, expectedKind) {
 /**
  * Project a full message record into the compact shape used by conversation summaries.
  * @param {*} msg - msg value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function toSummaryMsg(msg) {
   return {
@@ -951,7 +951,7 @@ export function toSummaryMsg(msg) {
 /**
  * Determine whether a conversation is currently visible and actively selected.
  * @param {*} peerId - peerId value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function isConversationActivelyViewed(peerId) {
   return Boolean(
@@ -965,7 +965,7 @@ export function isConversationActivelyViewed(peerId) {
 /**
  * Calculate the total unread message count across saved conversations.
 
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function getTotalUnreadCount() {
   let total = 0;
@@ -981,7 +981,7 @@ export function getTotalUnreadCount() {
 /**
  * Notify an embedding host about the current unread count when host integration is available.
  * @param {*} force - force value.
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function notifyHostUnreadCount({ force = false } = {}) {
   if (!validatedHostOrigin) return;
@@ -1008,7 +1008,7 @@ export function notifyHostUnreadCount({ force = false } = {}) {
 /**
  * Inform the user when background messenger functionality is unavailable.
 
- * @returns {void} Result of the operation.
+ * @returns {*} The operation result, when applicable.
  */
 export function notifyBackgroundUnavailable() {
   if (!isBackgroundMode || !validatedHostOrigin) return;
