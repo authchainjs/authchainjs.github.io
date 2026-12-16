@@ -2220,6 +2220,175 @@
         }
 
         /**
+         * Show the selected plugin's public manifest information in a Wallet-owned dialog.
+         */
+        function showAuthorizedPluginInfo(plugin) {
+            const manifest = plugin.manifest || {}
+            const overlay = document.createElement('div')
+            Object.assign(overlay.style, {
+                position: 'fixed',
+                inset: '0',
+                zIndex: '2147483647',
+                display: 'grid',
+                placeItems: 'center',
+                padding: '16px',
+                background: 'rgba(0, 0, 0, 0.55)'
+            })
+
+            const dialog = document.createElement('section')
+            Object.assign(dialog.style, {
+                width: 'min(440px, 100%)',
+                maxHeight: 'min(80vh, 640px)',
+                overflowY: 'auto',
+                padding: '20px',
+                borderRadius: '12px',
+                background: '#fff',
+                color: '#202124',
+                boxShadow: '0 12px 40px rgba(0, 0, 0, 0.28)',
+                font: '14px/1.5 system-ui, sans-serif'
+            })
+            dialog.setAttribute('role', 'dialog')
+            dialog.setAttribute('aria-modal', 'true')
+            dialog.setAttribute('aria-labelledby', 'authchain-plugin-info-title')
+
+            const title = document.createElement('h2')
+            title.id = 'authchain-plugin-info-title'
+            title.textContent = manifest.name || plugin.key
+            Object.assign(title.style, { margin: '0 0 12px', fontSize: '18px' })
+
+            const fields = [
+                ['Description', manifest.description],
+                ['Version', manifest.version],
+                ['Author', manifest.author],
+                ['Plugin ID', plugin.key],
+                ['Source', [manifest.source?.protocol || 'https', manifest.source?.host, manifest.source?.path]
+                    .filter(Boolean).join('://').replace(':///', '://')]
+            ]
+            const details = document.createElement('dl')
+            Object.assign(details.style, { margin: '0', display: 'grid', gap: '10px' })
+            for (const [label, value] of fields) {
+                if (value === undefined || value === null || String(value).trim() === '') continue
+                const row = document.createElement('div')
+                const term = document.createElement('dt')
+                term.textContent = label
+                Object.assign(term.style, { fontWeight: '700', color: '#5f6368' })
+                const description = document.createElement('dd')
+                description.textContent = String(value)
+                Object.assign(description.style, { margin: '2px 0 0', overflowWrap: 'anywhere' })
+                row.append(term, description)
+                details.append(row)
+            }
+
+            const permissions = document.createElement('p')
+            const granted = Array.isArray(plugin.granted) ? plugin.granted : []
+            permissions.textContent = 'Granted permissions: ' + (granted.length ? granted.join(', ') : 'None')
+            Object.assign(permissions.style, { margin: '16px 0', overflowWrap: 'anywhere' })
+
+            const close = document.createElement('button')
+            close.type = 'button'
+            close.textContent = 'Close'
+            Object.assign(close.style, {
+                display: 'block',
+                margin: '18px 0 0 auto',
+                padding: '8px 16px',
+                border: '1px solid #d0d7de',
+                borderRadius: '8px',
+                background: '#f6f8fa',
+                color: '#202124',
+                font: '600 13px system-ui, sans-serif',
+                cursor: 'pointer'
+            })
+
+            const finish = () => {
+                document.removeEventListener('keydown', onKeydown)
+                overlay.remove()
+            }
+            const onKeydown = event => {
+                if (event.key === 'Escape') finish()
+            }
+            close.addEventListener('click', finish)
+            overlay.addEventListener('click', event => {
+                if (event.target === overlay) finish()
+            })
+            dialog.append(title, details, permissions, close)
+            overlay.append(dialog)
+            document.body.append(overlay)
+            document.addEventListener('keydown', onKeydown)
+            close.focus()
+        }
+
+        /**
+         * Add Wallet-owned information and removal controls to the Pluggeding panel in headless mode.
+         */
+        function addHeadlessPluginControls(sdk, plugin) {
+            const panel = document.getElementById('pluggeding-panel-host')
+            const root = panel?.shadowRoot
+            const header = root?.querySelector('.header')
+            const closeButton = root?.getElementById('plugin-panel-close')
+            if (!header || !closeButton) return
+
+            root.getElementById('authchain-plugin-panel-controls')?.remove()
+            const controls = document.createElement('span')
+            controls.id = 'authchain-plugin-panel-controls'
+            Object.assign(controls.style, {
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                marginLeft: 'auto'
+            })
+
+            const makeButton = (label, title) => {
+                const button = document.createElement('button')
+                button.type = 'button'
+                button.textContent = label
+                button.title = title
+                button.setAttribute('aria-label', title)
+                Object.assign(button.style, {
+                    flex: '0 0 auto',
+                    minHeight: '34px',
+                    padding: '5px 9px',
+                    border: '1px solid #e3e7ec',
+                    borderRadius: '8px',
+                    background: '#fff',
+                    color: '#202124',
+                    font: '600 13px/1 system-ui, sans-serif',
+                    cursor: 'pointer'
+                })
+                return button
+            }
+
+            const infoButton = makeButton('ⓘ', 'Plugin information')
+            infoButton.addEventListener('click', () => showAuthorizedPluginInfo(plugin))
+
+            const removeButton = makeButton('Remove', 'Remove plugin from this website')
+            removeButton.addEventListener('click', async () => {
+                const name = plugin.manifest?.name || plugin.key
+                if (!window.confirm(`Remove "${name}" from this website?`)) return
+                removeButton.disabled = true
+                removeButton.textContent = 'Removing…'
+                try {
+                    await sdk.uninstallPlugin(plugin.key)
+                    const session = state.session || loadSession()
+                    if (session) {
+                        saveSession({
+                            ...session,
+                            plugins: (Array.isArray(session.plugins) ? session.plugins : [])
+                                .filter(item => item?.key !== plugin.key)
+                        })
+                    }
+                    sdk.closePluginPanel()
+                } catch (error) {
+                    removeButton.disabled = false
+                    removeButton.textContent = 'Remove'
+                    window.alert(error?.message || 'Could not remove the plugin.')
+                }
+            })
+
+            controls.append(infoButton, removeButton)
+            header.insertBefore(controls, closeButton)
+        }
+
+        /**
          * Open an authorized plugin by its session key, keeping Pluggeding private to the Wallet SDK.
          */
         async function openAuthorizedPlugin(pluginId) {
@@ -2240,11 +2409,15 @@
                 throw error
             }
             const sdk = await getPluggedingSdk()
-            return sdk.openPlugin({
+            const result = await sdk.openPlugin({
                 key: plugin.key,
                 manifest: plugin.manifest,
                 granted: Array.isArray(plugin.granted) ? plugin.granted : []
             })
+            if (state.pluginMode === 'headless') {
+                addHeadlessPluginControls(sdk, plugin)
+            }
+            return result
         }
 
         /**
