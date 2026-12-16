@@ -2256,13 +2256,16 @@
             title.textContent = manifest.name || plugin.key
             Object.assign(title.style, { margin: '0 0 12px', fontSize: '18px' })
 
+            const source = manifest.source || {}
+            const sourceUrl = source.host
+                ? `${source.protocol || 'https'}://${source.host}${source.path || ''}`
+                : ''
             const fields = [
                 ['Description', manifest.description],
                 ['Version', manifest.version],
                 ['Author', manifest.author],
                 ['Plugin ID', plugin.key],
-                ['Source', [manifest.source?.protocol || 'https', manifest.source?.host, manifest.source?.path]
-                    .filter(Boolean).join('://').replace(':///', '://')]
+                ['Source', sourceUrl]
             ]
             const details = document.createElement('dl')
             Object.assign(details.style, { margin: '0', display: 'grid', gap: '10px' })
