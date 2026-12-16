@@ -752,7 +752,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   backBtn.type = 'button';
   backBtn.className = 'wa-mg-icon-btn';
   backBtn.setAttribute('aria-label', 'Back to contact profile');
-  backBtn.title = 'Voltar';
+  backBtn.title = 'Back';
   backBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>';
   backBtn.onclick = () => openContactInfo();
 
@@ -794,12 +794,12 @@ export function openConversationMediaModal(peerId, contactName = '') {
 
   const selectCountEl = document.createElement('div');
   selectCountEl.className = 'wa-mg-select-count hidden';
-  selectCountEl.textContent = '0 selecionado(s)';
+  selectCountEl.textContent = '0 selected';
 
   const selectAllBtn = document.createElement('button');
   selectAllBtn.type = 'button';
   selectAllBtn.className = 'wa-mg-header-text-btn hidden';
-  selectAllBtn.textContent = 'Todos';
+  selectAllBtn.textContent = 'Select all';
   selectAllBtn.onclick = () => {
     const list = buckets[activeTab] || [];
     if (!list.length) return;
@@ -1220,7 +1220,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
 
     if (selectionMode) {
       const count = selectedKeys.size;
-      selectCountEl.textContent = count === 1 ? '1 selecionado' : `${count} selecionados`;
+      selectCountEl.textContent = `${count} selected`;
       deleteSelectedBtn.disabled = count === 0;
       const list = buckets[activeTab] || [];
       const allSelected = list.length > 0 && list.every(e => selectedKeys.has(e.key));
@@ -1411,19 +1411,19 @@ export function openConversationMediaModal(peerId, contactName = '') {
         videos: 'Video',
         audio: 'Audio',
         documents: 'Document',
-        links: 'Link compartilhado'
+        links: 'Shared link'
       };
       addInfoRow(entry.category === 'links' ? 'URL' : 'File', entry.category === 'links' ? entry.url : entry.fileName);
       addInfoRow('Category', catNames[entry.category] || 'File');
       if (entry.category !== 'links') {
-        addInfoRow('Tipo MIME', entry.safeMime || 'Desconhecido');
-        addInfoRow('Tamanho', entry.sizeText || '—');
+        addInfoRow('MIME type', entry.safeMime || 'Unknown');
+        addInfoRow('Size', entry.sizeText || '—');
       }
       addInfoRow(
-        'Origem',
+        'Source',
         entry.item.direction === 'out' ? 'Sent by you' : `Received from ${displayName}`
       );
-      addInfoRow('Data e hora', formatMediaDateFull(entry.item.createdAt));
+      addInfoRow('Date and time', formatMediaDateFull(entry.item.createdAt));
       if (entry.item.text && entry.item.text.trim()) {
         addInfoRow(entry.category === 'links' ? 'Message' : 'Caption', entry.item.text.trim());
       }
@@ -2268,7 +2268,7 @@ export function openContactInfo() {
   let isPinned = Boolean(contact && contact.pinned);
   const syncPinBtn = () => {
     pinBtn.classList.toggle('is-pinned', isPinned);
-    pinLabelSpan.textContent = isPinned ? 'Desafixar conversa' : 'Fixar conversa no topo';
+    pinLabelSpan.textContent = isPinned ? 'Unpin conversation' : 'Pin conversation to top';
   };
   syncPinBtn();
   pinBtn.appendChild(pinBadgeIcon);
@@ -2284,7 +2284,7 @@ export function openContactInfo() {
     WalletStore.saveWallet(state.wallet);
     syncPinBtn();
     renderContactsSidebar();
-    setToast(isPinned ? 'Conversa fixada no topo' : 'Conversa desafixada');
+    setToast(isPinned ? 'Conversation pinned to top' : 'Conversation unpinned');
     setTimeout(() => setToast(''), 2000);
   };
   card.appendChild(pinBtn);
