@@ -2205,7 +2205,8 @@
                         if (typeof sdk.initSdk !== 'function' || typeof sdk.openPlugin !== 'function' ||
                             typeof sdk.uninstallPlugin !== 'function' ||
                             typeof sdk.getUninstalledPluginKeys !== 'function' ||
-                            typeof sdk.restorePlugin !== 'function') {
+                            typeof sdk.restorePlugin !== 'function' ||
+                            typeof sdk.closePluginPanel !== 'function') {
                             throw new Error('The Pluggeding SDK does not expose the required functions.')
                         }
                         sdk.initSdk()
