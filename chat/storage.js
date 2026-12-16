@@ -208,16 +208,30 @@ export async function decryptMessageFromStorage(message, peerId = '', { metadata
   return result;
 }
 
+/**
+ * Persist a message record through the wallet storage message API.
+ * @param {*} message - message value.
+ */
 export async function saveMessageToStorage(message) {
   const encrypted = await encryptMessageForStorage(message);
   return WalletStore.messages.save(encrypted);
 }
 
+/**
+ * Persist a message and its outgoing queue entry as one storage operation.
+ * @param {*} message - message value.
+ * @param {*} outboxItem - outboxItem value.
+ */
 export async function saveMessageAndQueueToStorage(message, outboxItem) {
   const encrypted = await encryptMessageForStorage(message);
   return WalletStore.messages.saveAndQueue(encrypted, outboxItem);
 }
 
+/**
+ * Restore a stored message and decrypt its content for the specified conversation when required.
+ * @param {*} message - message value.
+ * @param {*} peerId - peerId value.
+ */
 export async function restoreMessageFromStorage(message, peerId = '') {
   const restored = await decryptMessageFromStorage(message, peerId);
   if (message && message.storageVersion !== 1 && message.kind !== 'call' && state.keyBundle) {
@@ -235,6 +249,10 @@ export async function resolveDecryptedLastMsg(summary, peerId) {
   return toSummaryMsg(decrypted);
 }
 
+/**
+ * Populate the in-memory message and conversation caches from persisted storage.
+
+ */
 export async function hydrateMessageCaches() {
   const outboxItems = await WalletStore.outbox.list();
   state.outboxPeerIds = new Set(outboxItems.map(item => item.toId).filter(Boolean));
@@ -271,6 +289,10 @@ export async function hydrateMessageCaches() {
   state.cachesHydrated = true;
 }
 
+/**
+ * Retrieve the stored messages associated with a peer and restore their displayable content.
+ * @param {*} peerId - peerId value.
+ */
 export async function getPeerMessages(peerId) {
   if (threadMessagesCache.has(peerId)) {
     return threadMessagesCache.get(peerId);
@@ -287,6 +309,10 @@ export async function getPeerMessages(peerId) {
   return list;
 }
 
+/**
+ * Load the pinned messages for a peer conversation.
+ * @param {*} peerId - peerId value.
+ */
 export async function getPinnedMessages(peerId) {
   if (pinnedMessagesByPeer.has(peerId)) return pinnedMessagesByPeer.get(peerId);
   const rawMessages = await WalletStore.messages.listByPeer(peerId);
@@ -300,6 +326,10 @@ export async function getPinnedMessages(peerId) {
   return pinned;
 }
 
+/**
+ * Load an earlier page of messages for the currently active conversation.
+ * @param {*} peerId - peerId value.
+ */
 export async function loadOlderMessages(peerId) {
   if (!peerId || loadingOlderPeers.has(peerId) || !threadHasMoreByPeer.get(peerId)) return;
   loadingOlderPeers.add(peerId);
@@ -328,6 +358,12 @@ export async function loadOlderMessages(peerId) {
   }
 }
 
+/**
+ * Update the in-memory conversation cache with a message and optionally record peer activity.
+ * @param {*} msg - msg value.
+ * @param {*} activity - activity value.
+ * @param {*} activityAt - activityAt value.
+ */
 export function recordMessageInCache(msg, { activity = true, activityAt = Date.now() } = {}) {
   if (threadMessagesCache.has(msg.peerId)) {
     const list = threadMessagesCache.get(msg.peerId);
@@ -344,6 +380,14 @@ export function recordMessageInCache(msg, { activity = true, activityAt = Date.n
   if (activity) recordPeerActivity(msg.peerId, activityAt);
 }
 
+/**
+ * Persist a voice or video call history record for the specified peer.
+ * @param {*} peerId - peerId value.
+ * @param {*} callId - callId value.
+ * @param {*} direction - direction value.
+ * @param {*} status - status value.
+ * @param {*} details - details value.
+ */
 export async function saveVoiceCallHistory(peerId, callId, direction, status, details = {}) {
   if (!WalletStore.isValidHexId(peerId) || typeof callId !== 'string' || !callId || callId.length > 128) return null;
   await getPeerMessages(peerId).catch(() => {});
@@ -398,6 +442,11 @@ export async function saveVoiceCallHistory(peerId, callId, direction, status, de
   return record;
 }
 
+/**
+ * Update the local typing indicator state for a peer.
+ * @param {*} peerId - peerId value.
+ * @param {*} active - active value.
+ */
 export function setPeerTyping(peerId, active) {
   if (!peerId) return;
   const prev = peerTypingState.get(peerId);
@@ -416,6 +465,11 @@ export function setPeerTyping(peerId, active) {
   actions.renderContactsSidebar();
 }
 
+/**
+ * Send the local typing state to the specified peer when the connection is available.
+ * @param {*} peerId - peerId value.
+ * @param {*} active - active value.
+ */
 export function sendTypingSignal(peerId, active) {
   if (!peerId || !state.client || !state.client.isPeerOpen(peerId)) return;
   const contact = findContact(peerId);
@@ -425,6 +479,10 @@ export function sendTypingSignal(peerId, active) {
   } catch (_) {}
 }
 
+/**
+ * Stop the local typing indicator and clear its pending signal for the target peer.
+ * @param {*} targetPeerId - targetPeerId value.
+ */
 export function stopLocalTyping(targetPeerId = state.localTypingPeerId) {
   if (state.localTypingIdleTimer) {
     clearTimeout(state.localTypingIdleTimer);
@@ -438,6 +496,10 @@ export function stopLocalTyping(targetPeerId = state.localTypingPeerId) {
   }
 }
 
+/**
+ * Record local composer activity and schedule the corresponding typing-state signal.
+
+ */
 export function notifyLocalTypingActivity() {
   if (!state.activePeerId || !state.client || !state.client.isPeerOpen(state.activePeerId)) return;
   const input = document.getElementById('msgInput');
@@ -461,6 +523,10 @@ export function notifyLocalTypingActivity() {
   }, 3200);
 }
 
+/**
+ * Send any queued read receipts for the specified peer when possible.
+ * @param {*} peerId - peerId value.
+ */
 export function flushPendingReadReceipts(peerId) {
   if (!peerId || !state.client || !state.client.isPeerOpen(peerId)) return;
   const queued = pendingReadReceipts.get(peerId);
@@ -474,6 +540,10 @@ export function flushPendingReadReceipts(peerId) {
   }
 }
 
+/**
+ * Mark the peer conversation's inbound messages as read and send read receipts.
+ * @param {*} peerId - peerId value.
+ */
 export async function markThreadAsRead(peerId) {
   if (!isConversationActivelyViewed(peerId)) return;
   unreadCountByPeer.delete(peerId);
@@ -504,6 +574,11 @@ export async function markThreadAsRead(peerId) {
   } catch (_) {}
 }
 
+/**
+ * Apply read receipts received from a peer to the matching outgoing messages.
+ * @param {*} peerId - peerId value.
+ * @param {*} rawMsgIds - rawMsgIds value.
+ */
 export async function applyOutgoingReadReceipts(peerId, rawMsgIds) {
   if (!Array.isArray(rawMsgIds) || !rawMsgIds.length) return;
   const idSet = new Set(rawMsgIds.filter(id => typeof id === 'string' && id.length > 0 && id.length <= 128));
@@ -538,6 +613,10 @@ export async function applyOutgoingReadReceipts(peerId, rawMsgIds) {
   }
 }
 
+/**
+ * Delete the local conversation history and related cached state for a peer.
+ * @param {*} peerId - peerId value.
+ */
 export async function clearConversation(peerId) {
   if (!window.confirm('Delete all messages in this conversation from this device?')) return;
   const existing = threadMessagesCache.get(peerId) || [];
@@ -564,6 +643,10 @@ export async function clearConversation(peerId) {
   await actions.renderThread();
 }
 
+/**
+ * Remove a contact and its associated local conversation data.
+ * @param {*} peerId - peerId value.
+ */
 export async function deleteContactLocal(peerId) {
   const normalizedPeerId = String(peerId || '').trim().toLowerCase();
   if (!WalletStore.isValidHexId(normalizedPeerId) || normalizedPeerId === String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').toLowerCase()) {
@@ -659,6 +742,11 @@ export async function deleteContactLocal(peerId) {
   await actions.renderThread();
 }
 
+/**
+ * Delete the specified local messages and update their conversation caches.
+ * @param {*} msgIds - msgIds value.
+ * @param {*} peerIdHint - peerIdHint value.
+ */
 export async function deleteMessagesLocal(msgIds, peerIdHint = '') {
   const uniqueIds = Array.from(new Set((Array.isArray(msgIds) ? msgIds : []).filter(id => typeof id === 'string' && id.length > 0)));
   if (!uniqueIds.length) return;
@@ -705,6 +793,10 @@ export async function deleteMessagesLocal(msgIds, peerIdHint = '') {
   await actions.renderThread();
 }
 
+/**
+ * Delete one locally stored message and update the corresponding conversation state.
+ * @param {*} msgId - msgId value.
+ */
 export async function deleteMessageLocal(msgId) {
   return deleteMessagesLocal([msgId]);
 }
