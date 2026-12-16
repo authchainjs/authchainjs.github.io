@@ -530,6 +530,44 @@
 .wallet-app .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .wallet-app .net-peers-list { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--w-muted); }
 .wallet-app .net-peers-list li { overflow-wrap: anywhere; }
+.wallet-app .net-backbones-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.wallet-app .net-backbone-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--w-line);
+  border-radius: 9px;
+  background: var(--w-surface);
+}
+.wallet-app .net-backbone-item.is-connected {
+  border: 2px solid #16a34a;
+  padding: 9px 11px;
+}
+.wallet-app .net-backbone-name {
+  color: var(--w-text);
+  font-size: 13px;
+  font-weight: 650;
+}
+.wallet-app .net-backbone-status {
+  color: #15803d;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: lowercase;
+}
+.wallet-app .net-backbone-url {
+  color: var(--w-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
 
 .wallet-app .id-name { margin: 0; font-size: 20px; font-weight: 650; overflow-wrap: anywhere; }
 .wallet-app .id-alias { margin: 2px 0 0; font-size: 14px; color: var(--w-muted); overflow-wrap: anywhere; }
