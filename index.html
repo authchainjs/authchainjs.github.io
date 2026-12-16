@@ -1957,8 +1957,8 @@ SOFTWARE.</pre>
   }
   .cut-area {
     position: relative;
-    width: 89.60mm;
-    height: 57.98mm;
+    width: 57.98mm;
+    height: 89.60mm;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1966,8 +1966,8 @@ SOFTWARE.</pre>
   }
   .card {
     position: relative;
-    width: 85.60mm;
-    height: 53.98mm;
+    width: 53.98mm;
+    height: 85.60mm;
     overflow: hidden;
     border: 0.265mm solid #dde5e3;
     border-radius: 1.588mm;
@@ -1980,68 +1980,53 @@ SOFTWARE.</pre>
     -webkit-print-color-adjust: exact;
   }
   .front {
-    padding: 4mm 4.5mm 3.5mm;
+    padding: 4.2mm 4mm 3.8mm;
     display: flex;
     flex-direction: column;
-    align-items: stretch;
-    justify-content: space-between;
-    text-align: left;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: center;
   }
   .front-head {
     width: 100%;
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 2.38mm;
+    gap: 1.8mm;
     color: #52616b;
-    font-size: 3.70mm;
+    font-size: 2.45mm;
     font-weight: 700;
-    letter-spacing: 0.08em;
-    line-height: 1.2;
+    letter-spacing: 0.12mm;
     text-align: right;
     white-space: nowrap;
   }
-  .front-head img { width: auto; height: 10.58mm; object-fit: contain; }
-  .front-middle {
-    display: flex;
-    flex: 1 1 auto;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4.23mm;
-    min-height: 0;
-    width: 100%;
-    padding: 1mm 0;
-  }
-  .front-profile {
-    display: flex;
-    flex: 1 1 auto;
-    align-items: center;
-    gap: 4.23mm;
-    min-width: 0;
-  }
+  .front-head img { width: 7mm; height: 7mm; object-fit: contain; }
   .avatar {
-    display: block;
-    flex: 0 0 26.72mm;
-    width: 26.72mm;
-    height: 26.72mm;
-    border: 0.265mm solid #fff;
+    width: 22mm;
+    height: 22mm;
+    margin-top: 3mm;
+    border: 0.6mm solid #fff;
     border-radius: 50%;
     object-fit: cover;
     background: #e5e9ee;
     box-shadow: 0 0 0 0.794mm #fff, 0 0 0 1.058mm #dde5e3;
   }
   .alias {
-    min-width: 0;
-    font-size: 5.29mm;
-    line-height: 1.2;
-    font-weight: 650;
+    width: 100%;
+    margin-top: 2mm;
+    font-size: 3.8mm;
+    line-height: 1.15;
+    font-weight: 700;
     overflow-wrap: anywhere;
   }
   .front-invite-qr {
     display: block;
-    flex: 0 0 30mm;
+    flex: 0 1 30mm;
     width: 30mm;
     height: 30mm;
+    min-height: 0;
+    max-width: 100%;
+    margin-top: 2mm;
     padding: 1.588mm;
     border: 0.265mm solid rgba(15, 23, 42, 0.12);
     border-radius: 2.65mm;
@@ -2066,21 +2051,20 @@ SOFTWARE.</pre>
     overflow-wrap: anywhere;
   }
   .back {
-    padding: 4mm 4.5mm;
+    padding: 5mm 4mm;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
     text-align: center;
   }
-  .back-head { display: flex; flex-direction: column; gap: 1.06mm; width: 100%; }
-  .back-eyebrow { font-size: 2.65mm; font-weight: 800; letter-spacing: 0.18em; color: #0f766e; }
-  .back-title { font-size: 5.03mm; font-weight: 750; line-height: 1.15; color: #173b38; }
+  .back-head { display: flex; flex-direction: column; gap: 1.8mm; }
+  .back-eyebrow { font-size: 2.6mm; font-weight: 700; letter-spacing: 0.65mm; color: #52616b; }
+  .back-title { font-size: 3.5mm; font-weight: 700; color: #17212b; }
   .back-qr {
     display: block;
-    flex: 0 0 27mm;
-    width: 27mm;
-    height: 27mm;
+    width: 39mm;
+    height: 39mm;
     padding: 1.32mm;
     border: 0.265mm solid #dce8e5;
     border-radius: 2.12mm;
@@ -2088,7 +2072,7 @@ SOFTWARE.</pre>
     background: #fff;
     image-rendering: pixelated;
   }
-  .back-foot { width: 100%; font-size: 2.38mm; font-weight: 650; letter-spacing: 0.04em; color: #6a817c; }
+  .back-foot { font-size: 2.5mm; color: #64727c; }
   .screen-note { margin: 12px auto; max-width: 560px; padding: 10px 14px; font: 14px Arial, sans-serif; color: #46515b; text-align: center; }
   @media print {
     html, body { width: 210mm; height: auto; }
@@ -2108,13 +2092,9 @@ SOFTWARE.</pre>
     <div class="cut-area">
       <article class="card front">
         <div class="front-head"><span>Your Sovereign Identity</span><img src="${escapeHtml(logoUrl)}" alt="AuthChainJS"></div>
-        <div class="front-middle">
-          <div class="front-profile">
-            <img class="avatar" src="${escapeHtml(avatarUrl)}" alt="Identity avatar">
-            <div class="alias">${escapeHtml(alias)}</div>
-          </div>
-          <img class="front-invite-qr" src="${escapeHtml(inviteQrRecord.dataUrl)}" alt="Chat invitation QR code">
-        </div>
+        <img class="avatar" src="${escapeHtml(avatarUrl)}" alt="Identity avatar">
+        <div class="alias">${escapeHtml(alias)}</div>
+        <img class="front-invite-qr" src="${escapeHtml(inviteQrRecord.dataUrl)}" alt="Chat invitation QR code">
         <div class="front-foot">
           <div class="created">${escapeHtml(createdAt || 'Date unavailable')}</div>
           <div class="identity-id">${escapeHtml(formattedId)}</div>
