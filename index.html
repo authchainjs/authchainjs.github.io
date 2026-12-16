@@ -844,7 +844,11 @@ SOFTWARE.</pre>
   const avatarFileInput = document.getElementById('walletAvatarFileInput');
   let pendingAvatarDataUrl = '';
 
-  const isMobile = () => window.matchMedia('(max-width: 900px)').matches;
+  /**
+   * Determine whether the wallet viewport is within the mobile breakpoint.
+
+   */
+   const isMobile = () => window.matchMedia('(max-width: 900px)').matches;
 
   /**
    * Display a wallet-level notice with the requested visual status.
@@ -862,7 +866,12 @@ SOFTWARE.</pre>
     }, 3000);
   };
 
-  function showNotice(msg, kind = 'info') {
+  /**
+   * Display a wallet notice using the shared global notice component.
+   * @param {*} msg - msg value.
+   * @param {*} kind - kind value.
+   */
+   function showNotice(msg, kind = 'info') {
     window.showGlobalNotice(msg, kind);
   }
 
@@ -978,7 +987,11 @@ SOFTWARE.</pre>
       && Boolean(bundle && bundle.signingKey && bundle.privateKeyJwk);
   }
 
-  async function requireWalletSession(allowNoWallet = false) {
+  /**
+   * Require an unlocked wallet session before allowing access to protected wallet sections.
+   * @param {*} allowNoWallet - allowNoWallet value.
+   */
+   async function requireWalletSession(allowNoWallet = false) {
     const current = WalletStore.loadWallet();
     const hasWallet = Boolean(
       current.identity && current.identity.id && current.encryptedPrivateKey
@@ -1038,7 +1051,11 @@ SOFTWARE.</pre>
     const eyeOpen = btnEl.querySelector('.icon-eye-open');
     const eyeOff = btnEl.querySelector('.icon-eye-off');
 
-    function setVisibility(visible) {
+    /**
+   * Show or hide the wallet identity creation and active-wallet views.
+   * @param {*} visible - visible value.
+   */
+   function setVisibility(visible) {
       inputEl.type = visible ? 'text' : 'password';
       btnEl.setAttribute('aria-pressed', String(visible));
       btnEl.setAttribute('aria-label', visible ? 'Hide passphrase' : 'Show passphrase');
@@ -1116,7 +1133,12 @@ SOFTWARE.</pre>
   async function processAvatarFile(file) {
     if (!file) throw new Error('No image was selected.');
     const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-    const ascii = (a, b) => String.fromCharCode(...head.slice(a, b));
+    /**
+   * Read an ASCII string from the parsed binary header between the supplied byte offsets.
+   * @param {*} a - a value.
+   * @param {*} b - b value.
+   */
+   const ascii = (a, b) => String.fromCharCode(...head.slice(a, b));
     const isJpeg = head[0] === 0xFF && head[1] === 0xD8 && head[2] === 0xFF;
     const isPng = head[0] === 0x89 && ascii(1, 4) === 'PNG';
     const isWebp = ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP';
@@ -1232,11 +1254,19 @@ SOFTWARE.</pre>
   const socialFieldsEl = document.getElementById('profileSocialFields');
   const profileFeedbackEl = document.getElementById('profileFeedback');
 
-  function getSocialInputs() {
+  /**
+   * Return the currently rendered social-profile URL input elements.
+
+   */
+   function getSocialInputs() {
     return Array.from(socialFieldsEl.querySelectorAll('input'));
   }
 
-  function addSocialField(value = '') {
+  /**
+   * Create and append an additional social-profile URL input initialized with the supplied value.
+   * @param {*} value - value value.
+   */
+   function addSocialField(value = '') {
     const row = document.createElement('div');
     row.className = 'profile-social-row';
     const input = document.createElement('input');
@@ -1255,7 +1285,12 @@ SOFTWARE.</pre>
 
   document.getElementById('btnAddProfileSocial').addEventListener('click', () => addSocialField().focus());
 
-  function normalizeProfileLinkInput(rawVal, label) {
+  /**
+   * Validate and normalize a profile link according to its expected destination type.
+   * @param {*} rawVal - rawVal value.
+   * @param {*} label - label value.
+   */
+   function normalizeProfileLinkInput(rawVal, label) {
     const trimmed = String(rawVal || '').trim();
     if (!trimmed) return '';
     const candidate = (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) && !/\s/.test(trimmed) && trimmed.includes('.'))
@@ -1270,7 +1305,11 @@ SOFTWARE.</pre>
 
   let profileSaveTimer = null;
 
-  async function saveProfileAutomatically() {
+  /**
+   * Validate the profile form and persist the updated public profile to the wallet.
+
+   */
+   async function saveProfileAutomatically() {
     if (!await requireWalletSession()) return;
     const w = WalletStore.loadWallet();
     if (!w.identity || !w.identity.id || !w.encryptedPrivateKey) return;
@@ -1309,7 +1348,11 @@ SOFTWARE.</pre>
       : 'Saved automatically';
   }
 
-  function scheduleProfileSave(immediate = false) {
+  /**
+   * Schedule a debounced profile save or save immediately when requested.
+   * @param {*} immediate - immediate value.
+   */
+   function scheduleProfileSave(immediate = false) {
     clearTimeout(profileSaveTimer);
     profileFeedbackEl.classList.remove('is-error');
     profileFeedbackEl.textContent = 'Saving...';
@@ -1588,7 +1631,11 @@ SOFTWARE.</pre>
 
   let walletViewRenderNonce = 0;
 
-  function renderWalletView() {
+  /**
+   * Render the wallet page according to the current identity, session, and profile state.
+
+   */
+   function renderWalletView() {
     const nonce = ++walletViewRenderNonce;
     const w = WalletStore.loadWallet();
     const hasWallet = Boolean(w.identity && w.identity.id && w.encryptedPrivateKey);
@@ -1627,7 +1674,11 @@ SOFTWARE.</pre>
     const name = w.profile.nickname || '';
     document.getElementById('headerIdentityMeta').textContent = `Block #${w.identity.block} · ${w.identity.id.slice(0, 12)}...`;
 
-    const showUnlockGate = () => {
+    /**
+   * Display the wallet unlock gate and hide protected wallet content.
+
+   */
+   const showUnlockGate = () => {
       if (nonce !== walletViewRenderNonce) return;
       if (profileSaveTimer !== null) {
         clearTimeout(profileSaveTimer);
@@ -1721,7 +1772,12 @@ SOFTWARE.</pre>
   const walletUnlockPassphrase = document.getElementById('walletUnlockPassphrase');
   const walletUnlockButton = document.getElementById('btnUnlockWallet');
 
-  function setWalletUnlockNotice(message, kind) {
+  /**
+   * Display a status message within the wallet unlock interface.
+   * @param {*} message - message value.
+   * @param {*} kind - kind value.
+   */
+   function setWalletUnlockNotice(message, kind) {
     const notice = document.getElementById('walletUnlockNotice');
     notice.textContent = message;
     notice.className = `wallet-session-notice${kind ? ` is-${kind}` : ''}`;
@@ -1780,7 +1836,11 @@ SOFTWARE.</pre>
 
   // The active identity card flips when tapped, except when an interactive control is used.
   const activeCard = document.getElementById('activeCard');
-  const flipActiveCard = () => {
+  /**
+   * Toggle the active identity card between its front and back faces.
+
+   */
+   const flipActiveCard = () => {
     const flipped = activeCard.classList.toggle('is-flipped');
     activeCard.setAttribute('aria-pressed', String(flipped));
   };
@@ -1833,7 +1893,11 @@ SOFTWARE.</pre>
       const logoUrl = new URL('./assets/authchainjs.webp', window.location.href).href;
       const createdAt = document.getElementById('walletCreatedAt').textContent.trim();
       const formattedId = formatCardId(identityId);
-      const escapeHtml = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (char) => ({
+      /**
+   * Escape HTML-sensitive characters before inserting untrusted text into an HTML string.
+   * @param {*} value - value value.
+   */
+   const escapeHtml = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (char) => ({
         '&': '&amp;',
         '<': '&lt;',
         '>': '&gt;',
@@ -2117,7 +2181,11 @@ SOFTWARE.</pre>
   const changeWalletPassphraseButton = document.getElementById('btnChangeWalletPassphrase');
   let currentPassphraseVerified = false;
 
-  function renderSettings() {
+  /**
+   * Render the wallet settings view using the current persisted session and security settings.
+
+   */
+   function renderSettings() {
     const wallet = WalletStore.loadWallet();
     const hours = [6, 12, 48].includes(Number(wallet.settings.sessionDurationHours))
       ? Number(wallet.settings.sessionDurationHours)
@@ -2132,7 +2200,11 @@ SOFTWARE.</pre>
     renderLastWalletExport(wallet.settings.lastExport);
   }
 
-  function resetChangePasswordForm() {
+  /**
+   * Clear the password-change form and reset its validation and verification state.
+
+   */
+   function resetChangePasswordForm() {
     currentPassphraseVerified = false;
     currentWalletPassphrase.disabled = false;
     currentWalletPassphrase.value = '';
@@ -2151,12 +2223,21 @@ SOFTWARE.</pre>
     resetConfirmWalletPassVisibility();
   }
 
-  function setSettingsFieldError(element, message) {
+  /**
+   * Set or clear the validation error displayed for a wallet settings field.
+   * @param {*} element - element value.
+   * @param {*} message - message value.
+   */
+   function setSettingsFieldError(element, message) {
     element.textContent = message;
     element.hidden = !message;
   }
 
-  function renderLastWalletExport(record) {
+  /**
+   * Render the metadata for the most recent wallet export, or the empty state when absent.
+   * @param {*} record - record value.
+   */
+   function renderLastWalletExport(record) {
     const value = document.getElementById('lastWalletExportValue');
     const file = document.getElementById('lastWalletExportFile');
     if (!record || !record.exportedAt || !record.fileName) {
@@ -2173,7 +2254,11 @@ SOFTWARE.</pre>
     file.hidden = false;
   }
 
-  function selectedSessionDuration() {
+  /**
+   * Return the session duration selected by the wallet settings control.
+
+   */
+   function selectedSessionDuration() {
     const raw = Number(sessionDurationRange.value);
     const selectedIndex = [0, 1, 7].reduce((closest, candidate) =>
       Math.abs(candidate - raw) < Math.abs(closest - raw) ? candidate : closest, 0);
@@ -2397,7 +2482,11 @@ SOFTWARE.</pre>
   const confirmHostRevokeButton = document.getElementById('btnConfirmHostRevoke');
   let pendingHostRevocationOrigin = '';
 
-  async function openHostRevokeDialog(origin) {
+  /**
+   * Open the confirmation dialog for revoking a host's wallet authorization.
+   * @param {*} origin - origin value.
+   */
+   async function openHostRevokeDialog(origin) {
     if (!await requireWalletSession()) return;
     pendingHostRevocationOrigin = origin;
     hostRevokeOrigin.textContent = origin;
@@ -2406,7 +2495,11 @@ SOFTWARE.</pre>
     hostRevokeDialog.showModal();
   }
 
-  function closeHostRevokeDialog() {
+  /**
+   * Close the host-authorization revocation confirmation dialog.
+
+   */
+   function closeHostRevokeDialog() {
     if (hostRevokeDialog.open) hostRevokeDialog.close();
     pendingHostRevocationOrigin = '';
   }
