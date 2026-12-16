@@ -932,37 +932,94 @@ async function probeNodeHealth(base, timeoutMs) {
      * @returns {Promise<string>} Selected node URL.
      * @throws {Error} When no candidate URL is available.
 */
+    /**
+     * Convert a federation peer WebSocket URL into its HTTP(S) node base URL.
+     */
+    function peerHttpBaseUrl(rawUrl) {
+        if (typeof rawUrl !== 'string' || !rawUrl.trim()) return ''
+        try {
+            const parsed = new URL(rawUrl.trim())
+            if (parsed.protocol === 'wss:') parsed.protocol = 'https:'
+            else if (parsed.protocol === 'ws:') parsed.protocol = 'http:'
+            else if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return ''
+            parsed.pathname = '/'
+            parsed.search = ''
+            parsed.hash = ''
+            return sanitizeNodeUrl(parsed.origin)
+        } catch (_) {
+            return ''
+        }
+    }
+
+    /**
+     * Discover authenticated federation peers and persist their node IDs and HTTP base URLs.
+     */
+    async function discoverBackbones(baseUrl) {
+        const base = sanitizeNodeUrl(baseUrl)
+        if (!base) return []
+        const response = await fetch(`${base}/api/peers`)
+        if (!response.ok) throw new Error('Could not retrieve federation peers.')
+        const data = await response.json()
+        const inbound = Array.isArray(data.inbound) ? data.inbound : []
+        const outbound = Array.isArray(data.outbound) ? data.outbound : []
+        const saved = []
+        const seen = new Set()
+
+        for (const peer of [...inbound, ...outbound]) {
+            if (!peer || peer.connected !== true || peer.authenticated !== true) continue
+            const nodeId = typeof peer.nodeId === 'string' ? peer.nodeId.trim().toLowerCase() : ''
+            const url = peerHttpBaseUrl(peer.url)
+            if (!nodeId || !url || seen.has(nodeId)) continue
+            seen.add(nodeId)
+            const record = {
+                nodeId,
+                url,
+                lastSeen: Date.now()
+            }
+            await dbPut('backbones', record)
+            saved.push(record)
+        }
+        return saved
+    }
+
+    /**
+     * Resolve one healthy backbone: randomly try saved federation peers, then use the Render seed.
+     * The in-memory cache keeps one selected node per page load; a reload selects again.
+     */
     async function resolveNodeUrl(preferredUrl = '', { forceRefresh = false } = {}) {
         const cleanPreferred = preferredUrl ? sanitizeNodeUrl(preferredUrl) : ''
-        if (!forceRefresh) {
-            const cached = readCachedHealthyNode()
-            if (cached && (!cleanPreferred || cached === cleanPreferred)) {
-                return cached
-            }
+        if (!forceRefresh && cachedHealthyNode && cachedHealthyNode.expiresAt > Date.now()
+            && (!cleanPreferred || cachedHealthyNode.url === cleanPreferred)) {
+            return cachedHealthyNode.url
         }
 
-        const wallet = loadWallet()
         const candidates = []
-        /**
- * Normalize and append a candidate node URL if it has not already been considered.
- * @param {*} raw - raw value.
- */
-const addCandidate = (raw) => {
+        const addCandidate = (raw) => {
             const clean = sanitizeNodeUrl(raw)
-            if (clean && !candidates.includes(clean)) {
-                candidates.push(clean)
-            }
+            if (clean && !candidates.includes(clean)) candidates.push(clean)
         }
 
         if (cleanPreferred) addCandidate(cleanPreferred)
-        const backbone = sanitizeNodeUrl(DEFAULT_BACKBONE_URL)
-        for (const n of wallet.nodes) {
-            if (n !== (typeof window !== 'undefined' && window.location ? window.location.origin : '')) {
-                addCandidate(n)
+
+        let storedBackbones = []
+        try {
+            storedBackbones = await dbGetAll('backbones')
+        } catch (_) {}
+
+        if (storedBackbones.length) {
+            const shuffled = storedBackbones.slice()
+            for (let i = shuffled.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1))
+                ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
             }
+            shuffled.forEach(record => addCandidate(record && record.url))
         }
-        addCandidate(backbone)
-        if (typeof window !== 'undefined' && window.location && !window.location.hostname.endsWith('github.io')) {
+
+        const defaultBackbone = sanitizeNodeUrl(DEFAULT_BACKBONE_URL)
+        addCandidate(defaultBackbone)
+
+        if (typeof window !== 'undefined' && window.location
+            && !window.location.hostname.endsWith('github.io')) {
             addCandidate(window.location.origin)
         }
 
@@ -970,16 +1027,23 @@ const addCandidate = (raw) => {
             throw new Error('No AuthChainJS node is currently available.')
         }
 
-        const selfOrigin = (typeof window !== 'undefined' && window.location) ? window.location.origin : ''
-        try {
-            const healthy = await Promise.any(
-                candidates.map(base => probeNodeHealth(base, base === selfOrigin ? 2000 : 8000))
-            )
-            writeCachedHealthyNode(healthy)
-            return healthy
-        } catch (_) {
-            return candidates[0]
+        let selected = ''
+        for (const candidate of candidates) {
+            try {
+                selected = await probeNodeHealth(candidate, candidate === defaultBackbone ? 8000 : 5000)
+                break
+            } catch (_) {}
         }
+
+        if (!selected) {
+            throw new Error('No AuthChainJS backbone is currently available.')
+        }
+
+        writeCachedHealthyNode(selected)
+        try {
+            await discoverBackbones(selected)
+        } catch (_) {}
+        return selected
     }
 
     /**
@@ -2440,6 +2504,15 @@ const drawFinder = (r0, c0) => {
         setStorageBackend,
         getStorageBackend,
         clearStorage,
+        /**
+         * @namespace WalletStore.backbones
+         * @property {() => Promise<object[]>} list - List saved federation backbones.
+         * @property {(record: object) => Promise<object>} save - Save or update a federation backbone.
+         */
+        backbones: {
+            list: () => dbGetAll('backbones'),
+            save: (record) => dbPut('backbones', record)
+        },
         /**
          * @namespace WalletStore.outbox
          * @property {(item: object) => Promise<object>} add - Persist an outgoing message for later delivery.
