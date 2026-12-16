@@ -123,6 +123,10 @@ if (!isExplicitEmbed) {
   });
 })();
 
+/**
+ * Resolve a usable browser storage handle for the embedded messenger context.
+
+ */
 async function tryGetStorageHandle() {
   if (typeof document.requestStorageAccess !== 'function') {
     return null;
@@ -154,6 +158,10 @@ async function tryGetStorageHandle() {
   return null;
 }
 
+/**
+ * Determine whether the messenger is running inside a cross-origin frame.
+
+ */
 function isCrossOriginEmbedded() {
   if (!isEmbedded) return false;
   try {
@@ -163,6 +171,10 @@ function isCrossOriginEmbedded() {
   }
 }
 
+/**
+ * Open the messenger in a separate browsing context when embedded operation is unavailable.
+
+ */
 function triggerPopoutMessenger() {
   if (!validatedHostOrigin) return null;
 
@@ -180,6 +192,10 @@ function triggerPopoutMessenger() {
   return window.open(authUrl, 'authchain_messenger_popout');
 }
 
+/**
+ * Display the embedded-host access prompt and its available authorization action.
+ * @param {*} canRequestAccess - canRequestAccess value.
+ */
 function showEmbedAccessPrompt(canRequestAccess) {
   document.getElementById('unlockGate').classList.remove('hidden');
   document.getElementById('unlockForm').classList.add('hidden');
@@ -198,6 +214,10 @@ function showEmbedAccessPrompt(canRequestAccess) {
   }
 }
 
+/**
+ * Report the current host authorization state to the embedding integration.
+ * @param {*} wallet - wallet value.
+ */
 function reportEmbeddedHostAuthorization(wallet = null) {
   if (!isExplicitEmbed || isBackgroundMode || !validatedHostOrigin || window.parent === window) {
     return;
@@ -238,6 +258,10 @@ function reportEmbeddedHostAuthorization(wallet = null) {
   } catch (_) {}
 }
 
+/**
+ * Initialize the messenger application, including its session and embedded-host checks.
+ * @param {*} skipEmbedCheck - skipEmbedCheck value.
+ */
 async function bootMessenger({ skipEmbedCheck = false } = {}) {
   if (!skipEmbedCheck && isExplicitEmbed && isCrossOriginEmbedded()) {
     let silentGranted = false;
@@ -409,6 +433,10 @@ document.getElementById('unlockForm').addEventListener('submit', async (ev) => {
   }
 });
 
+/**
+ * Lock the current messenger session and optionally clear its persisted session data.
+ * @param {*} clearStoredSession - clearStoredSession value.
+ */
 async function lockMessengerSession({ clearStoredSession = false } = {}) {
   if (state.isManuallyLocked && !state.keyBundle && !state.client) return;
   state.isManuallyLocked = true;
@@ -462,6 +490,10 @@ let sessionSyncReady = false;
 let sessionSyncRevision = 0;
 let sessionReconcilePromise = null;
 
+/**
+ * Reconcile the active messenger session with the wallet and authentication state.
+
+ */
 async function reconcileMessengerSession() {
   if (!sessionSyncReady) return;
   if (sessionReconcilePromise) return sessionReconcilePromise;
@@ -563,6 +595,10 @@ document.getElementById('btnPresenceToggle').onclick = () => {
   setTimeout(() => setToast(''), 2000);
 };
 
+/**
+ * Refresh messenger state when the document returns to the foreground.
+
+ */
 function handleReturnToForeground() {
   if (!state.keyBundle || state.isManuallyLocked) return;
   if (state.activePeerId) {
