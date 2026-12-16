@@ -3030,13 +3030,16 @@
                                         typeof plugin.key === 'string' &&
                                         plugin.manifest && typeof plugin.manifest === 'object' &&
                                         !Array.isArray(plugin.manifest)
-                                    ).map(plugin => ({
-                                        key: plugin.key,
-                                        manifest: plugin.manifest,
-                                        granted: Array.isArray(plugin.granted)
-                                            ? plugin.granted.filter(permission => typeof permission === 'string')
-                                            : []
-                                    }))
+                                    ).map(plugin => {
+                                        alert(JSON.stringify(plugin.manifest));
+                                        return {
+                                            key: plugin.key,
+                                            manifest: plugin.manifest,
+                                            granted: Array.isArray(plugin.granted)
+                                                ? plugin.granted.filter(permission => typeof permission === 'string')
+                                                : []
+                                        };
+                                    })
                                     : []
                             } else {
                                 var verifiedPlugins = []
