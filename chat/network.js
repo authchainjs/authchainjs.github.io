@@ -60,6 +60,10 @@ import {
 } from './storage.js';
 import { renderContactsSidebar, renderThread, selectPeer, updateJumpButton } from './ui.js';
 
+/**
+ * Normalize an untrusted reply-to object into the safe message payload shape.
+ * @param {*} rawReply - rawReply value.
+ */
 function sanitizeReplyToPayload(rawReply) {
   if (!rawReply || typeof rawReply !== 'object') return null;
   const msgId = typeof rawReply.msgId === 'string' && rawReply.msgId.length > 0 && rawReply.msgId.length <= 160
@@ -74,6 +78,14 @@ function sanitizeReplyToPayload(rawReply) {
   };
 }
 
+/**
+ * Encrypt the metadata envelope associated with an outgoing media message.
+ * @param {*} peerPubKey - peerPubKey value.
+ * @param {*} text - text value.
+ * @param {*} replyTo - replyTo value.
+ * @param {*} forwarded - forwarded value.
+ * @param {*} mediaBinding - mediaBinding value.
+ */
 async function buildEncryptedMediaMetaEnvelope(peerPubKey, text, replyTo, forwarded = false, mediaBinding = null) {
   const safeText = typeof text === 'string' ? WalletStore.cleanText(text, 1000) : '';
   const safeReply = sanitizeReplyToPayload(replyTo);
@@ -91,6 +103,14 @@ async function buildEncryptedMediaMetaEnvelope(peerPubKey, text, replyTo, forwar
   });
 }
 
+/**
+ * Build the authenticated header fields that bind a media transfer to its message metadata.
+ * @param {*} msgId - msgId value.
+ * @param {*} kind - kind value.
+ * @param {*} mimeType - mimeType value.
+ * @param {*} fileName - fileName value.
+ * @param {*} createdAt - createdAt value.
+ */
 function buildMediaHeaderBinding(msgId, kind, mimeType, fileName, createdAt) {
   return {
     version: 1,
@@ -102,6 +122,15 @@ function buildMediaHeaderBinding(msgId, kind, mimeType, fileName, createdAt) {
   };
 }
 
+/**
+ * Create a cryptographic binding for the encrypted bytes and their media metadata.
+ * @param {*} msgId - msgId value.
+ * @param {*} kind - kind value.
+ * @param {*} mimeType - mimeType value.
+ * @param {*} fileName - fileName value.
+ * @param {*} createdAt - createdAt value.
+ * @param {*} cipherBytes - cipherBytes value.
+ */
 async function buildMediaBinding(msgId, kind, mimeType, fileName, createdAt, cipherBytes) {
   const header = buildMediaHeaderBinding(msgId, kind, mimeType, fileName, createdAt);
   const bytes = cipherBytes instanceof Uint8Array ? cipherBytes : new Uint8Array(cipherBytes);
@@ -110,6 +139,11 @@ async function buildMediaBinding(msgId, kind, mimeType, fileName, createdAt, cip
   return { ...header, cipherHash };
 }
 
+/**
+ * Check that a received media header binding matches the associated message record.
+ * @param {*} binding - binding value.
+ * @param {*} msg - msg value.
+ */
 function verifyMediaHeaderBinding(binding, msg) {
   if (!binding || typeof binding !== 'object' || binding.version !== 1) return false;
   const expected = buildMediaHeaderBinding(msg.msgId, msg.kind, msg.mimeType, msg.fileName, msg.createdAt);
@@ -120,6 +154,11 @@ function verifyMediaHeaderBinding(binding, msg) {
     binding.createdAt === expected.createdAt;
 }
 
+/**
+ * Verify the cryptographic binding between a received media message and its encrypted content.
+ * @param {*} binding - binding value.
+ * @param {*} msg - msg value.
+ */
 async function verifyMediaBinding(binding, msg) {
   if (!verifyMediaHeaderBinding(binding, msg) || typeof binding.cipherHash !== 'string') return false;
   const expected = await buildMediaBinding(
@@ -133,6 +172,11 @@ async function verifyMediaBinding(binding, msg) {
   return binding.cipherHash === expected.cipherHash;
 }
 
+/**
+ * Decrypt and validate the metadata envelope received with a media message.
+ * @param {*} peerPubKey - peerPubKey value.
+ * @param {*} metaEnvelope - metaEnvelope value.
+ */
 async function decryptMediaMetaEnvelope(peerPubKey, metaEnvelope) {
   if (!metaEnvelope || typeof metaEnvelope !== 'object') return { text: '', replyTo: null, forwarded: false };
   try {
@@ -156,6 +200,12 @@ async function decryptMediaMetaEnvelope(peerPubKey, metaEnvelope) {
   }
 }
 
+/**
+ * Transfer a large encrypted media message to a peer in ordered data-channel blocks.
+ * @param {*} peerId - peerId value.
+ * @param {*} msgRec - msgRec value.
+ * @param {*} onProgress - onProgress value.
+ */
 export async function sendLargeMediaBlocks(peerId, msgRec, onProgress) {
   const blob = msgRec && msgRec.blob;
   if (!(blob instanceof Blob) || blob.size <= MAX_MEDIA_BYTES || blob.size > MAX_TRANSFER_BYTES) {
@@ -206,6 +256,10 @@ export async function sendLargeMediaBlocks(peerId, msgRec, onProgress) {
   }
 }
 
+/**
+ * Retry queued outgoing messages for a peer whose data channel is available.
+ * @param {*} peerId - peerId value.
+ */
 export async function flushOutboxForPeer(peerId) {
   if (!state.client || !state.client.isPeerOpen(peerId) || flushingPeers.has(peerId)) return;
   flushingPeers.add(peerId);
@@ -215,7 +269,11 @@ export async function flushOutboxForPeer(peerId) {
 
     for (const item of items) {
       try {
-        const onProgress = (ratio) => {
+        /**
+ * Update the outgoing transfer progress for the currently queued media item.
+ * @param {*} ratio - ratio value.
+ */
+const onProgress = (ratio) => {
           if (ratio < 1) setToast(`Sending media... ${Math.round(ratio * 100)}%`);
         };
         if (item.isBinary && item.meta && item.cipherBytes) {
@@ -291,6 +349,11 @@ export async function flushOutboxForPeer(peerId) {
   }
 }
 
+/**
+ * Create, persist, queue, and transmit an outgoing message with the supplied payload.
+ * @param {*} kind - kind value.
+ * @param {*} payloadFields - payloadFields value.
+ */
 export async function queueAndSendMessage(kind, payloadFields) {
   if (!state.activePeerId || !state.keyBundle) return;
   if (isSelfConversation()) {
@@ -494,10 +557,19 @@ export async function queueAndSendMessage(kind, payloadFields) {
   }
 }
 
+/**
+ * Acknowledge receipt of an inbound message to its originating peer.
+ * @param {*} peerId - peerId value.
+ * @param {*} msgId - msgId value.
+ */
 function acknowledgeInbound(peerId, msgId) {
   if (state.client && state.client.isPeerOpen(peerId)) state.client.sendData(peerId, { type: 'ack', msgId });
 }
 
+/**
+ * Record an inbound message identifier to prevent duplicate processing.
+ * @param {*} scopedMsgId - scopedMsgId value.
+ */
 function rememberProcessedInbound(scopedMsgId) {
   processedInboundIds.add(scopedMsgId);
   if (processedInboundIds.size > 5000) {
@@ -506,6 +578,12 @@ function rememberProcessedInbound(scopedMsgId) {
   }
 }
 
+/**
+ * Determine whether an inbound message has already been processed or acknowledged.
+ * @param {*} peerId - peerId value.
+ * @param {*} scopedMsgId - scopedMsgId value.
+ * @param {*} wireMsgId - wireMsgId value.
+ */
 async function isDuplicateInbound(peerId, scopedMsgId, wireMsgId) {
   if (processedInboundIds.has(scopedMsgId)) {
     acknowledgeInbound(peerId, wireMsgId);
@@ -518,12 +596,21 @@ async function isDuplicateInbound(peerId, scopedMsgId, wireMsgId) {
   return true;
 }
 
+/**
+ * Validate and apply a message update received from a peer.
+ * @param {*} peerId - peerId value.
+ * @param {*} update - update value.
+ */
 async function applyIncomingMessageUpdate(peerId, update) {
   if (!['reaction', 'reaction-remove', 'pin'].includes(update.action) ||
       typeof update.targetMsgId !== 'string' || !update.targetMsgId || update.targetMsgId.length > 160) return false;
   const normalizedPeerId = String(peerId || '').toLowerCase();
   const targetMsgId = update.targetMsgId;
-  const matchesTarget = item => item &&
+  /**
+ * Check whether a stored message update targets the supplied message record.
+
+ */
+const matchesTarget = item => item &&
     (item.msgId === targetMsgId || item.wireMsgId === targetMsgId);
   const list = await getPeerMessages(normalizedPeerId);
   let target = list.find(matchesTarget);
@@ -561,6 +648,11 @@ async function applyIncomingMessageUpdate(peerId, update) {
   return true;
 }
 
+/**
+ * Send an authenticated message update to the specified peer.
+ * @param {*} peerId - peerId value.
+ * @param {*} update - update value.
+ */
 async function sendMessageUpdate(peerId, update) {
   if (!peerId || isSelfConversation(peerId) || !state.keyBundle) return;
   const peerPubKey = await resolvePeerPublicKey(peerId);
@@ -580,6 +672,11 @@ async function sendMessageUpdate(peerId, update) {
   } else scheduleReconnect(true);
 }
 
+/**
+ * Add or remove the local user's reaction to a message and synchronize the change.
+ * @param {*} message - message value.
+ * @param {*} emoji - emoji value.
+ */
 export async function setMessageReaction(message, emoji) {
   if (!message || !message.msgId || message.kind === 'call') return;
   const peerId = message.peerId;
@@ -616,6 +713,11 @@ export async function setMessageReaction(message, emoji) {
   }
 }
 
+/**
+ * Pin or unpin a message locally and synchronize the updated state with the peer.
+ * @param {*} message - message value.
+ * @param {*} pinned - pinned value.
+ */
 export async function setMessagePinned(message, pinned) {
   if (!message || !message.msgId || message.kind === 'call') return;
   const peerId = message.peerId;
@@ -635,11 +737,19 @@ export async function setMessagePinned(message, pinned) {
   }).catch(() => {});
 }
 
+/**
+ * Start a call request to the specified peer using the messenger call interface.
+ * @param {*} targetId - targetId value.
+ */
 async function initiateCallToPeer(targetId) {
   const ownProfile = await buildOwnProfilePayload();
   state.client.sendCallRequest(targetId, ownProfile);
 }
 
+/**
+ * Clear the pending outgoing call marker for a normalized peer identity ID.
+ * @param {*} normId - normId value.
+ */
 export function clearPendingDial(normId) {
   const t = pendingDialTimers.get(normId);
   if (t) {
@@ -648,6 +758,11 @@ export function clearPendingDial(normId) {
   }
 }
 
+/**
+ * Ensure a peer connection is established, optionally bypassing existing connection checks.
+ * @param {*} targetId - targetId value.
+ * @param {*} force - force value.
+ */
 export async function maybeConnectToPeer(targetId, { force = false } = {}) {
   if (!targetId || !WalletStore.isValidHexId(targetId)) return;
   const normId = targetId.toLowerCase();
@@ -691,6 +806,10 @@ export async function maybeConnectToPeer(targetId, { force = false } = {}) {
   await initiateCallToPeer(normId);
 }
 
+/**
+ * Synchronize presence information for the saved contacts.
+
+ */
 export async function syncContactsPresence() {
   if (!state.client || !state.client.isConnected() || !state.wallet.identity) return;
   const acceptedIds = (state.wallet.contacts || [])
@@ -707,6 +826,10 @@ export async function syncContactsPresence() {
   }
 }
 
+/**
+ * Initialize and connect the messenger's signaling client.
+
+ */
 export async function connectSignalingClient() {
   if (!state.client || !state.keyBundle || !state.wallet.identity || state.isManuallyLocked || state.sessionSupersededByOtherTab) return false;
   await state.client.connect({
@@ -721,6 +844,10 @@ export async function connectSignalingClient() {
   return true;
 }
 
+/**
+ * Reclaim the active messenger session for the current browser tab.
+
+ */
 export async function reclaimSessionInThisTab() {
   if (!state.keyBundle || state.isManuallyLocked || !state.wallet.identity) return;
   state.sessionSupersededByOtherTab = false;
@@ -731,6 +858,10 @@ export async function reclaimSessionInThisTab() {
   }
 }
 
+/**
+ * Schedule a signaling reconnection attempt, optionally without the normal delay.
+ * @param {*} immediate - immediate value.
+ */
 export function scheduleReconnect(immediate = false) {
   if (state.isManuallyLocked || !state.keyBundle || !state.client || state.sessionSupersededByOtherTab) return;
   if (state.client.isConnected()) return;
@@ -758,6 +889,10 @@ export function scheduleReconnect(immediate = false) {
   }, delay);
 }
 
+/**
+ * Enter the messenger using the authenticated identity bundle supplied by the wallet.
+ * @param {*} bundle - bundle value.
+ */
 export async function enterMessengerWithBundle(bundle) {
   state.isManuallyLocked = false;
   state.sessionSupersededByOtherTab = false;
