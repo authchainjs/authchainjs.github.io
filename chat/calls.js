@@ -37,6 +37,10 @@ let vibrateInterval = null;
 let activeCallWakeLock = null;
 let activeIncomingNotification = null;
 
+/**
+ * Create or resume the Web Audio context used to synthesize fallback call tones.
+
+ */
 function getSynthAudioContext() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return null;
@@ -49,6 +53,11 @@ function getSynthAudioContext() {
   return synthToneCtx;
 }
 
+/**
+ * Play a short sequence of synthesized oscillator notes at the requested peak gain.
+ * @param {*} notes - notes value.
+ * @param {*} gainPeak - gainPeak value.
+ */
 function playSynthBurst(notes, gainPeak = 0.06) {
   const ctx = getSynthAudioContext();
   if (!ctx) return;
@@ -68,9 +77,17 @@ function playSynthBurst(notes, gainPeak = 0.06) {
   }
 }
 
+/**
+ * Start the synthesized incoming or outgoing ringtone loop.
+ * @param {*} type - type value.
+ */
 function startSynthRingtone(type) {
   stopSynthRingtone();
-  const playOnce = () => {
+  /**
+ * Play one synthesized ringtone phrase for the active call direction.
+
+ */
+const playOnce = () => {
     if (type === 'incoming') {
       playSynthBurst([
         { freq: 523.25, offset: 0, duration: 0.22 },
@@ -87,6 +104,10 @@ function startSynthRingtone(type) {
   synthRingInterval = setInterval(playOnce, type === 'incoming' ? 2100 : 2800);
 }
 
+/**
+ * Stop the active synthesized ringtone interval.
+
+ */
 function stopSynthRingtone() {
   if (synthRingInterval) {
     clearInterval(synthRingInterval);
@@ -94,6 +115,10 @@ function stopSynthRingtone() {
   }
 }
 
+/**
+ * Start the repeating vibration pattern for an incoming call when supported.
+
+ */
 function startIncomingVibration() {
   stopIncomingVibration();
   if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
@@ -105,6 +130,10 @@ function startIncomingVibration() {
   } catch (_) {}
 }
 
+/**
+ * Stop the incoming-call vibration pattern and clear its interval.
+
+ */
 function stopIncomingVibration() {
   if (vibrateInterval) {
     clearInterval(vibrateInterval);
@@ -115,6 +144,10 @@ function stopIncomingVibration() {
   }
 }
 
+/**
+ * Close and clear the active incoming-call notification.
+
+ */
 function closeIncomingNotification() {
   if (activeIncomingNotification) {
     try { activeIncomingNotification.close(); } catch (_) {}
@@ -122,6 +155,12 @@ function closeIncomingNotification() {
   }
 }
 
+/**
+ * Show a system notification for an incoming voice or video call when permitted.
+ * @param {*} contact - contact value.
+ * @param {*} isVideo - isVideo value.
+ * @param {*} callId - callId value.
+ */
 function showIncomingNotification(contact, isVideo, callId) {
   closeIncomingNotification();
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !document.hidden) return;
@@ -139,6 +178,10 @@ function showIncomingNotification(contact, isVideo, callId) {
   } catch (_) {}
 }
 
+/**
+ * Request a screen wake lock while a call is active, when the browser supports it.
+
+ */
 async function requestCallWakeLock() {
   if (activeCallWakeLock || typeof navigator === 'undefined' || !navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') return;
   try {
@@ -149,6 +192,10 @@ async function requestCallWakeLock() {
   } catch (_) {}
 }
 
+/**
+ * Release the screen wake lock held for the active call.
+
+ */
 function releaseCallWakeLock() {
   if (!activeCallWakeLock) return;
   const lock = activeCallWakeLock;
@@ -156,6 +203,10 @@ function releaseCallWakeLock() {
   try { lock.release().catch(() => {}); } catch (_) {}
 }
 
+/**
+ * Stop all call ringtone, vibration, and incoming-notification activity.
+
+ */
 function stopVoiceRingtone() {
   stopSynthRingtone();
   stopIncomingVibration();
@@ -167,6 +218,10 @@ function stopVoiceRingtone() {
   voiceRingtoneAudio.load();
 }
 
+/**
+ * Play the configured incoming or outgoing call ringtone, with synthesized fallback audio.
+ * @param {*} type - type value.
+ */
 function playVoiceRingtone(type) {
   stopVoiceRingtone();
   voiceRingtoneAudio.src = VOICE_CALL_TONES[type];
@@ -180,6 +235,10 @@ function playVoiceRingtone(type) {
   }
 }
 
+/**
+ * Play the call-ended tone, falling back to a synthesized tone if playback fails.
+
+ */
 function playVoiceCallEndTone() {
   stopVoiceRingtone();
   voiceEndAudio.currentTime = 0;
@@ -191,12 +250,20 @@ function playVoiceCallEndTone() {
   });
 }
 
+/**
+ * Play the call-rejected tone and resolve when playback finishes or fallback playback completes.
+
+ */
 function playVoiceCallRejectedTone() {
   stopVoiceRingtone();
   voiceRejectedAudio.pause();
   voiceRejectedAudio.currentTime = 0;
   return new Promise(resolve => {
-    const finish = () => resolve();
+    /**
+ * Resolve the rejected-tone playback promise after its completion event.
+
+ */
+const finish = () => resolve();
     voiceRejectedAudio.addEventListener('ended', finish, { once: true });
     const playback = voiceRejectedAudio.play();
     if (playback && typeof playback.catch === 'function') {
@@ -211,16 +278,28 @@ function playVoiceCallRejectedTone() {
   });
 }
 
+/**
+ * Retrieve a peer's contact record or create a minimal display fallback.
+ * @param {*} peerId - peerId value.
+ */
 function getVoiceContact(peerId) {
   const contact = findContact(peerId);
   return contact || { id: peerId, nickname: `Contact ${peerId.slice(0, 6)}`, avatar: '' };
 }
 
+/**
+ * Close the call device and safety-code popovers.
+
+ */
 export function closeVoicePopovers() {
   document.getElementById('voiceDevicesPanel')?.classList.add('hidden');
   document.getElementById('voiceSafetyPanel')?.classList.add('hidden');
 }
 
+/**
+ * Synchronize the minimized-call bar with the current call and audio mute state.
+
+ */
 function syncMiniBar() {
   const miniBar = document.getElementById('voiceMiniBar');
   if (!miniBar) return;
@@ -240,6 +319,10 @@ function syncMiniBar() {
   miniBar.classList.remove('hidden');
 }
 
+/**
+ * Minimize or restore the active call overlay and update the mini call bar.
+ * @param {*} minimized - minimized value.
+ */
 export function setVoiceMinimized(minimized) {
   if (!state.voiceCall) minimized = false;
   state.voiceMinimized = Boolean(minimized);
@@ -251,6 +334,10 @@ export function setVoiceMinimized(minimized) {
   syncMiniBar();
 }
 
+/**
+ * Send the local audio and video mute state to the connected call peer.
+
+ */
 function sendMediaStateSignal() {
   if (!state.voiceCall || !state.client || !state.client.isPeerOpen(state.voiceCall.peerId)) return;
   const stream = state.voiceCall.localStream;
@@ -269,6 +356,12 @@ function sendMediaStateSignal() {
   } catch (_) {}
 }
 
+/**
+ * Render the call overlay for the current call status, direction, and media state.
+ * @param {*} status - status value.
+ * @param {*} incoming - incoming value.
+ * @param {*} active - active value.
+ */
 function updateVoiceCallUI(status, { incoming = false, active = false } = {}) {
   if (!state.voiceCall) return;
   const contact = getVoiceContact(state.voiceCall.peerId);
@@ -358,6 +451,10 @@ function updateVoiceCallUI(status, { incoming = false, active = false } = {}) {
   syncCallButtons();
 }
 
+/**
+ * Reset the call overlay, media elements, controls, and call-related visual state.
+
+ */
 function stopVoiceCallUI() {
   stopVoiceRingtone();
   releaseCallWakeLock();
@@ -423,6 +520,10 @@ function releasePeerMediaSenders(pc) {
   }
 }
 
+/**
+ * Terminate the active call, persist its history, release media resources, and notify the peer when requested.
+
+ */
 export async function finishVoiceCall({
   notify = true,
   message = 'Call ended',
@@ -489,6 +590,10 @@ export async function finishVoiceCall({
   if (message) setTimeout(() => setToast(''), 2200);
 }
 
+/**
+ * Wait until the peer data channel is open or reject when signaling cannot establish the connection.
+ * @param {*} peerId - peerId value.
+ */
 async function waitForVoiceDataChannel(peerId) {
   if (state.client && state.client.isPeerOpen(peerId)) return;
   if (!state.client || !state.client.isConnected()) throw new Error('Signaling is not connected.');
@@ -502,10 +607,18 @@ async function waitForVoiceDataChannel(peerId) {
   throw new Error('The peer data channel is not available.');
 }
 
+/**
+ * Start the periodic call-duration display update for an established call.
+
+ */
 function startCallDurationTicker() {
   if (!state.voiceCall || state.voiceCallTimer) return;
   state.voiceCallStartedAt = state.voiceCall.connectedAt || Date.now();
-  const updateTime = () => {
+  /**
+ * Refresh the visible call duration from the call's connection start timestamp.
+
+ */
+const updateTime = () => {
     if (!state.voiceCallStartedAt) return;
     const seconds = Math.floor((Date.now() - state.voiceCallStartedAt) / 1000);
     document.getElementById('voiceCallDuration').textContent =
@@ -516,6 +629,10 @@ function startCallDurationTicker() {
   state.voiceCallTimer = setInterval(updateTime, 1000);
 }
 
+/**
+ * Attach peer-connection and media-track handlers for the active voice or video call.
+ * @param {*} peerId - peerId value.
+ */
 function attachVoicePeerHandlers(peerId) {
   const pc = state.client && state.client.peers.get(peerId);
   if (!pc) throw new Error('Peer connection is not available.');
@@ -592,6 +709,10 @@ function attachVoicePeerHandlers(peerId) {
   };
 }
 
+/**
+ * Attach the local audio and available video tracks to the peer connection.
+ * @param {*} peerId - peerId value.
+ */
 async function addVoiceTracks(peerId) {
   const pc = state.client && state.client.peers.get(peerId);
   if (!pc || !state.voiceCall || !state.voiceCall.localStream) throw new Error('Voice session is not ready.');
@@ -661,6 +782,12 @@ async function addVoiceTracks(peerId) {
   return pc;
 }
 
+/**
+ * Renegotiate the active call connection, optionally requesting an ICE restart.
+ * @param {*} peerId - peerId value.
+ * @param {*} iceRestart - iceRestart value.
+ * @param {*} statusText - statusText value.
+ */
 async function renegotiateVoiceCall(peerId, { iceRestart = false, statusText = '' } = {}) {
   if (!state.voiceCall || state.voiceCall.peerId !== peerId || !state.client) return;
   const pc = await addVoiceTracks(peerId);
@@ -695,10 +822,19 @@ async function renegotiateVoiceCall(peerId, { iceRestart = false, statusText = '
   }
 }
 
+/**
+ * Create and send the initial authenticated call offer to the specified peer.
+ * @param {*} peerId - peerId value.
+ */
 async function beginVoiceOffer(peerId) {
   await renegotiateVoiceCall(peerId, { statusText: 'Connecting…' });
 }
 
+/**
+ * Handle peer-connection state changes and update call recovery or termination behavior.
+ * @param {*} peerId - peerId value.
+ * @param {*} info - info value.
+ */
 export function handleVoicePeerConnectionState(peerId, info = {}) {
   if (!state.voiceCall || state.voiceCall.peerId !== peerId) return;
   const call = state.voiceCall;
@@ -754,6 +890,11 @@ export function handleVoicePeerConnectionState(peerId, info = {}) {
   }
 }
 
+/**
+ * Validate and process an incoming voice-call signaling message from a peer.
+ * @param {*} peerId - peerId value.
+ * @param {*} message - message value.
+ */
 export async function handleVoiceSignal(peerId, message) {
   const action = message.action;
   if (action === 'invite') {
@@ -1038,6 +1179,11 @@ export async function handleVoiceSignal(peerId, message) {
   }
 }
 
+/**
+ * Start an outgoing voice or video call to the selected peer.
+ * @param {*} peerIdOverride - peerIdOverride value.
+ * @param {*} mediaType - mediaType value.
+ */
 export async function startVoiceCall(peerIdOverride = '', mediaType = 'audio') {
   const peerId = WalletStore.isValidHexId(peerIdOverride)
     ? peerIdOverride.toLowerCase()
@@ -1130,6 +1276,10 @@ export async function startVoiceCall(peerIdOverride = '', mediaType = 'audio') {
   }
 }
 
+/**
+ * Accept the currently pending incoming call and establish its media connection.
+
+ */
 async function acceptVoiceCall() {
   if (!state.voiceCall || state.voiceCall.role !== 'callee') return;
   const callId = state.voiceCall.callId;
@@ -1176,6 +1326,10 @@ async function acceptVoiceCall() {
   }
 }
 
+/**
+ * Toggle whether the user intends to join an incoming video call with the camera enabled.
+
+ */
 async function toggleIncomingCameraChoice() {
   if (!state.voiceCall || state.voiceCall.role !== 'callee' || state.voiceCall.mediaType !== 'video' || state.voiceCall.status !== 'incoming') return;
   const callId = state.voiceCall.callId;
@@ -1202,6 +1356,10 @@ async function toggleIncomingCameraChoice() {
   }
 }
 
+/**
+ * Acquire the local camera stream and attach its video track to the active call.
+ * @param {*} call - call value.
+ */
 async function acquireAndAttachLocalCamera(call) {
   const constraints = call.selectedCamId
     ? { audio: false, video: { deviceId: { exact: call.selectedCamId } } }
@@ -1218,6 +1376,10 @@ async function acquireAndAttachLocalCamera(call) {
   return track;
 }
 
+/**
+ * Respond to a peer's request to upgrade an active voice call to video.
+ * @param {*} mode - mode value.
+ */
 async function respondToVideoUpgrade(mode) {
   if (!state.voiceCall) return;
   const call = state.voiceCall;
@@ -1257,6 +1419,10 @@ async function respondToVideoUpgrade(mode) {
   updateVoiceCallUI('Connecting video…', { active: true });
 }
 
+/**
+ * Enable or disable the local camera during an active call.
+
+ */
 async function toggleVoiceCamera() {
   if (!state.voiceCall || !state.voiceCall.localStream) return;
   const call = state.voiceCall;
@@ -1296,6 +1462,10 @@ async function toggleVoiceCamera() {
   }
 }
 
+/**
+ * Switch the active local video track to another available camera device.
+
+ */
 async function switchVoiceCamera() {
   if (!state.voiceCall || !state.voiceCall.localStream || !state.client) return;
   const callId = state.voiceCall.callId;
@@ -1332,6 +1502,10 @@ async function switchVoiceCamera() {
   }
 }
 
+/**
+ * Toggle the local microphone tracks and notify the peer of the updated media state.
+
+ */
 function toggleMicrophoneMute() {
   if (!state.voiceCall || !state.voiceCall.localStream) return;
   const tracks = state.voiceCall.localStream.getAudioTracks();
@@ -1346,6 +1520,10 @@ function toggleMicrophoneMute() {
   sendMediaStateSignal();
 }
 
+/**
+ * Open the call device selector and enumerate available audio and video devices.
+
+ */
 async function openDevicesPopover() {
   const panel = document.getElementById('voiceDevicesPanel');
   const safety = document.getElementById('voiceSafetyPanel');
@@ -1406,6 +1584,10 @@ async function openDevicesPopover() {
   }
 }
 
+/**
+ * Switch the active call's microphone input to the selected device.
+ * @param {*} deviceId - deviceId value.
+ */
 async function applySelectedAudioInput(deviceId) {
   if (!state.voiceCall || !state.voiceCall.localStream || !deviceId) return;
   const callId = state.voiceCall.callId;
@@ -1433,6 +1615,10 @@ async function applySelectedAudioInput(deviceId) {
   }
 }
 
+/**
+ * Switch the active call's camera input to the selected device.
+ * @param {*} deviceId - deviceId value.
+ */
 async function applySelectedVideoInput(deviceId) {
   if (!state.voiceCall || !deviceId) return;
   const callId = state.voiceCall.callId;
@@ -1461,6 +1647,10 @@ async function applySelectedVideoInput(deviceId) {
   }
 }
 
+/**
+ * Select the audio output device for the active call when supported.
+ * @param {*} deviceId - deviceId value.
+ */
 async function applySelectedAudioOutput(deviceId) {
   if (!deviceId) return;
   const audioEl = document.getElementById('voiceRemoteAudio');
@@ -1474,6 +1664,10 @@ async function applySelectedAudioOutput(deviceId) {
   }
 }
 
+/**
+ * Toggle the call safety-code panel and refresh its displayed verification code.
+
+ */
 async function toggleSafetyPopover() {
   const panel = document.getElementById('voiceSafetyPanel');
   const devices = document.getElementById('voiceDevicesPanel');
@@ -1490,6 +1684,10 @@ async function toggleSafetyPopover() {
   if (panel.isConnected) codeEl.textContent = code || 'Unavailable';
 }
 
+/**
+ * Register the call interface buttons and their associated user interaction handlers.
+
+ */
 export function wireCallControls() {
   document.getElementById('btnVoiceCall').onclick = () => startVoiceCall('', 'audio');
   document.getElementById('btnVideoCall').onclick = () => startVoiceCall('', 'video');
@@ -1505,7 +1703,11 @@ export function wireCallControls() {
     historyStatus: 'rejected'
   });
 
-  const endHandler = () => {
+  /**
+ * Handle the call-end control and terminate the active call.
+
+ */
+const endHandler = () => {
     if (!state.voiceCall) return;
     const pending = state.voiceCall.status === 'preparing' ||
       state.voiceCall.status === 'calling' ||
