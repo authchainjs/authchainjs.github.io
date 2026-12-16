@@ -56,6 +56,11 @@ const VIDEO_CALL_ICON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x
 
 let threadRenderRunId = 0;
 
+/**
+ * Append safely rendered message text to the supplied message container.
+ * @param {*} container - container value.
+ * @param {*} value - value value.
+ */
 function appendMessageText(container, value) {
   const text = String(value || '');
   const urlPattern = /https?:\/\/[^\s<>"']+|www\.[^\s<>"']+/gi;
@@ -102,6 +107,10 @@ function appendMessageText(container, value) {
   container.appendChild(document.createTextNode(text.slice(lastIndex)));
 }
 
+/**
+ * Render the contacts sidebar, including contact previews and unread indicators.
+
+ */
 export async function renderContactsSidebar() {
   if (!state.cachesHydrated) {
     await hydrateMessageCaches();
@@ -266,10 +275,18 @@ export async function renderContactsSidebar() {
   notifyHostUnreadCount();
 }
 
+/**
+ * Determine whether a scroll container is close enough to its bottom edge to follow new messages.
+ * @param {*} el - el value.
+ */
 function isNearBottom(el) {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_THRESHOLD_PX;
 }
 
+/**
+ * Ensure the conversation jump-to-latest control exists and is connected to its handler.
+
+ */
 export function ensureJumpButton() {
   let btn = document.getElementById('waJumpBtn');
   if (btn) return btn;
@@ -297,6 +314,10 @@ export function ensureJumpButton() {
   return btn;
 }
 
+/**
+ * Update the jump-to-latest control according to the current conversation scroll position.
+
+ */
 export function updateJumpButton() {
   const btn = ensureJumpButton();
   const listEl = document.getElementById('messagesList');
@@ -314,6 +335,10 @@ export function updateJumpButton() {
 const selectedMessages = new Map();
 let selectionPeerId = '';
 
+/**
+ * Refresh the message-selection toolbar and its selected-item count.
+
+ */
 function updateSelectionToolbar() {
   const bar = document.getElementById('waMessageSelectionBar');
   const peerInfo = document.querySelector('.wa-peer-info');
@@ -331,6 +356,11 @@ function updateSelectionToolbar() {
   });
 }
 
+/**
+ * Toggle the selection state of a message row and synchronize selection controls.
+ * @param {*} message - message value.
+ * @param {*} row - row value.
+ */
 function toggleMessageSelection(message, row) {
   if (selectionPeerId && selectionPeerId !== state.activePeerId) selectedMessages.clear();
   selectionPeerId = state.activePeerId;
@@ -340,6 +370,10 @@ function toggleMessageSelection(message, row) {
   updateSelectionToolbar();
 }
 
+/**
+ * Clear all selected messages and exit the current selection state.
+
+ */
 function clearMessageSelection() {
   selectedMessages.clear();
   selectionPeerId = '';
@@ -349,6 +383,10 @@ function clearMessageSelection() {
   updateSelectionToolbar();
 }
 
+/**
+ * Bind the message-selection toolbar actions to their corresponding handlers.
+
+ */
 function bindSelectionToolbar() {
   const bar = document.getElementById('waMessageSelectionBar');
   if (!bar || bar.dataset.bound === 'true') return;
@@ -404,11 +442,19 @@ let messageSearchIndex = -1;
 let messageSearchPeerId = '';
 let messageSearchRunId = 0;
 
+/**
+ * Update the message-search status display for the current search result.
+ * @param {*} message - message value.
+ */
 function updateMessageSearchStatus(message) {
   const status = document.getElementById('messageSearchStatus');
   if (status) status.textContent = message;
 }
 
+/**
+ * Search the active conversation for messages matching the supplied query.
+ * @param {*} query - query value.
+ */
 export async function searchConversationMessages(query) {
   const runId = ++messageSearchRunId;
   const peerId = state.activePeerId;
@@ -452,6 +498,10 @@ export async function searchConversationMessages(query) {
   }
 }
 
+/**
+ * Cancel the active conversation search and clear its temporary navigation state.
+
+ */
 export function cancelMessageSearch() {
   messageSearchRunId++;
   messageSearchResults = [];
@@ -459,6 +509,10 @@ export function cancelMessageSearch() {
   messageSearchPeerId = '';
 }
 
+/**
+ * Move the active message-search selection in the requested direction.
+ * @param {*} direction - direction value.
+ */
 export function moveMessageSearch(direction) {
   if (!messageSearchResults.length || messageSearchPeerId !== state.activePeerId) return;
   messageSearchIndex = (messageSearchIndex + direction + messageSearchResults.length) % messageSearchResults.length;
@@ -466,13 +520,22 @@ export function moveMessageSearch(direction) {
   scrollToQuotedMessage(document.getElementById('messagesList'), messageSearchResults[messageSearchIndex]).catch(() => {});
 }
 
+/**
+ * Locate and scroll to a message referenced by a reply or quote.
+ * @param {*} listEl - listEl value.
+ * @param {*} targetMsgId - targetMsgId value.
+ */
 async function scrollToQuotedMessage(listEl, targetMsgId) {
   const wantedId = String(targetMsgId || '').trim().toLowerCase();
   if (!listEl || !wantedId) return;
   const peerId = state.activePeerId;
   if (!peerId) return;
 
-  const findTarget = () => {
+  /**
+ * Find the target message element within the current message list.
+
+ */
+const findTarget = () => {
     const rows = listEl.querySelectorAll('.wa-message-row[data-msg-id]');
     for (const row of rows) {
       const localId = String(row.dataset.msgId || '').toLowerCase();
@@ -517,6 +580,10 @@ async function scrollToQuotedMessage(listEl, targetMsgId) {
   }
 }
 
+/**
+ * Render the active conversation thread and optionally preserve scroll position when prepending older messages.
+ * @param {*} preserveScrollOnPrepend - preserveScrollOnPrepend value.
+ */
 export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
   const renderRunId = ++threadRenderRunId;
   const renderPeerSnapshot = state.activePeerId;
@@ -629,7 +696,11 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     return;
   }
 
-  const buildBubble = (m) => {
+  /**
+ * Build the message bubble DOM for a message record and its associated metadata.
+ * @param {*} m - m value.
+ */
+const buildBubble = (m) => {
     const messageRow = document.createElement('div');
     messageRow.className = `wa-message-row ${m.direction === 'out' ? 'mine' : 'theirs'}`;
     messageRow.dataset.msgId = m.msgId;
@@ -663,7 +734,11 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     let longPressed = false;
     let swiping = false;
     let didSwipe = false;
-    const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
+    /**
+ * Cancel the pending long-press timer used by message interaction controls.
+
+ */
+const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
     messageRow.addEventListener('pointerdown', event => {
       if (event.pointerType === 'mouse') return;
       longPressed = false;
@@ -843,7 +918,11 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
           event.preventDefault();
           event.stopPropagation();
           video.controls = true;
-          const onFullscreenChange = () => {
+          /**
+ * Synchronize message media controls after the document's fullscreen state changes.
+
+ */
+const onFullscreenChange = () => {
             if (document.fullscreenElement === video) return;
             video.controls = false;
             document.removeEventListener('fullscreenchange', onFullscreenChange);
@@ -1281,6 +1360,10 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
   markThreadAsRead(renderPeerSnapshot);
 }
 
+/**
+ * Leave the currently selected conversation and reset its active view state.
+
+ */
 export function leaveActiveConversation() {
   setEmojiPopupOpen(false);
   stopActiveRecording({ discard: true });
@@ -1294,6 +1377,10 @@ export function leaveActiveConversation() {
   renderThread();
 }
 
+/**
+ * Select a peer conversation and update the messenger's active conversation state.
+ * @param {*} id - id value.
+ */
 export function selectPeer(id) {
   if (!WalletStore.isValidHexId(id)) return;
   const nextPeerId = id.toLowerCase();
