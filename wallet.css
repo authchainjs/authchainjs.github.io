@@ -784,9 +784,30 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.wallet-app .plugins-add-btn {
-  width: 100%;
+.wallet-app .plugins-add-actions {
+  display: flex;
+  gap: 10px;
   margin-top: 16px;
+}
+.wallet-app .plugins-add-actions > .btn {
+  flex: 1;
+  min-width: 0;
+}
+.wallet-app .plugins-add-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-decoration: none;
+}
+.wallet-app .plugins-add-link svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* ----- Confirmação de exclusão de plugins ----- */
