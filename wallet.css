@@ -786,21 +786,23 @@
 }
 .wallet-app .plugins-add-actions {
   display: flex;
-  gap: 10px;
+  width: 100%;
+  gap: 16px;
   margin-top: 16px;
+  box-sizing: border-box;
 }
 .wallet-app .plugins-add-actions > .btn {
-  flex: 1;
-  min-width: 0;
-}
-.wallet-app .plugins-add-link {
   display: inline-flex;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  text-decoration: none;
+  gap: 8px;
+  width: 0;
+  min-width: 0;
+  box-sizing: border-box;
 }
-.wallet-app .plugins-add-link svg {
+.wallet-app .plugins-add-actions > .btn svg {
+  flex: 0 0 16px;
   width: 16px;
   height: 16px;
   fill: none;
@@ -808,6 +810,9 @@
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+.wallet-app .plugins-add-link {
+  text-decoration: none;
 }
 
 /* ----- Confirmação de exclusão de plugins ----- */
