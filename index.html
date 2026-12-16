@@ -1876,6 +1876,12 @@ SOFTWARE.</pre>
         return;
       }
 
+      const inviteUrl = buildChatInviteUrl(identityId);
+      const inviteQrRecord = await WalletStore.getOrCreateWalletQrCode(identityId, inviteUrl);
+      if (!inviteQrRecord || typeof inviteQrRecord.dataUrl !== 'string' || !inviteQrRecord.dataUrl) {
+        throw new Error('The chat invitation QR code is not available. Unlock the wallet and try again.');
+      }
+
       let cardPayload = await WalletStore.getCardPayload();
       if (!cardPayload || !cardPayload.payload || cardPayload.payload.identityId !== identityId
           || typeof cardPayload.dataUrl !== 'string') {
@@ -1992,9 +1998,9 @@ SOFTWARE.</pre>
   }
   .front-head img { width: 7mm; height: 7mm; object-fit: contain; }
   .avatar {
-    width: 27mm;
-    height: 27mm;
-    margin-top: 5mm;
+    width: 22mm;
+    height: 22mm;
+    margin-top: 3mm;
     border: 0.6mm solid #fff;
     border-radius: 50%;
     object-fit: cover;
@@ -2003,11 +2009,21 @@ SOFTWARE.</pre>
   }
   .alias {
     width: 100%;
-    margin-top: 4mm;
-    font-size: 4.2mm;
+    margin-top: 2mm;
+    font-size: 3.8mm;
     line-height: 1.15;
     font-weight: 700;
     overflow-wrap: anywhere;
+  }
+  .front-invite-qr {
+    display: block;
+    width: 16mm;
+    height: 16mm;
+    margin-top: 2mm;
+    padding: 0.8mm;
+    object-fit: contain;
+    background: #fff;
+    image-rendering: pixelated;
   }
   .front-foot {
     width: 100%;
@@ -2065,6 +2081,7 @@ SOFTWARE.</pre>
         <div class="front-head"><span>Your Sovereign Identity</span><img src="${escapeHtml(logoUrl)}" alt="AuthChainJS"></div>
         <img class="avatar" src="${escapeHtml(avatarUrl)}" alt="Identity avatar">
         <div class="alias">${escapeHtml(alias)}</div>
+        <img class="front-invite-qr" src="${escapeHtml(inviteQrRecord.dataUrl)}" alt="Chat invitation QR code">
         <div class="front-foot">
           <div class="created">${escapeHtml(createdAt || 'Date unavailable')}</div>
           <div class="identity-id">${escapeHtml(formattedId)}</div>
