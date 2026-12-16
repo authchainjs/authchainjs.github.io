@@ -2222,7 +2222,7 @@
         }
 
         /**
-         * Add Wallet-owned information and removal controls to the Pluggeding panel in headless mode.
+         * Add the Wallet-owned removal control to the Pluggeding panel in headless mode.
          */
         function addHeadlessPluginControls(sdk, plugin) {
             const panel = document.getElementById('pluggeding-panel-host')
@@ -2261,31 +2261,6 @@
                 return button
             }
 
-            const infoButton = makeButton('ⓘ', 'Plugin permissions')
-            infoButton.addEventListener('click', async () => {
-                infoButton.disabled = true
-                try {
-                    const granted = await sdk.editPluginPermissions(plugin.key)
-                    if (Array.isArray(granted)) {
-                        const session = state.session || loadSession()
-                        if (session) {
-                            saveSession({
-                                ...session,
-                                plugins: (Array.isArray(session.plugins) ? session.plugins : [])
-                                    .map(item => item?.key === plugin.key
-                                        ? { ...item, granted }
-                                        : item)
-                            })
-                        }
-                        plugin.granted = granted
-                    }
-                } catch (error) {
-                    status.textContent = error?.message || 'Could not update plugin permissions.'
-                } finally {
-                    infoButton.disabled = false
-                }
-            })
-
             const removeButton = makeButton('Remove', 'Remove plugin from this website')
             removeButton.addEventListener('click', async () => {
                 const name = plugin.manifest?.name || plugin.key
@@ -2313,7 +2288,7 @@
             const status = document.createElement('span')
             status.setAttribute('role', 'status')
             status.style.cssText = 'max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:11px system-ui,sans-serif;color:#b91c1c;'
-            controls.append(infoButton, removeButton, status)
+            controls.append(removeButton, status)
             header.insertBefore(controls, closeButton)
         }
 
