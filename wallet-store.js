@@ -8,6 +8,7 @@
     // Default bootstrap node for the AuthChainJS network.
     const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
     const WALLET_KEY = 'authchain_wallet_v1'
+    const ACTIVE_NODE_KEY = 'authchain_active_node_v1'
     const TURN_CREDENTIALS_PREFIX = 'authchain_turn_credentials_v1:'
     const DB_NAME = 'authchain_messenger_db'
     const DB_VERSION = 1
@@ -38,6 +39,40 @@ function broadcastSessionState(type, identityId) {
     let customIndexedDB = null
     let cachedDbPromise = null
     let activeNodeUrl = ''
+    const nodeChangeListeners = new Set()
+    const NODE_CHANGE_CHANNEL = typeof BroadcastChannel !== 'undefined'
+        ? new BroadcastChannel('authchain_wallet_backend_v1')
+        : null
+
+    if (NODE_CHANGE_CHANNEL) {
+        NODE_CHANGE_CHANNEL.addEventListener('message', event => {
+            const url = sanitizeNodeUrl(event.data && event.data.url)
+            activeNodeUrl = url
+            notifyActiveNodeChange(url)
+        })
+    }
+
+    function notifyActiveNodeChange(url) {
+        nodeChangeListeners.forEach(listener => {
+            try { listener({ url: url || '' }) } catch (_) {}
+        })
+    }
+
+    function getPersistedActiveNodeUrl() {
+        const store = getLocalStorageApi()
+        if (!store) return ''
+        try {
+            return sanitizeNodeUrl(store.getItem(ACTIVE_NODE_KEY) || '')
+        } catch (_) {
+            return ''
+        }
+    }
+
+    function onActiveNodeChange(listener) {
+        if (typeof listener !== 'function') return () => {}
+        nodeChangeListeners.add(listener)
+        return () => nodeChangeListeners.delete(listener)
+    }
 
     /**
      * Return the currently configured localStorage implementation, if available.
@@ -903,6 +938,12 @@ function broadcastSessionState(type, identityId) {
      * Stored nodes and the bootstrap node use the same health-check path.
      */
     async function resolveNodeUrl(preferredUrl = '') {
+        const persistedSelection = getPersistedActiveNodeUrl()
+        if (persistedSelection) {
+            activeNodeUrl = persistedSelection
+            return probeNodeHealth(persistedSelection, 8000)
+        }
+
         if (activeNodeUrl) {
             try {
                 return await probeNodeHealth(activeNodeUrl)
@@ -953,16 +994,27 @@ function broadcastSessionState(type, identityId) {
      * @param {string} rawUrl - Selected node URL.
      * @returns {Promise<string>} The selected node URL after a successful health check.
      */
-    async function connectNode(rawUrl) {
+    async function connectNode(rawUrl, verifyConnection = null) {
         const candidate = sanitizeNodeUrl(rawUrl)
         if (!candidate) {
-            activeNodeUrl = ''
             throw new Error('The selected AuthChainJS node URL is invalid.')
         }
 
-        activeNodeUrl = ''
         const selected = await probeNodeHealth(candidate)
+        if (typeof verifyConnection === 'function') {
+            await verifyConnection(selected)
+        }
+
+        const store = getLocalStorageApi()
+        if (!store) {
+            throw new Error('Browser storage is unavailable; the selected node could not be saved.')
+        }
+        store.setItem(ACTIVE_NODE_KEY, selected)
         activeNodeUrl = selected
+        if (NODE_CHANGE_CHANNEL) {
+            NODE_CHANGE_CHANNEL.postMessage({ url: selected })
+        }
+        notifyActiveNodeChange(selected)
         return selected
     }
 
@@ -971,7 +1023,7 @@ function broadcastSessionState(type, identityId) {
      * @returns {string} Active node URL, or an empty string when disconnected.
      */
     function getActiveNodeUrl() {
-        return activeNodeUrl
+        return activeNodeUrl || getPersistedActiveNodeUrl()
     }
 
     /**
@@ -2407,6 +2459,7 @@ const drawFinder = (r0, c0) => {
         resolveNodeUrl,
         connectNode,
         getActiveNodeUrl,
+        onActiveNodeChange,
         filterProfileByScopes,
         buildSignedProfilePackage,
         resizeImageToDataUrl,
