@@ -78,6 +78,16 @@ import {
   selectPeer
 } from './ui.js';
 
+if (typeof WalletStore !== 'undefined' && typeof WalletStore.onActiveNodeChange === 'function') {
+  WalletStore.onActiveNodeChange(({ url }) => {
+    if (!url || !state.keyBundle || state.isManuallyLocked || state.sessionSupersededByOtherTab) return;
+    if (state.activeNodeUrl === url) return;
+    enterMessengerWithBundle(state.keyBundle).catch(error => {
+      setToast(error && error.message ? error.message : 'Could not switch the messenger to the selected node.', 'error');
+    });
+  });
+}
+
 // Register cross-module actions cleanly
 Object.assign(actions, {
   renderContactsSidebar,
