@@ -2573,29 +2573,28 @@ SOFTWARE.</pre>
    */
   let networkSwitchInProgress = false;
 
-  async function discoverAndSaveFederationBackbones(defaultNodeUrl) {
-    const response = await fetch(`${defaultNodeUrl}/api/peers`);
+  async function discoverAndSaveFederationBackbones() {
+    const nodeUrl = await WalletStore.resolveNodeUrl();
+    const response = await fetch(`${nodeUrl}/api/peers`);
     if (!response.ok) {
-        throw new Error(`Could not retrieve the default node peer list (HTTP ${response.status}).`);
+      throw new Error(`Could not retrieve the peer list (HTTP ${response.status}).`);
     }
 
     const data = await response.json();
     const discovered = data.knownBackbones || [];
 
     for (const peer of discovered) {
-        const record = typeof peer === 'string' ? { url: peer } : peer;
-        const url = record.url;
+      const record = typeof peer === 'string' ? { url: peer } : peer;
+      const url = record.url;
 
-        await WalletStore.backbones.save({
-            ...record,
-            nodeId: String(record.nodeId || record.id || url),
-            url,
-            lastSeenAt: Date.now()
-        });
+      await WalletStore.backbones.save({
+        ...record,
+        nodeId: String(record.nodeId || record.id || url),
+        url,
+        lastSeenAt: Date.now()
+      });
     }
-
-    return discovered.length;
-}
+  }
   async function connectToBackbone(url) {
     if (networkSwitchInProgress) return;
     networkSwitchInProgress = true;
@@ -2768,7 +2767,7 @@ SOFTWARE.</pre>
 
       if (health && health.ready) {
         // The successful signaling handshake already carries msg.list; persist that list directly.
-        discoverAndSaveFederationBackbones(WalletStore.DEFAULT_BACKBONE_URL).then(async () => {
+        discoverAndSaveFederationBackbones().then(async () => {
           renderBackboneList(nodeUrl, await WalletStore.backbones.list());
         }).catch(() => {
           // Keep the records already rendered from IndexedDB.
