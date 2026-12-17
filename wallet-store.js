@@ -6,7 +6,7 @@
  */
 (function (root) {
     // Default bootstrap node for the AuthChainJS network.
-    const DEFAULT_BACKBONE_URL = 'https://expert-orbit-p6x794pjj426jj5-3000.app.github.dev'
+    const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
     const WALLET_KEY = 'authchain_wallet_v1'
     const ACTIVE_NODE_KEY = 'authchain_active_node_v1'
     const TURN_CREDENTIALS_PREFIX = 'authchain_turn_credentials_v1:'
@@ -62,12 +62,7 @@ function broadcastSessionState(type, identityId) {
         const store = getLocalStorageApi()
         if (!store) return ''
         try {
-            const savedUrl = sanitizeNodeUrl(store.getItem(ACTIVE_NODE_KEY) || '')
-            if (savedUrl === 'https://signaling-um.onrender.com') {
-                store.setItem(ACTIVE_NODE_KEY, DEFAULT_BACKBONE_URL)
-                return DEFAULT_BACKBONE_URL
-            }
-            return savedUrl
+            return sanitizeNodeUrl(store.getItem(ACTIVE_NODE_KEY) || '')
         } catch (_) {
             return ''
         }
