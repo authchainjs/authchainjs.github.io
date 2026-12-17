@@ -8,7 +8,6 @@
     // Default bootstrap node for the AuthChainJS network.
     const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
     const WALLET_KEY = 'authchain_wallet_v1'
-    const ACTIVE_NODE_KEY = 'authchain_active_node_v1'
     const TURN_CREDENTIALS_PREFIX = 'authchain_turn_credentials_v1:'
     const DB_NAME = 'authchain_messenger_db'
     const DB_VERSION = 1
@@ -56,16 +55,6 @@ function broadcastSessionState(type, identityId) {
         nodeChangeListeners.forEach(listener => {
             try { listener({ url: url || '' }) } catch (_) {}
         })
-    }
-
-    function getPersistedActiveNodeUrl() {
-        const store = getLocalStorageApi()
-        if (!store) return ''
-        try {
-            return sanitizeNodeUrl(store.getItem(ACTIVE_NODE_KEY) || '')
-        } catch (_) {
-            return ''
-        }
     }
 
     function onActiveNodeChange(listener) {
@@ -943,12 +932,6 @@ function broadcastSessionState(type, identityId) {
      * Stored nodes and the bootstrap node use the same health-check path.
      */
     async function resolveNodeUrl(preferredUrl = '') {
-        const persistedSelection = getPersistedActiveNodeUrl()
-        if (persistedSelection) {
-            activeNodeUrl = persistedSelection
-            return probeNodeHealth(persistedSelection, 8000)
-        }
-
         if (activeNodeUrl) {
             try {
                 return await probeNodeHealth(activeNodeUrl)
@@ -995,7 +978,7 @@ function broadcastSessionState(type, identityId) {
 
     /**
      * Switch the wallet's active backend to the exact node selected by the user.
-     * Optional verification runs before the new selection is persisted.
+     * Optional verification runs before the active URL is updated in memory.
      * @param {string} rawUrl - Selected node URL.
      * @param {Function|null} verifyConnection - Optional signaling verification callback.
      * @returns {Promise<string>} The selected node URL after successful verification.
@@ -1011,11 +994,6 @@ function broadcastSessionState(type, identityId) {
             await verifyConnection(selected)
         }
 
-        const store = getLocalStorageApi()
-        if (!store) {
-            throw new Error('Browser storage is unavailable; the selected node could not be saved.')
-        }
-        store.setItem(ACTIVE_NODE_KEY, selected)
         activeNodeUrl = selected
         if (NODE_CHANGE_CHANNEL) {
             NODE_CHANGE_CHANNEL.postMessage({ url: selected })
@@ -1029,7 +1007,7 @@ function broadcastSessionState(type, identityId) {
      * @returns {string} Active node URL, or an empty string when disconnected.
      */
     function getActiveNodeUrl() {
-        return activeNodeUrl || getPersistedActiveNodeUrl()
+        return activeNodeUrl
     }
 
     /**
