@@ -37,7 +37,6 @@ function broadcastSessionState(type, identityId) {
     let customLocalStorage = null
     let customIndexedDB = null
     let cachedDbPromise = null
-    let cachedHealthyNode = null
 
     /**
      * Return the currently configured localStorage implementation, if available.
@@ -861,56 +860,12 @@ function broadcastSessionState(type, identityId) {
         }
     }
 
-    const NODE_CACHE_KEY = 'authchain_healthy_node_v1'
-    const NODE_CACHE_TTL_MS = 5 * 60 * 1000
-
     /**
- * Read the previously cached healthy node URL from the available storage backend.
-
- */
-function readCachedHealthyNode() {
-        const now = Date.now()
-        if (cachedHealthyNode && cachedHealthyNode.expiresAt > now) {
-            return cachedHealthyNode.url
-        }
-        try {
-            if (typeof sessionStorage !== 'undefined') {
-                const raw = sessionStorage.getItem(NODE_CACHE_KEY)
-                if (raw) {
-                    const parsed = JSON.parse(raw)
-                    const clean = sanitizeNodeUrl(parsed && parsed.url)
-                    if (clean && parsed.expiresAt > now) {
-                        cachedHealthyNode = { url: clean, expiresAt: parsed.expiresAt }
-                        return clean
-                    }
-                }
-            }
-        } catch (_) {}
-        return ''
-    }
-
-    /**
- * Persist the URL of the most recently confirmed healthy node.
- * @param {*} url - url value.
- */
-function writeCachedHealthyNode(url) {
-        const clean = sanitizeNodeUrl(url)
-        if (!clean) return
-        const entry = { url: clean, expiresAt: Date.now() + NODE_CACHE_TTL_MS }
-        cachedHealthyNode = entry
-        try {
-            if (typeof sessionStorage !== 'undefined') {
-                sessionStorage.setItem(NODE_CACHE_KEY, JSON.stringify(entry))
-            }
-        } catch (_) {}
-    }
-
-    /**
- * Probe a node health endpoint with a bounded request timeout.
- * @param {*} base - base value.
- * @param {*} timeoutMs - timeoutMs value.
- */
-async function probeNodeHealth(base, timeoutMs) {
+     * Probe one node health endpoint with a bounded request timeout.
+     * @param {*} base - Node base URL.
+     * @param {*} timeoutMs - Maximum probe duration.
+     */
+    async function probeNodeHealth(base, timeoutMs) {
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
         const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
         try {
@@ -925,87 +880,11 @@ async function probeNodeHealth(base, timeoutMs) {
     }
 
     /**
-     * Probe configured node candidates in parallel with short timeouts and cache the healthy selection.
-          * @param {string} [preferredUrl] - Node URL to probe before configured candidates.
-     * @param {object} [opts] - Resolution options.
-     * @param {boolean} [opts.forceRefresh=false] - Skip cached healthy node lookup.
-     * @returns {Promise<string>} Selected node URL.
-     * @throws {Error} When no candidate URL is available.
-*/
-    /**
-     * Convert a federation peer WebSocket URL into its HTTP(S) node base URL.
+     * Randomly order every known node for each initialization and try them sequentially.
+     * The default Render node remains a candidate and is not cached or automatically preferred.
      */
-    function peerHttpBaseUrl(rawUrl) {
-        if (typeof rawUrl !== 'string' || !rawUrl.trim()) return ''
-        try {
-            const parsed = new URL(rawUrl.trim())
-            if (parsed.protocol === 'wss:') parsed.protocol = 'https:'
-            else if (parsed.protocol === 'ws:') parsed.protocol = 'http:'
-            else if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return ''
-            parsed.pathname = '/'
-            parsed.search = ''
-            parsed.hash = ''
-            return sanitizeNodeUrl(parsed.origin)
-        } catch (_) {
-            return ''
-        }
-    }
-
-    /**
-     * Discover authenticated federation peers and persist their node IDs and HTTP base URLs.
-     */
-    async function discoverBackbones(baseUrl) {
-        const base = sanitizeNodeUrl(baseUrl)
-        if (!base) return []
-        const response = await fetch(`${base}/api/peers`)
-        if (!response.ok) throw new Error('Could not retrieve federation peers.')
-        const data = await response.json()
-        const inbound = Array.isArray(data.inbound) ? data.inbound : []
-        const outbound = Array.isArray(data.outbound) ? data.outbound : []
-        const saved = []
-        const selfNodeId = typeof data.selfNodeId === 'string' ? data.selfNodeId.trim().toLowerCase() : ''
-        const seen = new Set()
-
-        // Persist the node being queried as well, including the hardcoded bootstrap node.
-        if (selfNodeId) {
-            const selfRecord = {
-                nodeId: selfNodeId,
-                url: base,
-                lastSeen: Date.now()
-            }
-            await dbPut('backbones', selfRecord)
-            saved.push(selfRecord)
-            seen.add(selfNodeId)
-        }
-
-        for (const peer of [...inbound, ...outbound]) {
-            if (!peer || peer.connected !== true || peer.authenticated !== true) continue
-            const nodeId = typeof peer.nodeId === 'string' ? peer.nodeId.trim().toLowerCase() : ''
-            const url = peerHttpBaseUrl(peer.url)
-            if (!nodeId || !url || seen.has(nodeId)) continue
-            seen.add(nodeId)
-            const record = {
-                nodeId,
-                url,
-                lastSeen: Date.now()
-            }
-            await dbPut('backbones', record)
-            saved.push(record)
-        }
-        return saved
-    }
-
-    /**
-     * Resolve a healthy backbone by randomly trying saved federation peers first.
-     * The Render node is used only as the bootstrap/fallback node.
-     */
-    async function resolveNodeUrl(preferredUrl = '', { forceRefresh = false } = {}) {
+    async function resolveNodeUrl(preferredUrl = '') {
         const cleanPreferred = preferredUrl ? sanitizeNodeUrl(preferredUrl) : ''
-        if (!forceRefresh && cachedHealthyNode && cachedHealthyNode.expiresAt > Date.now()
-            && (!cleanPreferred || cachedHealthyNode.url === cleanPreferred)) {
-            return cachedHealthyNode.url
-        }
-
         const candidates = []
         const addCandidate = (raw) => {
             const clean = sanitizeNodeUrl(raw)
@@ -1013,13 +892,7 @@ async function probeNodeHealth(base, timeoutMs) {
         }
 
         const storedBackbones = await dbGetAll('backbones')
-        const shuffled = storedBackbones.slice()
-        for (let i = shuffled.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1))
-            ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
-        }
-        shuffled.forEach(record => addCandidate(record && record.url))
-
+        storedBackbones.forEach(record => addCandidate(record && record.url))
         if (cleanPreferred) addCandidate(cleanPreferred)
 
         const defaultBackbone = sanitizeNodeUrl(DEFAULT_BACKBONE_URL)
@@ -1030,47 +903,44 @@ async function probeNodeHealth(base, timeoutMs) {
             addCandidate(window.location.origin)
         }
 
+        for (let i = candidates.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1))
+            ;[candidates[i], candidates[j]] = [candidates[j], candidates[i]]
+        }
+
         if (!candidates.length) {
             throw new Error('No AuthChainJS node is currently available.')
         }
 
-        let selected = ''
         for (const candidate of candidates) {
             try {
-                selected = await probeNodeHealth(candidate, candidate === defaultBackbone ? 8000 : 5000)
-                break
+                const selected = await probeNodeHealth(candidate, candidate === defaultBackbone ? 8000 : 5000)
+                let discovered = []
+                try {
+                    discovered = await discoverBackbones(selected)
+                } catch (_) {}
+
+                // If Render was the only known node, try its newly discovered peers in random order.
+                if (selected === defaultBackbone && discovered.length) {
+                    const discoveredCandidates = discovered
+                        .map(record => sanitizeNodeUrl(record && record.url))
+                        .filter((url, index, list) => url && list.indexOf(url) === index && url !== selected)
+                    for (let i = discoveredCandidates.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1))
+                        ;[discoveredCandidates[i], discoveredCandidates[j]] = [discoveredCandidates[j], discoveredCandidates[i]]
+                    }
+                    for (const discoveredCandidate of discoveredCandidates) {
+                        try {
+                            return await probeNodeHealth(discoveredCandidate, 5000)
+                        } catch (_) {}
+                    }
+                }
+
+                return selected
             } catch (_) {}
         }
 
-        if (!selected) {
-            throw new Error('No AuthChainJS backbone is currently available.')
-        }
-
-        let discovered = []
-        try {
-            discovered = await discoverBackbones(selected)
-        } catch (_) {}
-
-        // On a clean first install, Render bootstraps discovery. If it reveals
-        // federation peers, immediately prefer one of those peers for this session.
-        if (selected === defaultBackbone && discovered.length) {
-            const discoveredCandidates = discovered
-                .map(record => sanitizeNodeUrl(record && record.url))
-                .filter((url, index, list) => url && list.indexOf(url) === index)
-            for (let i = discoveredCandidates.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1))
-                ;[discoveredCandidates[i], discoveredCandidates[j]] = [discoveredCandidates[j], discoveredCandidates[i]]
-            }
-            for (const candidate of discoveredCandidates) {
-                try {
-                    selected = await probeNodeHealth(candidate, 5000)
-                    break
-                } catch (_) {}
-            }
-        }
-
-        writeCachedHealthyNode(selected)
-        return selected
+        throw new Error('No AuthChainJS backbone is currently available.')
     }
 
     /**
