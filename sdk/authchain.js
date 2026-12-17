@@ -2199,54 +2199,37 @@ _pruneIncomingChunks(remoteId = null) {
         }
 
         /**
-         * Probe the preferred and configured node URLs and select the first node reporting a ready health status.
+         * Shuffle configured node URLs on every resolution and try each node sequentially.
          */
         async function resolveHealthyNode(preferredNode) {
-            if (!preferredNode && state.activeNodeUrl) {
-                return state.activeNodeUrl
-            }
             const candidates = []
-            /**
- * Normalize and append a candidate signaling node URL without adding duplicates.
- * @param {*} u - u value.
- */
-const pushCandidate = (u) => {
-                const clean = String(u || '').trim().replace(/\/+$/, '')
+            const pushCandidate = (url) => {
+                const clean = String(url || '').trim().replace(/\\/+$/, '')
                 if (clean && !candidates.includes(clean)) candidates.push(clean)
             }
+
             if (preferredNode) pushCandidate(preferredNode)
-            if (state.activeNodeUrl) pushCandidate(state.activeNodeUrl)
-            const hasCustomNodes = state.nodes.some(n => String(n || '').trim().replace(/\/+$/, '') !== DEFAULT_BACKBONE_URL)
-            for (const n of state.nodes) {
-                if (n && String(n).trim().replace(/\/+$/, '') !== DEFAULT_BACKBONE_URL) {
-                    pushCandidate(n)
+            for (const node of state.nodes) pushCandidate(node)
+
+            for (let i = candidates.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1))
+                ;[candidates[i], candidates[j]] = [candidates[j], candidates[i]]
+            }
+
+            for (const base of candidates) {
+                const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+                const timer = controller ? setTimeout(() => controller.abort(), 8000) : null
+                try {
+                    const response = await fetch(`${base}/health`, controller ? { signal: controller.signal } : undefined)
+                    if (!response.ok) continue
+                    const info = await response.json()
+                    if (info && info.ready) return base
+                } catch (_) {
+                } finally {
+                    if (timer) clearTimeout(timer)
                 }
             }
-            pushCandidate(DEFAULT_BACKBONE_URL)
-            if (typeof window !== 'undefined' && window.location && !window.location.hostname.endsWith('github.io') && !hasCustomNodes) {
-                pushCandidate(window.location.origin)
-            }
-            const selfOrigin = (typeof window !== 'undefined' && window.location) ? window.location.origin : ''
-            try {
-                const healthy = await Promise.any(candidates.map(async (base) => {
-                    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
-                    const timer = controller ? setTimeout(() => controller.abort(), base === selfOrigin ? 2000 : 8000) : null
-                    try {
-                        const res = await fetch(`${base}/health`, controller ? { signal: controller.signal } : undefined)
-                        if (!res.ok) throw new Error('unhealthy')
-                        const info = await res.json()
-                        if (info && info.ready) return base
-                        throw new Error('not_ready')
-                    } finally {
-                        if (timer) clearTimeout(timer)
-                    }
-                }))
-                state.activeNodeUrl = healthy
-                return healthy
-            } catch (_) {}
-            if (candidates[0]) {
-                return candidates[0]
-            }
+
             throw new Error('No configured AuthChainJS node is reachable.')
         }
 
@@ -3613,7 +3596,6 @@ const onChatMsg = (event) => {
              * @returns {object|null} The restored session, or null when no session exists.
              */
             init(options = {}) {
-                state.activeNodeUrl = null
                 state.pluginMode = options.pluginMode === 'headless' ? 'headless' : 'embedded'
                 if (options.portalUrl) {
                     state.portalUrl = String(options.portalUrl).replace(/\/+$/, '')
@@ -3766,7 +3748,6 @@ const onChatMsg = (event) => {
             logout() {
                 closePopover()
                 state.chatPopupWindow = null
-                state.activeNodeUrl = null
                 closeChatWidget({ destroy: true })
                 setUnreadCount(0)
                 saveSession(null)
