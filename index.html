@@ -831,8 +831,6 @@ SOFTWARE.</pre>
 <script src="./sdk/authchain.js"></script>
 <script src="./wallet-store.js"></script>
 <script>
-  alert('AuthChainJS: correção da conexão com backbones carregada.');
-
   /**
    * @fileoverview AuthChainJS wallet interface: identity profile, account settings,
    * network status, plugin management, and portal navigation.
@@ -2675,13 +2673,85 @@ SOFTWARE.</pre>
     }
   }
 
+  function renderBackboneList(nodeUrl, backboneRecords) {
+    const countEl = document.getElementById('netPeersCount');
+    const peersListEl = document.getElementById('netPeersList');
+    const peers = Array.isArray(backboneRecords) ? backboneRecords.slice() : [];
+
+    peers.sort((a, b) => {
+      const aConnected = a && a.url === nodeUrl;
+      const bConnected = b && b.url === nodeUrl;
+      return Number(bConnected) - Number(aConnected);
+    });
+
+    countEl.textContent = String(peers.length);
+    peersListEl.textContent = '';
+    if (!peers.length) {
+      const li = document.createElement('li');
+      li.textContent = 'No known federation backbones';
+      peersListEl.appendChild(li);
+      return;
+    }
+
+    peers.forEach(peer => {
+      const li = document.createElement('li');
+      li.className = 'mono';
+      li.style.display = 'flex';
+      li.style.alignItems = 'center';
+      li.style.justifyContent = 'space-between';
+      li.style.gap = '10px';
+      li.style.padding = '8px 10px';
+      li.style.border = '1px solid transparent';
+      li.style.borderRadius = '8px';
+      li.style.cursor = peer && peer.url ? 'pointer' : 'default';
+      li.style.transition = 'border-color 0.15s ease, background-color 0.15s ease';
+
+      const connected = Boolean(peer && peer.url === nodeUrl);
+      if (connected) {
+        li.style.borderColor = '#16a34a';
+        li.style.backgroundColor = 'rgba(22, 163, 74, 0.07)';
+      }
+      if (peer && peer.url) {
+        li.setAttribute('role', 'button');
+        li.tabIndex = 0;
+        li.setAttribute('aria-label', 'Connect to ' + peer.url);
+        const selectPeer = () => connectToBackbone(peer.url);
+        li.addEventListener('click', selectPeer);
+        li.addEventListener('keydown', event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            selectPeer();
+          }
+        });
+        li.addEventListener('mouseenter', () => {
+          if (!connected) li.style.backgroundColor = 'rgba(148, 163, 184, 0.08)';
+        });
+        li.addEventListener('mouseleave', () => {
+          if (!connected) li.style.backgroundColor = 'transparent';
+        });
+      }
+
+      const address = document.createElement('span');
+      address.textContent = String(peer && peer.url || peer && peer.nodeId || 'Federation backbone');
+      address.style.overflowWrap = 'anywhere';
+
+      const state = document.createElement('span');
+      state.dataset.nodeStatus = 'true';
+      state.textContent = connected ? 'Connected' : 'Disconnected';
+      state.style.whiteSpace = 'nowrap';
+      state.style.fontWeight = '600';
+      state.style.color = connected ? '#16a34a' : '#9ca3af';
+
+      li.append(address, state);
+      peersListEl.appendChild(li);
+    });
+  }
+
   async function refreshNetworkInfo() {
     const statusEl = document.getElementById('netStatusText');
     const nodeEl = document.getElementById('netNodeText');
     const lenEl = document.getElementById('netChainLength');
     const lastEl = document.getElementById('netLastBlock');
-    const countEl = document.getElementById('netPeersCount');
-    const peersListEl = document.getElementById('netPeersList');
 
     statusEl.textContent = 'Checking network...';
     try {
@@ -2703,98 +2773,35 @@ SOFTWARE.</pre>
           url: nodeUrl,
           lastSeenAt: Date.now()
         });
-
-        try {
-          await discoverAndSaveFederationBackbones(nodeUrl);
-        } catch (_) {
-          // Keep the health status and existing IndexedDB records if signaling discovery fails.
-        }
       }
-      const backboneRecords = await WalletStore.backbones.list();
 
       statusEl.textContent = health && health.ready ? 'Network online' : 'Initializing';
       nodeEl.textContent = nodeUrl;
       lenEl.textContent = String(typeof chainData.length === 'number' ? chainData.length : 0);
       lastEl.textContent = chainData.lastBlockHash ? `${String(chainData.lastBlockHash).slice(0, 16)}...` : '—';
 
-      const peers = Array.isArray(backboneRecords) ? backboneRecords.slice() : [];
-      peers.sort((a, b) => {
-        const aConnected = a && a.url === nodeUrl;
-        const bConnected = b && b.url === nodeUrl;
-        return Number(bConnected) - Number(aConnected);
-      });
+      // Show IndexedDB records immediately; signaling discovery must not block Network.
+      renderBackboneList(nodeUrl, await WalletStore.backbones.list());
 
-      countEl.textContent = String(peers.length);
-      peersListEl.textContent = '';
-      if (!peers.length) {
-        const li = document.createElement('li');
-        li.textContent = 'No known federation backbones';
-        peersListEl.appendChild(li);
-        return;
+      if (health && health.ready) {
+        // The successful signaling handshake already carries msg.list; persist that list directly.
+        discoverAndSaveFederationBackbones(nodeUrl).then(async () => {
+          renderBackboneList(nodeUrl, await WalletStore.backbones.list());
+        }).catch(() => {
+          // Keep the records already rendered from IndexedDB.
+        });
       }
-
-      peers.forEach(peer => {
-        const li = document.createElement('li');
-        li.className = 'mono';
-        li.style.display = 'flex';
-        li.style.alignItems = 'center';
-        li.style.justifyContent = 'space-between';
-        li.style.gap = '10px';
-        li.style.padding = '8px 10px';
-        li.style.border = '1px solid transparent';
-        li.style.borderRadius = '8px';
-        li.style.cursor = peer && peer.url ? 'pointer' : 'default';
-        li.style.transition = 'border-color 0.15s ease, background-color 0.15s ease';
-
-        const connected = Boolean(peer && peer.url === nodeUrl);
-        if (connected) {
-          li.style.borderColor = '#16a34a';
-          li.style.backgroundColor = 'rgba(22, 163, 74, 0.07)';
-        }
-        if (peer && peer.url) {
-          li.setAttribute('role', 'button');
-          li.tabIndex = 0;
-          li.setAttribute('aria-label', 'Connect to ' + peer.url);
-          const selectPeer = () => connectToBackbone(peer.url);
-          li.addEventListener('click', selectPeer);
-          li.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              selectPeer();
-            }
-          });
-          li.addEventListener('mouseenter', () => {
-            if (!connected) li.style.backgroundColor = 'rgba(148, 163, 184, 0.08)';
-          });
-          li.addEventListener('mouseleave', () => {
-            if (!connected) li.style.backgroundColor = 'transparent';
-          });
-        }
-
-        const address = document.createElement('span');
-        address.textContent = String(peer && peer.url || peer && peer.nodeId || 'Federation backbone');
-        address.style.overflowWrap = 'anywhere';
-
-        const state = document.createElement('span');
-        state.dataset.nodeStatus = 'true';
-        state.textContent = connected ? 'Connected' : 'Disconnected';
-        state.style.whiteSpace = 'nowrap';
-        state.style.fontWeight = '600';
-        state.style.color = connected ? '#16a34a' : '#9ca3af';
-
-        li.append(address, state);
-        peersListEl.appendChild(li);
-      });
     } catch (_) {
       statusEl.textContent = 'Network unavailable';
       nodeEl.textContent = '—';
       lenEl.textContent = '—';
       lastEl.textContent = '—';
-      countEl.textContent = '0';
-      peersListEl.textContent = '';
+      // Preserve previously stored peers if the node status request fails.
+      try {
+        renderBackboneList(WalletStore.getActiveNodeUrl(), await WalletStore.backbones.list());
+      } catch (_) {}
     }
   }
-
   document.getElementById('btnRefreshNet').addEventListener('click', refreshNetworkInfo);
 
   /**
