@@ -2203,7 +2203,7 @@ _pruneIncomingChunks(remoteId = null) {
         async function resolveHealthyNode(preferredNode) {
             const candidates = []
             const pushCandidate = (url) => {
-                const clean = String(url || '').trim().replace(/\\/+$/, '')
+                const clean = String(url || '').trim().replace(/\/+$/, '')
                 if (clean && !candidates.includes(clean)) candidates.push(clean)
             }
 
