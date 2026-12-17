@@ -938,7 +938,8 @@ function broadcastSessionState(type, identityId) {
             return DEFAULT_BACKBONE_URL
         }
 
-        return storedBackbones[0].url
+        const randomIndex = Math.floor(Math.random() * storedBackbones.length)
+        return storedBackbones[randomIndex].url
     }
 
     /**
