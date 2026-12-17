@@ -862,16 +862,25 @@ function broadcastSessionState(type, identityId) {
     }
 
     /**
-     * Probe one node health endpoint with a bounded request timeout.
+     * Probe one node health endpoint.
+     * Automatic discovery may use a bounded timeout; manual node selection waits
+     * until the request succeeds or the browser reports a real network failure.
      * @param {*} base - Node base URL.
-     * @param {*} timeoutMs - Maximum probe duration.
+     * @param {*} timeoutMs - Optional timeout in milliseconds; zero disables it.
      */
-    async function probeNodeHealth(base, timeoutMs) {
-        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
-        const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
+    async function probeNodeHealth(base, timeoutMs = 0) {
+        const controller = timeoutMs > 0 && typeof AbortController !== 'undefined'
+            ? new AbortController()
+            : null
+        const timer = controller
+            ? setTimeout(() => controller.abort(), timeoutMs)
+            : null
         try {
-            const res = await fetch(`${base}/health`, controller ? { signal: controller.signal } : undefined)
-            if (!res.ok) throw new Error('unhealthy')
+            const res = await fetch(
+                `${base}/health`,
+                controller ? { signal: controller.signal } : undefined
+            )
+            if (!res.ok) throw new Error(`health_http_${res.status}`)
             const data = await res.json()
             if (data && data.ready) return base
             throw new Error('not_ready')
@@ -887,7 +896,7 @@ function broadcastSessionState(type, identityId) {
     async function resolveNodeUrl(preferredUrl = '') {
         if (activeNodeUrl) {
             try {
-                return await probeNodeHealth(activeNodeUrl, activeNodeUrl === DEFAULT_BACKBONE_URL ? 8000 : 5000)
+                return await probeNodeHealth(activeNodeUrl)
             } catch (_) {
                 activeNodeUrl = ''
             }
@@ -968,10 +977,7 @@ function broadcastSessionState(type, identityId) {
         }
 
         activeNodeUrl = ''
-        const selected = await probeNodeHealth(
-            candidate,
-            candidate === DEFAULT_BACKBONE_URL ? 8000 : 5000
-        )
+        const selected = await probeNodeHealth(candidate)
         activeNodeUrl = selected
         return selected
     }
