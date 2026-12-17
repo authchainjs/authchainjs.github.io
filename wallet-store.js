@@ -6,7 +6,7 @@
  */
 (function (root) {
     // Default bootstrap node for the AuthChainJS network.
-    const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
+    const DEFAULT_BACKBONE_URL = 'https://expert-orbit-p6x794pjj426jj5-3000.app.github.dev'
     const WALLET_KEY = 'authchain_wallet_v1'
     const TURN_CREDENTIALS_PREFIX = 'authchain_turn_credentials_v1:'
     const DB_NAME = 'authchain_messenger_db'
@@ -207,7 +207,15 @@ function broadcastSessionState(type, identityId) {
         try {
             const parsed = new URL(trimmed)
             if (parsed.username || parsed.password) return ''
-            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return ''
+
+            if (parsed.protocol === 'ws:') {
+                parsed.protocol = 'http:'
+            } else if (parsed.protocol === 'wss:') {
+                parsed.protocol = 'https:'
+            } else if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+                return ''
+            }
+
             if (typeof window !== 'undefined' && window.location && window.location.protocol === 'https:') {
                 if (parsed.protocol !== 'https:' && !isLoopbackHost(parsed.hostname)) {
                     return ''
@@ -890,8 +898,9 @@ function broadcastSessionState(type, identityId) {
     }
 
     /**
-     * Randomly order every known node for each initialization and try them sequentially.
-     * The default Render node remains a candidate and is not cached or automatically preferred.
+     * Resolve a node from IndexedDB, using the Codespaces bootstrap node only
+     * when no valid node URL is stored.
+     * Stored nodes and the bootstrap node use the same health-check path.
      */
     async function resolveNodeUrl(preferredUrl = '') {
         if (activeNodeUrl) {
@@ -902,28 +911,25 @@ function broadcastSessionState(type, identityId) {
             }
         }
 
-        const cleanPreferred = preferredUrl ? sanitizeNodeUrl(preferredUrl) : ''
+        const storedBackbones = await dbGetAll('backbones')
+        const storedCandidates = storedBackbones
+            .map(record => sanitizeNodeUrl(record && record.url))
+            .filter((url, index, list) => url && list.indexOf(url) === index)
+
         const candidates = []
-        const addCandidate = (raw) => {
-            const clean = sanitizeNodeUrl(raw)
+        const addCandidate = (url) => {
+            const clean = sanitizeNodeUrl(url)
             if (clean && !candidates.includes(clean)) candidates.push(clean)
         }
 
-        const storedBackbones = await dbGetAll('backbones')
-        storedBackbones.forEach(record => addCandidate(record && record.url))
-        if (cleanPreferred) addCandidate(cleanPreferred)
-
-        const defaultBackbone = sanitizeNodeUrl(DEFAULT_BACKBONE_URL)
-        addCandidate(defaultBackbone)
-
-        if (typeof window !== 'undefined' && window.location
-            && !window.location.hostname.endsWith('github.io')) {
-            addCandidate(window.location.origin)
-        }
-
-        for (let i = candidates.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1))
-            ;[candidates[i], candidates[j]] = [candidates[j], candidates[i]]
+        const cleanPreferred = preferredUrl ? sanitizeNodeUrl(preferredUrl) : ''
+        if (storedCandidates.length) {
+            if (cleanPreferred && storedCandidates.includes(cleanPreferred)) {
+                addCandidate(cleanPreferred)
+            }
+            storedCandidates.forEach(addCandidate)
+        } else {
+            addCandidate(DEFAULT_BACKBONE_URL)
         }
 
         if (!candidates.length) {
@@ -932,34 +938,12 @@ function broadcastSessionState(type, identityId) {
 
         for (const candidate of candidates) {
             try {
-                const selected = await probeNodeHealth(candidate, candidate === defaultBackbone ? 8000 : 5000)
-                let discovered = []
-                try {
-                    discovered = await discoverBackbones(selected)
-                } catch (_) {}
-
-                // If Render was the only known node, try its newly discovered peers in random order.
-                if (selected === defaultBackbone && discovered.length) {
-                    const discoveredCandidates = discovered
-                        .map(record => sanitizeNodeUrl(record && record.url))
-                        .filter((url, index, list) => url && list.indexOf(url) === index && url !== selected)
-                    for (let i = discoveredCandidates.length - 1; i > 0; i--) {
-                        const j = Math.floor(Math.random() * (i + 1))
-                        ;[discoveredCandidates[i], discoveredCandidates[j]] = [discoveredCandidates[j], discoveredCandidates[i]]
-                    }
-                    for (const discoveredCandidate of discoveredCandidates) {
-                        try {
-                            activeNodeUrl = await probeNodeHealth(discoveredCandidate, 5000)
-                            return activeNodeUrl
-                        } catch (_) {}
-                    }
-                }
-
-                activeNodeUrl = selected
-                return selected
+                activeNodeUrl = await probeNodeHealth(candidate, 8000)
+                return activeNodeUrl
             } catch (_) {}
         }
 
+        activeNodeUrl = ''
         throw new Error('No AuthChainJS backbone is currently available.')
     }
 
