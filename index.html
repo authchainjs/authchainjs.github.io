@@ -554,10 +554,6 @@
           <div class="net-value mono" id="netPeersCount">0</div>
           <ul id="netPeersList" class="net-peers-list"></ul>
         </div>
-        <div class="net-stat">
-          <div class="net-label">Known backbones</div>
-          <ul id="netBackbonesList" class="net-backbones-list"></ul>
-        </div>
         <section class="net-stat" aria-labelledby="turnTestTitle">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
             <h3 id="turnTestTitle" class="net-label" style="margin:0;">WebRTC STUN / TURN</h3>
@@ -2582,12 +2578,10 @@ SOFTWARE.</pre>
     const lastEl = document.getElementById('netLastBlock');
     const countEl = document.getElementById('netPeersCount');
     const peersListEl = document.getElementById('netPeersList');
-    const backbonesListEl = document.getElementById('netBackbonesList');
 
     statusEl.textContent = 'Checking network...';
     try {
       const nodeUrl = await WalletStore.resolveNodeUrl();
-      await renderKnownBackbones(nodeUrl);
       const [healthRes, peersRes, chainRes] = await Promise.all([
         fetch(`${nodeUrl}/health`),
         fetch(`${nodeUrl}/api/peers`),
@@ -2595,7 +2589,7 @@ SOFTWARE.</pre>
       ]);
       if (!healthRes.ok) throw new Error('Node unavailable');
       const health = await healthRes.json();
-      const peersData = peersRes.ok ? await peersRes.json() : { peers: [] };
+      const peersData = peersRes.ok ? await peersRes.json() : { inbound: [], outbound: [] };
       const chainData = chainRes.ok ? await chainRes.json() : { length: 0, lastBlockHash: '' };
 
       statusEl.textContent = health && health.ready ? 'Network online' : 'Initializing';
@@ -2607,11 +2601,14 @@ SOFTWARE.</pre>
       const outbound = Array.isArray(peersData.outbound) ? peersData.outbound : [];
       const peersById = new Map();
 
-      [...inbound, ...outbound].forEach((peer) => {
-        if (!peer || peer.connected !== true || peer.authenticated !== true) return;
+      [...inbound, ...outbound].forEach(peer => {
+        if (!peer || typeof peer !== 'object') return;
         const key = String(peer.nodeId || peer.url || '').trim();
         if (!key) return;
-        peersById.set(key, peer);
+        const existing = peersById.get(key);
+        const isConnected = peer.connected === true && peer.authenticated === true;
+        const wasConnected = existing && existing.connected === true && existing.authenticated === true;
+        if (!existing || (isConnected && !wasConnected)) peersById.set(key, peer);
       });
 
       const peers = Array.from(peersById.values());
@@ -2619,16 +2616,33 @@ SOFTWARE.</pre>
       peersListEl.textContent = '';
       if (!peers.length) {
         const li = document.createElement('li');
-        li.textContent = 'No authenticated federation peers connected';
+        li.textContent = 'No federation peers';
         peersListEl.appendChild(li);
-      } else {
-        peers.forEach((peer) => {
-          const li = document.createElement('li');
-          li.className = 'mono';
-          li.textContent = String(peer.url || peer.nodeId || 'Connected peer');
-          peersListEl.appendChild(li);
-        });
+        return;
       }
+
+      peers.forEach(peer => {
+        const li = document.createElement('li');
+        li.className = 'mono';
+        li.style.display = 'flex';
+        li.style.alignItems = 'center';
+        li.style.justifyContent = 'space-between';
+        li.style.gap = '10px';
+
+        const address = document.createElement('span');
+        address.textContent = String(peer.url || peer.nodeId || 'Federation peer');
+        address.style.overflowWrap = 'anywhere';
+
+        const connected = peer.connected === true && peer.authenticated === true;
+        const state = document.createElement('span');
+        state.textContent = connected ? 'Connected' : 'Disconnected';
+        state.style.whiteSpace = 'nowrap';
+        state.style.fontWeight = '600';
+        state.style.color = connected ? '#16a34a' : '#9ca3af';
+
+        li.append(address, state);
+        peersListEl.appendChild(li);
+      });
     } catch (_) {
       statusEl.textContent = 'Network unavailable';
       nodeEl.textContent = '—';
@@ -2636,60 +2650,7 @@ SOFTWARE.</pre>
       lastEl.textContent = '—';
       countEl.textContent = '0';
       peersListEl.textContent = '';
-      renderKnownBackbones('');
     }
-  }
-
-  /**
-   * Display the default backbone and saved federation peers without probing them.
-   * Only the node selected by resolveNodeUrl is marked as connected.
-   * @param {string} selectedUrl - HTTP base URL currently selected by the wallet.
-   */
-  async function renderKnownBackbones(selectedUrl) {
-    const list = document.getElementById('netBackbonesList');
-    if (!list) return;
-    list.textContent = '';
-
-    const defaultUrl = 'https://signaling-um.onrender.com';
-    const records = [{ url: defaultUrl, label: 'Render (default)' }];
-
-    try {
-      const saved = await WalletStore.backbones.list();
-      saved.forEach(record => {
-        const url = WalletStore.sanitizeNodeUrl(record && record.url);
-        if (!url || records.some(item => item.url === url)) return;
-        records.push({ url, label: 'Federated backbone' });
-      });
-    } catch (_) {}
-
-    const selected = WalletStore.sanitizeNodeUrl(selectedUrl);
-    if (selected && !records.some(item => item.url === selected)) {
-      records.push({ url: selected, label: 'Selected backbone' });
-    }
-
-    records.forEach(record => {
-      const item = document.createElement('li');
-      item.className = 'net-backbone-item';
-      if (selected && record.url === selected) item.classList.add('is-connected');
-
-      const name = document.createElement('span');
-      name.className = 'net-backbone-name';
-      name.textContent = record.label;
-      item.appendChild(name);
-
-      if (selected && record.url === selected) {
-        const status = document.createElement('small');
-        status.className = 'net-backbone-status';
-        status.textContent = 'connected';
-        item.appendChild(status);
-      }
-
-      const address = document.createElement('span');
-      address.className = 'net-backbone-url mono';
-      address.textContent = record.url.replace(/^https:/, 'wss:') + '/signaling';
-      item.appendChild(address);
-      list.appendChild(item);
-    });
   }
 
   document.getElementById('btnRefreshNet').addEventListener('click', refreshNetworkInfo);
