@@ -62,7 +62,12 @@ function broadcastSessionState(type, identityId) {
         const store = getLocalStorageApi()
         if (!store) return ''
         try {
-            return sanitizeNodeUrl(store.getItem(ACTIVE_NODE_KEY) || '')
+            const savedUrl = sanitizeNodeUrl(store.getItem(ACTIVE_NODE_KEY) || '')
+            if (savedUrl === 'https://signaling-um.onrender.com') {
+                store.setItem(ACTIVE_NODE_KEY, DEFAULT_BACKBONE_URL)
+                return DEFAULT_BACKBONE_URL
+            }
+            return savedUrl
         } catch (_) {
             return ''
         }
