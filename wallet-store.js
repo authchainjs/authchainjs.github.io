@@ -963,7 +963,20 @@ async function probeNodeHealth(base, timeoutMs) {
         const inbound = Array.isArray(data.inbound) ? data.inbound : []
         const outbound = Array.isArray(data.outbound) ? data.outbound : []
         const saved = []
+        const selfNodeId = typeof data.selfNodeId === 'string' ? data.selfNodeId.trim().toLowerCase() : ''
         const seen = new Set()
+
+        // Persist the node being queried as well, including the hardcoded bootstrap node.
+        if (selfNodeId) {
+            const selfRecord = {
+                nodeId: selfNodeId,
+                url: base,
+                lastSeen: Date.now()
+            }
+            await dbPut('backbones', selfRecord)
+            saved.push(selfRecord)
+            seen.add(selfNodeId)
+        }
 
         for (const peer of [...inbound, ...outbound]) {
             if (!peer || peer.connected !== true || peer.authenticated !== true) continue
