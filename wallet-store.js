@@ -1285,34 +1285,22 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
             const req = idb.open(DB_NAME, DB_VERSION)
             req.onupgradeneeded = (ev) => {
                 const db = ev.target.result
-                const tx = ev.target.transaction
-                if (!db.objectStoreNames.contains('outbox')) {
-                    const outbox = db.createObjectStore('outbox', { keyPath: 'msgId' })
-                    outbox.createIndex('toId', 'toId', { unique: false })
-                }
-                const msgs = !db.objectStoreNames.contains('messages')
-                    ? db.createObjectStore('messages', { keyPath: 'msgId' })
-                    : tx.objectStore('messages')
-                if (!msgs.indexNames.contains('peerId')) {
-                    msgs.createIndex('peerId', 'peerId', { unique: false })
-                }
-                if (!msgs.indexNames.contains('peerCreated')) {
-                    msgs.createIndex('peerCreated', ['peerId', 'createdAt'], { unique: false })
-                }
-                if (!db.objectStoreNames.contains('session')) {
-                    db.createObjectStore('session', { keyPath: 'id' })
-                }
-                if (!db.objectStoreNames.contains('wallet_qr')) {
-                    db.createObjectStore('wallet_qr', { keyPath: 'identityId' })
-                }
-                if (!db.objectStoreNames.contains('media_chunks')) {
-                    const chunks = db.createObjectStore('media_chunks', { keyPath: 'chunkId' })
-                    chunks.createIndex('transferId', 'transferId', { unique: false })
-                    chunks.createIndex('peerId', 'peerId', { unique: false })
-                }
-                if (!db.objectStoreNames.contains('backbones')) {
-                    db.createObjectStore('backbones', { keyPath: 'nodeId' })
-                }
+
+                const outbox = db.createObjectStore('outbox', { keyPath: 'msgId' })
+                outbox.createIndex('toId', 'toId', { unique: false })
+
+                const messages = db.createObjectStore('messages', { keyPath: 'msgId' })
+                messages.createIndex('peerId', 'peerId', { unique: false })
+                messages.createIndex('peerCreated', ['peerId', 'createdAt'], { unique: false })
+
+                db.createObjectStore('session', { keyPath: 'id' })
+                db.createObjectStore('wallet_qr', { keyPath: 'identityId' })
+
+                const mediaChunks = db.createObjectStore('media_chunks', { keyPath: 'chunkId' })
+                mediaChunks.createIndex('transferId', 'transferId', { unique: false })
+                mediaChunks.createIndex('peerId', 'peerId', { unique: false })
+
+                db.createObjectStore('backbones', { keyPath: 'nodeId' })
             }
             req.onsuccess = () => {
                 const db = req.result
