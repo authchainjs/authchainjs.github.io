@@ -931,49 +931,14 @@ function broadcastSessionState(type, identityId) {
      * when no valid node URL is stored.
      * Stored nodes and the bootstrap node use the same health-check path.
      */
-    async function resolveNodeUrl(preferredUrl = '') {
-        if (activeNodeUrl) {
-            try {
-                return await probeNodeHealth(activeNodeUrl)
-            } catch (_) {
-                activeNodeUrl = ''
-            }
-        }
-
+    async function resolveNodeUrl() {
         const storedBackbones = await dbGetAll('backbones')
-        const storedCandidates = storedBackbones
-            .map(record => sanitizeNodeUrl(record && record.url))
-            .filter((url, index, list) => url && list.indexOf(url) === index)
 
-        const candidates = []
-        const addCandidate = (url) => {
-            const clean = sanitizeNodeUrl(url)
-            if (clean && !candidates.includes(clean)) candidates.push(clean)
+        if (!storedBackbones.length) {
+            return DEFAULT_BACKBONE_URL
         }
 
-        const cleanPreferred = preferredUrl ? sanitizeNodeUrl(preferredUrl) : ''
-        if (storedCandidates.length) {
-            if (cleanPreferred && storedCandidates.includes(cleanPreferred)) {
-                addCandidate(cleanPreferred)
-            }
-            storedCandidates.forEach(addCandidate)
-        } else {
-            addCandidate(DEFAULT_BACKBONE_URL)
-        }
-
-        if (!candidates.length) {
-            throw new Error('No AuthChainJS node is currently available.')
-        }
-
-        for (const candidate of candidates) {
-            try {
-                activeNodeUrl = await probeNodeHealth(candidate, 8000)
-                return activeNodeUrl
-            } catch (_) {}
-        }
-
-        activeNodeUrl = ''
-        throw new Error('No AuthChainJS backbone is currently available.')
+        return storedBackbones[0].url
     }
 
     /**
