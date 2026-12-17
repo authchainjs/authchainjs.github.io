@@ -2433,42 +2433,12 @@ const drawFinder = (r0, c0) => {
          * @property {(record: object) => Promise<object>} save - Save or update a federation backbone.
          */
         backbones: {
-            list: async () => {
-                const db = await openDb()
-                const storeName = db.objectStoreNames.contains('backbones') ? 'backbones' : 'session'
-                const records = await dbGetAll(storeName)
-                return records
-                    .filter(record => storeName === 'backbones' || record && record._type === 'federation_backbone')
-                    .map(record => {
-                        const url = sanitizeNodeUrl(record && record.url)
-                        return url ? { ...record, url } : null
-                    })
-                    .filter(Boolean)
-            },
+            list: async () => dbGetAll('backbones'),
             save: async (record) => {
                 if (!record || typeof record !== 'object' || Array.isArray(record)) {
                     throw new Error('Invalid AuthChainJS backbone record.')
                 }
-                const url = sanitizeNodeUrl(record.url)
-                if (!url) {
-                    throw new Error('Invalid AuthChainJS backbone URL.')
-                }
-
-                const db = await openDb()
-                if (db.objectStoreNames.contains('backbones')) {
-                    return dbPut('backbones', { ...record, url })
-                }
-
-                // Older version-1 wallets may not have the backbones store.
-                // Keep the same database version and use namespaced records in the existing session store.
-                const nodeId = String(record.nodeId || url)
-                return dbPut('session', {
-                    ...record,
-                    id: `federation_backbone:${nodeId}`,
-                    _type: 'federation_backbone',
-                    nodeId,
-                    url
-                })
+                return dbPut('backbones', record)
             }
         },
         /**
