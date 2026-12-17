@@ -2573,8 +2573,7 @@ SOFTWARE.</pre>
    */
   let networkSwitchInProgress = false;
 
-  async function discoverAndSaveFederationBackbones() {
-    const nodeUrl = await WalletStore.resolveNodeUrl();
+  async function discoverAndSaveFederationBackbones(nodeUrl) {
     const response = await fetch(`${nodeUrl}/api/peers`);
     if (!response.ok) {
       throw new Error(`Could not retrieve the peer list (HTTP ${response.status}).`);
@@ -2767,7 +2766,7 @@ SOFTWARE.</pre>
 
       if (health && health.ready) {
         // The successful signaling handshake already carries msg.list; persist that list directly.
-        discoverAndSaveFederationBackbones().then(async () => {
+        discoverAndSaveFederationBackbones(nodeUrl).then(async () => {
           renderBackboneList(nodeUrl, await WalletStore.backbones.list());
         }).catch(() => {
           // Keep the records already rendered from IndexedDB.
