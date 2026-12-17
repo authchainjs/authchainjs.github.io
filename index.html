@@ -2655,7 +2655,7 @@ SOFTWARE.</pre>
       const previousNode = WalletStore.getActiveNodeUrl();
       if (previousNode) {
         await refreshNetworkInfo();
-        statusEl.textContent = 'Connection failed: ' + failure + ' Previous backend remains active.';
+        statusEl.textContent = 'Connection failed: ' + failure + ' Previous backend selection was retained.';
         nodeEl.textContent = previousNode;
       } else {
         statusEl.textContent = 'Connection failed: ' + failure;
