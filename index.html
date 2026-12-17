@@ -2573,59 +2573,50 @@ SOFTWARE.</pre>
    */
   let networkSwitchInProgress = false;
 
-  async function discoverAndSaveFederationBackbones(nodeUrl) {
-    const client = new AuthChainClient({
-      serverUrl: nodeUrl,
-      wsUrl: nodeUrl.replace(/^http/i, 'ws') + '/signaling'
-    });
+  async function discoverAndSaveFederationBackbones(defaultNodeUrl) {
+    const sourceUrl = WalletStore.sanitizeNodeUrl(defaultNodeUrl);
+    if (!sourceUrl) throw new Error('Invalid default AuthChainJS node URL.');
 
-    try {
-      const connection = await client.connect();
-      const discovered = Array.isArray(connection && connection.backbones)
-        ? connection.backbones
-        : Array.isArray(client.backbones)
-          ? client.backbones
-          : [];
-      const existingRecords = await WalletStore.backbones.list();
-
-      for (const peer of discovered) {
-        const record = typeof peer === 'string' ? { url: peer } : peer;
-        if (!record || typeof record !== 'object') continue;
-
-        const url = WalletStore.sanitizeNodeUrl(record.url);
-        if (!url) continue;
-
-        const remoteNodeId = String(record.nodeId || record.id || url);
-        const existing = existingRecords.find(item =>
-          item.nodeId === remoteNodeId || item.url === url
-        );
-
-        await WalletStore.backbones.save({
-          ...(existing || {}),
-          ...record,
-          nodeId: String(existing && existing.nodeId || remoteNodeId),
-          url,
-          lastSeenAt: Date.now()
-        });
-
-        const savedIndex = existingRecords.findIndex(item =>
-          item.nodeId === remoteNodeId || item.url === url
-        );
-        const savedRecord = {
-          ...(existing || {}),
-          ...record,
-          nodeId: String(existing && existing.nodeId || remoteNodeId),
-          url,
-          lastSeenAt: Date.now()
-        };
-        if (savedIndex >= 0) existingRecords[savedIndex] = savedRecord;
-        else existingRecords.push(savedRecord);
-      }
-
-      return discovered.length;
-    } finally {
-      client.disconnect();
+    const response = await fetch(`${sourceUrl}/api/peers`);
+    if (!response.ok) {
+      throw new Error(`Could not retrieve the default node peer list (HTTP ${response.status}).`);
     }
+
+    const data = await response.json();
+    const discovered = Array.isArray(data && data.knownBackbones)
+      ? data.knownBackbones
+      : [];
+    const existingRecords = await WalletStore.backbones.list();
+
+    for (const peer of discovered) {
+      const record = typeof peer === 'string' ? { url: peer } : peer;
+      if (!record || typeof record !== 'object') continue;
+
+      const url = WalletStore.sanitizeNodeUrl(record.url);
+      if (!url) continue;
+
+      const remoteNodeId = String(record.nodeId || record.id || url);
+      const existing = existingRecords.find(item =>
+        item.nodeId === remoteNodeId || item.url === url
+      );
+      const savedRecord = {
+        ...(existing || {}),
+        ...record,
+        nodeId: String(existing && existing.nodeId || remoteNodeId),
+        url,
+        lastSeenAt: Date.now()
+      };
+
+      await WalletStore.backbones.save(savedRecord);
+
+      const savedIndex = existingRecords.findIndex(item =>
+        item.nodeId === remoteNodeId || item.url === url
+      );
+      if (savedIndex >= 0) existingRecords[savedIndex] = savedRecord;
+      else existingRecords.push(savedRecord);
+    }
+
+    return discovered.length;
   }
 
   async function connectToBackbone(url) {
@@ -2785,7 +2776,7 @@ SOFTWARE.</pre>
 
       if (health && health.ready) {
         // The successful signaling handshake already carries msg.list; persist that list directly.
-        discoverAndSaveFederationBackbones(nodeUrl).then(async () => {
+        discoverAndSaveFederationBackbones(WalletStore.DEFAULT_BACKBONE_URL).then(async () => {
           renderBackboneList(nodeUrl, await WalletStore.backbones.list());
         }).catch(() => {
           // Keep the records already rendered from IndexedDB.
