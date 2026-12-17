@@ -2082,7 +2082,6 @@ _pruneIncomingChunks(remoteId = null) {
         const state = {
             portalUrl: detectDefaultPortalUrl(),
             nodes: [DEFAULT_BACKBONE_URL],
-            activeNodeUrl: null,
             scopes: ['nickname', 'avatar', 'publicEmail', 'links', 'plugins'],
             storageKey: 'authchain_site_session_v1',
             session: null,
