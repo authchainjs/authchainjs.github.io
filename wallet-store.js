@@ -2440,8 +2440,23 @@ const drawFinder = (r0, c0) => {
          * @property {(record: object) => Promise<object>} save - Save or update a federation backbone.
          */
         backbones: {
-            list: () => dbGetAll('backbones'),
-            save: (record) => dbPut('backbones', record)
+            list: async () => {
+                const records = await dbGetAll('backbones')
+                return records.map(record => {
+                    const url = sanitizeNodeUrl(record && record.url)
+                    return url ? { ...record, url } : null
+                }).filter(Boolean)
+            },
+            save: (record) => {
+                if (!record || typeof record !== 'object' || Array.isArray(record)) {
+                    return Promise.reject(new Error('Invalid AuthChainJS backbone record.'))
+                }
+                const url = sanitizeNodeUrl(record.url)
+                if (!url) {
+                    return Promise.reject(new Error('Invalid AuthChainJS backbone URL.'))
+                }
+                return dbPut('backbones', { ...record, url })
+            }
         },
         /**
          * @namespace WalletStore.outbox
