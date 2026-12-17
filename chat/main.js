@@ -83,7 +83,7 @@ if (typeof WalletStore !== 'undefined' && typeof WalletStore.onActiveNodeChange 
     if (!url || !state.keyBundle || state.isManuallyLocked || state.sessionSupersededByOtherTab) return;
     if (state.activeNodeUrl === url) return;
     enterMessengerWithBundle(state.keyBundle).catch(error => {
-      setToast(error && error.message ? error.message : 'Could not switch the messenger to the selected node.', 'error');
+      setToast(error && error.message ? error.message : 'Could not switch the messenger to the selected node.');
     });
   });
 }
