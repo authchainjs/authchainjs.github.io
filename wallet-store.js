@@ -983,8 +983,8 @@ async function probeNodeHealth(base, timeoutMs) {
     }
 
     /**
-     * Resolve one healthy backbone: randomly try saved federation peers, then use the Render seed.
-     * The in-memory cache keeps one selected node per page load; a reload selects again.
+     * Resolve a healthy backbone by randomly trying saved federation peers first.
+     * The Render node is used only as the bootstrap/fallback node.
      */
     async function resolveNodeUrl(preferredUrl = '', { forceRefresh = false } = {}) {
         const cleanPreferred = preferredUrl ? sanitizeNodeUrl(preferredUrl) : ''
@@ -999,21 +999,15 @@ async function probeNodeHealth(base, timeoutMs) {
             if (clean && !candidates.includes(clean)) candidates.push(clean)
         }
 
-        if (cleanPreferred) addCandidate(cleanPreferred)
-
-        let storedBackbones = []
-        try {
-            storedBackbones = await dbGetAll('backbones')
-        } catch (_) {}
-
-        if (storedBackbones.length) {
-            const shuffled = storedBackbones.slice()
-            for (let i = shuffled.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1))
-                ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
-            }
-            shuffled.forEach(record => addCandidate(record && record.url))
+        const storedBackbones = await dbGetAll('backbones')
+        const shuffled = storedBackbones.slice()
+        for (let i = shuffled.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1))
+            ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
         }
+        shuffled.forEach(record => addCandidate(record && record.url))
+
+        if (cleanPreferred) addCandidate(cleanPreferred)
 
         const defaultBackbone = sanitizeNodeUrl(DEFAULT_BACKBONE_URL)
         addCandidate(defaultBackbone)
@@ -1039,10 +1033,30 @@ async function probeNodeHealth(base, timeoutMs) {
             throw new Error('No AuthChainJS backbone is currently available.')
         }
 
-        writeCachedHealthyNode(selected)
+        let discovered = []
         try {
-            await discoverBackbones(selected)
+            discovered = await discoverBackbones(selected)
         } catch (_) {}
+
+        // On a clean first install, Render bootstraps discovery. If it reveals
+        // federation peers, immediately prefer one of those peers for this session.
+        if (selected === defaultBackbone && discovered.length) {
+            const discoveredCandidates = discovered
+                .map(record => sanitizeNodeUrl(record && record.url))
+                .filter((url, index, list) => url && list.indexOf(url) === index)
+            for (let i = discoveredCandidates.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1))
+                ;[discoveredCandidates[i], discoveredCandidates[j]] = [discoveredCandidates[j], discoveredCandidates[i]]
+            }
+            for (const candidate of discoveredCandidates) {
+                try {
+                    selected = await probeNodeHealth(candidate, 5000)
+                    break
+                } catch (_) {}
+            }
+        }
+
+        writeCachedHealthyNode(selected)
         return selected
     }
 
