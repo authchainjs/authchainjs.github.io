@@ -2575,6 +2575,61 @@ SOFTWARE.</pre>
    */
   let networkSwitchInProgress = false;
 
+  async function discoverAndSaveFederationBackbones(nodeUrl) {
+    const client = new AuthChainClient({
+      serverUrl: nodeUrl,
+      wsUrl: nodeUrl.replace(/^http/i, 'ws') + '/signaling'
+    });
+
+    try {
+      const connection = await client.connect();
+      const discovered = Array.isArray(connection && connection.backbones)
+        ? connection.backbones
+        : Array.isArray(client.backbones)
+          ? client.backbones
+          : [];
+      const existingRecords = await WalletStore.backbones.list();
+
+      for (const peer of discovered) {
+        const record = typeof peer === 'string' ? { url: peer } : peer;
+        if (!record || typeof record !== 'object') continue;
+
+        const url = WalletStore.sanitizeNodeUrl(record.url);
+        if (!url) continue;
+
+        const remoteNodeId = String(record.nodeId || record.id || url);
+        const existing = existingRecords.find(item =>
+          item.nodeId === remoteNodeId || item.url === url
+        );
+
+        await WalletStore.backbones.save({
+          ...(existing || {}),
+          ...record,
+          nodeId: String(existing && existing.nodeId || remoteNodeId),
+          url,
+          lastSeenAt: Date.now()
+        });
+
+        const savedIndex = existingRecords.findIndex(item =>
+          item.nodeId === remoteNodeId || item.url === url
+        );
+        const savedRecord = {
+          ...(existing || {}),
+          ...record,
+          nodeId: String(existing && existing.nodeId || remoteNodeId),
+          url,
+          lastSeenAt: Date.now()
+        };
+        if (savedIndex >= 0) existingRecords[savedIndex] = savedRecord;
+        else existingRecords.push(savedRecord);
+      }
+
+      return discovered.length;
+    } finally {
+      client.disconnect();
+    }
+  }
+
   async function connectToBackbone(url) {
     if (networkSwitchInProgress) return;
     networkSwitchInProgress = true;
@@ -2648,6 +2703,12 @@ SOFTWARE.</pre>
           url: nodeUrl,
           lastSeenAt: Date.now()
         });
+
+        try {
+          await discoverAndSaveFederationBackbones(nodeUrl);
+        } catch (_) {
+          // Keep the health status and existing IndexedDB records if signaling discovery fails.
+        }
       }
       const backboneRecords = await WalletStore.backbones.list();
 
