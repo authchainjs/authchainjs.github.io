@@ -125,6 +125,11 @@ function broadcastSessionState(type, identityId) {
     async function clearStorage() {
         const storage = getLocalStorageApi()
         if (storage) storage.clear()
+        activeNodeUrl = ''
+        if (NODE_CHANGE_CHANNEL) {
+            NODE_CHANGE_CHANNEL.postMessage({ url: '' })
+        }
+        notifyActiveNodeChange('')
 
         const idb = getIndexedDbApi()
         if (!idb) return
@@ -990,9 +995,10 @@ function broadcastSessionState(type, identityId) {
 
     /**
      * Switch the wallet's active backend to the exact node selected by the user.
-     * The previous HTTP backend selection is cleared before the new node is probed.
+     * Optional verification runs before the new selection is persisted.
      * @param {string} rawUrl - Selected node URL.
-     * @returns {Promise<string>} The selected node URL after a successful health check.
+     * @param {Function|null} verifyConnection - Optional signaling verification callback.
+     * @returns {Promise<string>} The selected node URL after successful verification.
      */
     async function connectNode(rawUrl, verifyConnection = null) {
         const candidate = sanitizeNodeUrl(rawUrl)
