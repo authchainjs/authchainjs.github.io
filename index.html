@@ -2631,14 +2631,25 @@ SOFTWARE.</pre>
     statusEl.textContent = 'Checking network...';
     try {
       const nodeUrl = await WalletStore.resolveNodeUrl();
-      const [healthRes, chainRes, backboneRecords] = await Promise.all([
+      const [healthRes, chainRes] = await Promise.all([
         fetch(`${nodeUrl}/health`),
-        fetch(`${nodeUrl}/api/chain`),
-        WalletStore.backbones.list()
+        fetch(`${nodeUrl}/api/chain`)
       ]);
       if (!healthRes.ok) throw new Error('Node unavailable');
       const health = await healthRes.json();
       const chainData = chainRes.ok ? await chainRes.json() : { length: 0, lastBlockHash: '' };
+
+      if (health && health.ready) {
+        const knownBackbones = await WalletStore.backbones.list();
+        const knownActive = knownBackbones.find(peer => peer.url === nodeUrl);
+        await WalletStore.backbones.save({
+          ...(knownActive || {}),
+          nodeId: String(health.nodeId || (knownActive && knownActive.nodeId) || nodeUrl),
+          url: nodeUrl,
+          lastSeenAt: Date.now()
+        });
+      }
+      const backboneRecords = await WalletStore.backbones.list();
 
       statusEl.textContent = health && health.ready ? 'Network online' : 'Initializing';
       nodeEl.textContent = nodeUrl;
