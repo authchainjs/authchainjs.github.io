@@ -2592,9 +2592,13 @@ SOFTWARE.</pre>
 
     try {
       await WalletStore.connectNode(url);
+      statusEl.textContent = 'Connected — updating network information...';
+      nodeEl.textContent = WalletStore.getActiveNodeUrl() || url;
       await refreshNetworkInfo();
-    } catch (_) {
-      statusEl.textContent = 'Connection failed';
+    } catch (error) {
+      statusEl.textContent = 'Connection failed: ' + (
+        error && error.message ? error.message : 'The selected node could not be reached.'
+      );
       nodeEl.textContent = '—';
       lenEl.textContent = '—';
       lastEl.textContent = '—';
