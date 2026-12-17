@@ -2582,14 +2582,13 @@ SOFTWARE.</pre>
     statusEl.textContent = 'Checking network...';
     try {
       const nodeUrl = await WalletStore.resolveNodeUrl();
-      const [healthRes, peersRes, chainRes] = await Promise.all([
+      const [healthRes, chainRes, backboneRecords] = await Promise.all([
         fetch(`${nodeUrl}/health`),
-        fetch(`${nodeUrl}/api/peers`),
-        fetch(`${nodeUrl}/api/chain`)
+        fetch(`${nodeUrl}/api/chain`),
+        WalletStore.backbones.list()
       ]);
       if (!healthRes.ok) throw new Error('Node unavailable');
       const health = await healthRes.json();
-      const peersData = peersRes.ok ? await peersRes.json() : { inbound: [], outbound: [] };
       const chainData = chainRes.ok ? await chainRes.json() : { length: 0, lastBlockHash: '' };
 
       statusEl.textContent = health && health.ready ? 'Network online' : 'Initializing';
@@ -2597,26 +2596,18 @@ SOFTWARE.</pre>
       lenEl.textContent = String(typeof chainData.length === 'number' ? chainData.length : 0);
       lastEl.textContent = chainData.lastBlockHash ? `${String(chainData.lastBlockHash).slice(0, 16)}...` : '—';
 
-      const inbound = Array.isArray(peersData.inbound) ? peersData.inbound : [];
-      const outbound = Array.isArray(peersData.outbound) ? peersData.outbound : [];
-      const peersById = new Map();
-
-      [...inbound, ...outbound].forEach(peer => {
-        if (!peer || typeof peer !== 'object') return;
-        const key = String(peer.nodeId || peer.url || '').trim();
-        if (!key) return;
-        const existing = peersById.get(key);
-        const isConnected = peer.connected === true && peer.authenticated === true;
-        const wasConnected = existing && existing.connected === true && existing.authenticated === true;
-        if (!existing || (isConnected && !wasConnected)) peersById.set(key, peer);
+      const peers = Array.isArray(backboneRecords) ? backboneRecords.slice() : [];
+      peers.sort((a, b) => {
+        const aConnected = a && a.url === nodeUrl;
+        const bConnected = b && b.url === nodeUrl;
+        return Number(bConnected) - Number(aConnected);
       });
 
-      const peers = Array.from(peersById.values());
       countEl.textContent = String(peers.length);
       peersListEl.textContent = '';
       if (!peers.length) {
         const li = document.createElement('li');
-        li.textContent = 'No federation peers';
+        li.textContent = 'No known federation backbones';
         peersListEl.appendChild(li);
         return;
       }
@@ -2628,12 +2619,18 @@ SOFTWARE.</pre>
         li.style.alignItems = 'center';
         li.style.justifyContent = 'space-between';
         li.style.gap = '10px';
+        li.style.padding = '8px 10px';
+
+        const connected = Boolean(peer && peer.url === nodeUrl);
+        if (connected) {
+          li.style.border = '1px solid #16a34a';
+          li.style.borderRadius = '8px';
+        }
 
         const address = document.createElement('span');
-        address.textContent = String(peer.url || peer.nodeId || 'Federation peer');
+        address.textContent = String(peer && peer.url || peer && peer.nodeId || 'Federation backbone');
         address.style.overflowWrap = 'anywhere';
 
-        const connected = peer.connected === true && peer.authenticated === true;
         const state = document.createElement('span');
         state.textContent = connected ? 'Connected' : 'Disconnected';
         state.style.whiteSpace = 'nowrap';
