@@ -1252,7 +1252,9 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
                     chunks.createIndex('transferId', 'transferId', { unique: false })
                     chunks.createIndex('peerId', 'peerId', { unique: false })
                 }
-                db.createObjectStore('backbones', { keyPath: 'nodeId' })
+                if (!db.objectStoreNames.contains('backbones')) {
+                    db.createObjectStore('backbones', { keyPath: 'nodeId' })
+                }
             }
             req.onsuccess = () => {
                 const db = req.result
@@ -2441,21 +2443,41 @@ const drawFinder = (r0, c0) => {
          */
         backbones: {
             list: async () => {
-                const records = await dbGetAll('backbones')
-                return records.map(record => {
-                    const url = sanitizeNodeUrl(record && record.url)
-                    return url ? { ...record, url } : null
-                }).filter(Boolean)
+                const db = await openDb()
+                const storeName = db.objectStoreNames.contains('backbones') ? 'backbones' : 'session'
+                const records = await dbGetAll(storeName)
+                return records
+                    .filter(record => storeName === 'backbones' || record && record._type === 'federation_backbone')
+                    .map(record => {
+                        const url = sanitizeNodeUrl(record && record.url)
+                        return url ? { ...record, url } : null
+                    })
+                    .filter(Boolean)
             },
-            save: (record) => {
+            save: async (record) => {
                 if (!record || typeof record !== 'object' || Array.isArray(record)) {
-                    return Promise.reject(new Error('Invalid AuthChainJS backbone record.'))
+                    throw new Error('Invalid AuthChainJS backbone record.')
                 }
                 const url = sanitizeNodeUrl(record.url)
                 if (!url) {
-                    return Promise.reject(new Error('Invalid AuthChainJS backbone URL.'))
+                    throw new Error('Invalid AuthChainJS backbone URL.')
                 }
-                return dbPut('backbones', { ...record, url })
+
+                const db = await openDb()
+                if (db.objectStoreNames.contains('backbones')) {
+                    return dbPut('backbones', { ...record, url })
+                }
+
+                // Older version-1 wallets may not have the backbones store.
+                // Keep the same database version and use namespaced records in the existing session store.
+                const nodeId = String(record.nodeId || url)
+                return dbPut('session', {
+                    ...record,
+                    id: `federation_backbone:${nodeId}`,
+                    _type: 'federation_backbone',
+                    nodeId,
+                    url
+                })
             }
         },
         /**
