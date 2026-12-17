@@ -2574,7 +2574,7 @@ SOFTWARE.</pre>
   let networkSwitchInProgress = false;
 
   async function discoverAndSaveFederationBackbones(defaultNodeUrl) {
-    const sourceUrl = WalletStore.sanitizeNodeUrl(defaultNodeUrl);
+    const sourceUrl = defaultNodeUrl;
     if (!sourceUrl) throw new Error('Invalid default AuthChainJS node URL.');
 
     const response = await fetch(`${sourceUrl}/api/peers`);
