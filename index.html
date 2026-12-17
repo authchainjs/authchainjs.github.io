@@ -2637,7 +2637,14 @@ SOFTWARE.</pre>
     });
 
     try {
-      await WalletStore.connectNode(url);
+      await WalletStore.connectNode(url, async selectedUrl => {
+        const verifier = new AuthChainClient({ serverUrl: selectedUrl });
+        try {
+          await verifier.connect();
+        } finally {
+          verifier.disconnect();
+        }
+      });
       statusEl.textContent = 'Connected — updating network information...';
       nodeEl.textContent = WalletStore.getActiveNodeUrl() || url;
       await refreshNetworkInfo();
