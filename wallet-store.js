@@ -6,7 +6,7 @@
  */
 (function (root) {
     // Default bootstrap node for the AuthChainJS network.
-    const DEFAULT_BACKBONE_URL = 'https://expert-orbit-p6x794pjj426jj5-3000.app.github.dev'
+    const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
     const WALLET_KEY = 'authchain_wallet_v1'
     const TURN_CREDENTIALS_PREFIX = 'authchain_turn_credentials_v1:'
     const DB_NAME = 'authchain_messenger_db'
