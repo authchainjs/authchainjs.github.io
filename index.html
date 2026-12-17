@@ -2649,23 +2649,31 @@ SOFTWARE.</pre>
       nodeEl.textContent = WalletStore.getActiveNodeUrl() || url;
       await refreshNetworkInfo();
     } catch (error) {
-      statusEl.textContent = 'Connection failed: ' + (
-        error && error.message ? error.message : 'The selected node could not be reached.'
-      );
-      nodeEl.textContent = '—';
-      lenEl.textContent = '—';
-      lastEl.textContent = '—';
-      peersListEl.querySelectorAll('li').forEach(li => {
-        li.style.opacity = '1';
-        li.style.pointerEvents = 'auto';
-        li.style.borderColor = 'transparent';
-        li.style.backgroundColor = 'transparent';
-        const state = li.querySelector('[data-node-status]');
-        if (state) {
-          state.textContent = 'Disconnected';
-          state.style.color = '#9ca3af';
-        }
-      });
+      const failure = error && error.message
+        ? error.message
+        : 'The selected node could not be reached.';
+      const previousNode = WalletStore.getActiveNodeUrl();
+      if (previousNode) {
+        await refreshNetworkInfo();
+        statusEl.textContent = 'Connection failed: ' + failure + ' Previous backend remains active.';
+        nodeEl.textContent = previousNode;
+      } else {
+        statusEl.textContent = 'Connection failed: ' + failure;
+        nodeEl.textContent = '—';
+        lenEl.textContent = '—';
+        lastEl.textContent = '—';
+        peersListEl.querySelectorAll('li').forEach(li => {
+          li.style.opacity = '1';
+          li.style.pointerEvents = 'auto';
+          li.style.borderColor = 'transparent';
+          li.style.backgroundColor = 'transparent';
+          const state = li.querySelector('[data-node-status]');
+          if (state) {
+            state.textContent = 'Disconnected';
+            state.style.color = '#9ca3af';
+          }
+        });
+      }
     } finally {
       networkSwitchInProgress = false;
     }
