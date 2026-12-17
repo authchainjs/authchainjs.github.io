@@ -37,6 +37,7 @@ function broadcastSessionState(type, identityId) {
     let customLocalStorage = null
     let customIndexedDB = null
     let cachedDbPromise = null
+    let activeNodeUrl = ''
 
     /**
      * Return the currently configured localStorage implementation, if available.
@@ -884,6 +885,14 @@ function broadcastSessionState(type, identityId) {
      * The default Render node remains a candidate and is not cached or automatically preferred.
      */
     async function resolveNodeUrl(preferredUrl = '') {
+        if (activeNodeUrl) {
+            try {
+                return await probeNodeHealth(activeNodeUrl, activeNodeUrl === DEFAULT_BACKBONE_URL ? 8000 : 5000)
+            } catch (_) {
+                activeNodeUrl = ''
+            }
+        }
+
         const cleanPreferred = preferredUrl ? sanitizeNodeUrl(preferredUrl) : ''
         const candidates = []
         const addCandidate = (raw) => {
@@ -931,16 +940,48 @@ function broadcastSessionState(type, identityId) {
                     }
                     for (const discoveredCandidate of discoveredCandidates) {
                         try {
-                            return await probeNodeHealth(discoveredCandidate, 5000)
+                            activeNodeUrl = await probeNodeHealth(discoveredCandidate, 5000)
+                            return activeNodeUrl
                         } catch (_) {}
                     }
                 }
 
+                activeNodeUrl = selected
                 return selected
             } catch (_) {}
         }
 
         throw new Error('No AuthChainJS backbone is currently available.')
+    }
+
+    /**
+     * Switch the wallet's active backend to the exact node selected by the user.
+     * The previous HTTP backend selection is cleared before the new node is probed.
+     * @param {string} rawUrl - Selected node URL.
+     * @returns {Promise<string>} The selected node URL after a successful health check.
+     */
+    async function connectNode(rawUrl) {
+        const candidate = sanitizeNodeUrl(rawUrl)
+        if (!candidate) {
+            activeNodeUrl = ''
+            throw new Error('The selected AuthChainJS node URL is invalid.')
+        }
+
+        activeNodeUrl = ''
+        const selected = await probeNodeHealth(
+            candidate,
+            candidate === DEFAULT_BACKBONE_URL ? 8000 : 5000
+        )
+        activeNodeUrl = selected
+        return selected
+    }
+
+    /**
+     * Return the currently selected in-memory backend URL.
+     * @returns {string} Active node URL, or an empty string when disconnected.
+     */
+    function getActiveNodeUrl() {
+        return activeNodeUrl
     }
 
     /**
@@ -2372,6 +2413,8 @@ const drawFinder = (r0, c0) => {
         saveHostAuthorization,
         revokeHostAuthorization,
         resolveNodeUrl,
+        connectNode,
+        getActiveNodeUrl,
         filterProfileByScopes,
         buildSignedProfilePackage,
         resizeImageToDataUrl,
