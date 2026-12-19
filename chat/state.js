@@ -328,6 +328,23 @@ export function isSelfConversation(peerId = state.activePeerId) {
 }
 
 /**
+ * Normalize and sanitize a profile or contact links object, preserving extra social URLs.
+ * @param {*} rawLinks - Raw links object from a profile or wallet record.
+ * @returns {{website: string, github: string, social: string, socials: string[]}} Sanitized links object.
+ */
+export function sanitizeProfileLinks(rawLinks) {
+  const source = rawLinks && typeof rawLinks === 'object' && !Array.isArray(rawLinks) ? rawLinks : {};
+  return {
+    website: WalletStore.sanitizeHttpUrl(source.website || '', 256),
+    github: WalletStore.sanitizeHttpUrl(source.github || '', 256),
+    social: WalletStore.sanitizeHttpUrl(source.social || '', 256),
+    socials: Array.isArray(source.socials)
+      ? source.socials.slice(0, 20).map(url => WalletStore.sanitizeHttpUrl(url || '', 256)).filter(Boolean)
+      : []
+  };
+}
+
+/**
  * Ensure a peer has a contact record in the wallet and merge the supplied contact details.
  * @param {*} peerId - peerId value.
  * @param {*} extra - extra value.
@@ -339,7 +356,6 @@ export function ensureContactInWallet(peerId, extra = {}) {
   state.wallet = WalletStore.loadWallet();
   const idx = state.wallet.contacts.findIndex(c => c.id === normId);
   if (idx === -1) {
-    const rawLinks = extra.links && typeof extra.links === 'object' ? extra.links : {};
     state.wallet.contacts.push({
       id: normId,
       x: extra.x || '',
@@ -348,11 +364,7 @@ export function ensureContactInWallet(peerId, extra = {}) {
       avatar: WalletStore.sanitizeAvatarUrl(extra.avatar || ''),
       bio: WalletStore.cleanText(extra.bio || '', 300),
       publicEmail: WalletStore.cleanText(extra.publicEmail || '', 120),
-      links: {
-        website: WalletStore.sanitizeHttpUrl(rawLinks.website || '', 256),
-        github: WalletStore.sanitizeHttpUrl(rawLinks.github || '', 256),
-        social: WalletStore.sanitizeHttpUrl(rawLinks.social || '', 256)
-      },
+      links: sanitizeProfileLinks(extra.links),
       pinned: false,
       pinnedAt: 0,
       notes: '',
@@ -472,13 +484,7 @@ export async function applyPeerProfile(peerId, payload) {
   const hasEmail = Object.prototype.hasOwnProperty.call(rawProf, 'publicEmail');
   const publicEmail = hasEmail ? WalletStore.cleanText(rawProf.publicEmail || '', 120) : undefined;
   const hasLinks = Boolean(rawProf.links && typeof rawProf.links === 'object' && !Array.isArray(rawProf.links));
-  const links = hasLinks
-    ? {
-        website: WalletStore.sanitizeHttpUrl(rawProf.links.website || '', 256),
-        github: WalletStore.sanitizeHttpUrl(rawProf.links.github || '', 256),
-        social: WalletStore.sanitizeHttpUrl(rawProf.links.social || '', 256)
-      }
-    : undefined;
+  const links = hasLinks ? sanitizeProfileLinks(rawProf.links) : undefined;
 
   state.wallet = WalletStore.loadWallet();
   const idx = state.wallet.contacts.findIndex(c => c.id === normId);
@@ -503,6 +509,9 @@ export function syncCallButtons() {
   const disabled = isSelfConversation() || !contact || contact.status !== 'accepted' || Boolean(state.voiceCall);
   document.getElementById('btnVoiceCall').disabled = disabled;
   document.getElementById('btnVideoCall').disabled = disabled;
+  document.querySelectorAll('.wa-call-callback-btn').forEach((btn) => {
+    btn.disabled = disabled;
+  });
 }
 
 /**
@@ -825,6 +834,113 @@ export function openOverlay(card, { onClose = null } = {}) {
   card.classList.add('wa-modal');
   overlay.appendChild(card);
   document.body.appendChild(overlay);
+}
+
+let activeConfirmCancel = null;
+
+/**
+ * Display a stacked in-app confirmation dialog instead of window.confirm (which is blocked in cross-origin iframes).
+ * @param {object} [options] - Dialog configuration.
+ * @param {string} [options.title='Confirm action'] - Dialog heading text.
+ * @param {string} [options.message=''] - Explanatory confirmation prompt.
+ * @param {string} [options.confirmLabel='Confirm'] - Confirm button label.
+ * @param {string} [options.cancelLabel='Cancel'] - Cancel button label.
+ * @param {boolean} [options.danger=false] - Whether to emphasize the confirm button as destructive.
+ * @returns {Promise<boolean>} Resolves to true when confirmed, false when cancelled.
+ */
+export function openConfirmDialog({
+  title = 'Confirm action',
+  message = '',
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  danger = false
+} = {}) {
+  if (typeof activeConfirmCancel === 'function') {
+    const cancelPrev = activeConfirmCancel;
+    activeConfirmCancel = null;
+    try { cancelPrev(); } catch (_) {}
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const previousFocus = document.activeElement;
+
+    const overlay = document.createElement('div');
+    overlay.id = 'waConfirmOverlay';
+    overlay.className = 'wa-modal-overlay wa-confirm-overlay';
+
+    const card = document.createElement('div');
+    card.className = 'wa-modal wa-confirm-modal';
+    card.setAttribute('role', 'alertdialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-labelledby', 'waConfirmTitle');
+    card.setAttribute('aria-describedby', 'waConfirmMessage');
+
+    const titleEl = document.createElement('h3');
+    titleEl.id = 'waConfirmTitle';
+    titleEl.className = 'wa-confirm-title';
+    titleEl.textContent = title;
+    card.appendChild(titleEl);
+
+    const messageEl = document.createElement('p');
+    messageEl.id = 'waConfirmMessage';
+    messageEl.className = 'wa-confirm-message';
+    messageEl.textContent = message;
+    card.appendChild(messageEl);
+
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'wa-info-danger-actions';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'wa-modal-btn';
+    cancelBtn.textContent = cancelLabel;
+
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = danger ? 'wa-modal-btn danger' : 'wa-modal-btn';
+    confirmBtn.textContent = confirmLabel;
+
+    actionsRow.appendChild(cancelBtn);
+    actionsRow.appendChild(confirmBtn);
+    card.appendChild(actionsRow);
+    overlay.appendChild(card);
+
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        finish(false);
+      }
+    };
+
+    const finish = (confirmed) => {
+      if (settled) return;
+      settled = true;
+      document.removeEventListener('keydown', onKeyDown, true);
+      overlay.remove();
+      if (activeConfirmCancel === cancelSelf) {
+        activeConfirmCancel = null;
+      }
+      if (previousFocus && previousFocus.isConnected && typeof previousFocus.focus === 'function') {
+        try { previousFocus.focus(); } catch (_) {}
+      }
+      resolve(Boolean(confirmed));
+    };
+
+    const cancelSelf = () => finish(false);
+    activeConfirmCancel = cancelSelf;
+
+    cancelBtn.addEventListener('click', () => finish(false));
+    confirmBtn.addEventListener('click', () => finish(true));
+    overlay.addEventListener('click', (event) => {
+      if (event.target === overlay) finish(false);
+    });
+    document.addEventListener('keydown', onKeyDown, true);
+
+    document.body.appendChild(overlay);
+    cancelBtn.focus();
+  });
 }
 
 /**

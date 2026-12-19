@@ -27,6 +27,7 @@ import {
   setMessagePinned,
   reclaimSessionInThisTab,
   scheduleReconnect,
+  switchActiveNode,
   syncContactsPresence
 } from './network.js';
 import {
@@ -79,10 +80,18 @@ import {
 } from './ui.js';
 
 if (typeof WalletStore !== 'undefined' && typeof WalletStore.onActiveNodeChange === 'function') {
-  WalletStore.onActiveNodeChange(({ url }) => {
-    if (!url || !state.keyBundle || state.isManuallyLocked || state.sessionSupersededByOtherTab) return;
-    if (state.activeNodeUrl === url) return;
-    enterMessengerWithBundle(state.keyBundle).catch(error => {
+  WalletStore.onActiveNodeChange(({ url, source }) => {
+    if (source !== 'remote') return;
+    if (!url) {
+      switchActiveNode('').catch(() => {});
+      return;
+    }
+    if (!state.keyBundle || state.isManuallyLocked || state.sessionSupersededByOtherTab) {
+      state.activeNodeUrl = url;
+      return;
+    }
+    if (state.activeNodeUrl === url && state.client && state.client.isConnected()) return;
+    switchActiveNode(url).catch(error => {
       setToast(error && error.message ? error.message : 'Could not switch the messenger to the selected node.');
     });
   });
@@ -736,34 +745,36 @@ document.getElementById('btnBackToList').onclick = () => {
 document.getElementById('btnAcceptAdd').onclick = async () => {
   if (!state.pendingIncomingCall) return;
   const c = state.pendingIncomingCall;
+  state.pendingIncomingCall = null;
+  document.getElementById('incomingCallBanner').classList.add('hidden');
+  state.wallet = WalletStore.loadWallet();
   const idx = state.wallet.contacts.findIndex(x => x.id === c.id);
   const entry = { ...c, status: 'accepted', addedAt: new Date().toISOString() };
   if (idx >= 0) state.wallet.contacts[idx] = { ...state.wallet.contacts[idx], ...entry };
   else state.wallet.contacts.push(entry);
   WalletStore.saveWallet(state.wallet);
-  document.getElementById('incomingCallBanner').classList.add('hidden');
   if (state.client && state.client.isConnected()) {
     state.client.acceptCall(c.id, await buildOwnProfilePayload());
   } else {
     scheduleReconnect(true);
   }
   selectPeer(c.id);
-  state.pendingIncomingCall = null;
 };
 
 document.getElementById('btnRejectBlock').onclick = () => {
   if (!state.pendingIncomingCall) return;
   const c = state.pendingIncomingCall;
+  state.pendingIncomingCall = null;
+  document.getElementById('incomingCallBanner').classList.add('hidden');
+  state.wallet = WalletStore.loadWallet();
   const idx = state.wallet.contacts.findIndex(x => x.id === c.id);
   const entry = { ...c, status: 'blocked', addedAt: new Date().toISOString() };
   if (idx >= 0) state.wallet.contacts[idx] = { ...state.wallet.contacts[idx], ...entry };
   else state.wallet.contacts.push(entry);
   WalletStore.saveWallet(state.wallet);
-  document.getElementById('incomingCallBanner').classList.add('hidden');
   if (state.client && state.client.isConnected()) {
     state.client.rejectCall(c.id, 'blocked');
   }
-  state.pendingIncomingCall = null;
   renderContactsSidebar();
 };
 

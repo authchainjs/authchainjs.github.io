@@ -18,6 +18,7 @@ import {
   formatFileSize,
   formatShortTime,
   initialTargetId,
+  openConfirmDialog,
   openOverlay,
   resolvePeerPublicKey,
   setToast,
@@ -2344,9 +2345,21 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   const rawLinks = (contact && contact.links && typeof contact.links === 'object') ? contact.links : {};
   const profileLinks = [
     { label: 'Website', url: WalletStore.sanitizeHttpUrl(rawLinks.website || '', 256) },
-    { label: 'GitHub', url: WalletStore.sanitizeHttpUrl(rawLinks.github || '', 256) },
-    { label: 'Social', url: WalletStore.sanitizeHttpUrl(rawLinks.social || '', 256) }
-  ].filter(item => Boolean(item.url));
+    { label: 'GitHub', url: WalletStore.sanitizeHttpUrl(rawLinks.github || '', 256) }
+  ];
+  const socialUrls = [];
+  const pushSocial = (rawUrl) => {
+    const safeUrl = WalletStore.sanitizeHttpUrl(rawUrl || '', 256);
+    if (safeUrl && !socialUrls.includes(safeUrl)) socialUrls.push(safeUrl);
+  };
+  pushSocial(rawLinks.social);
+  if (Array.isArray(rawLinks.socials)) {
+    rawLinks.socials.slice(0, 20).forEach(pushSocial);
+  }
+  socialUrls.forEach((url, index) => {
+    profileLinks.push({ label: socialUrls.length === 1 ? 'Social' : `Social ${index + 1}`, url });
+  });
+  const validProfileLinks = profileLinks.filter(item => Boolean(item.url));
 
   const card = document.createElement('div');
   card.className = 'wa-contact-info-modal';
@@ -2446,7 +2459,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   iconRow.appendChild(shareBtn);
   card.appendChild(iconRow);
 
-  if (publicEmail || profileLinks.length > 0) {
+  if (publicEmail || validProfileLinks.length > 0) {
     const publicLabel = document.createElement('div');
     publicLabel.className = 'wa-info-label';
     publicLabel.textContent = 'Public profile';
@@ -2472,7 +2485,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
       publicCard.appendChild(emailBtn);
     }
 
-    profileLinks.forEach((item) => {
+    validProfileLinks.forEach((item) => {
       const linkRow = document.createElement('a');
       linkRow.className = 'wa-info-public-row is-link';
       linkRow.href = item.url;
@@ -2655,7 +2668,13 @@ const persistPrivateNote = () => {
   deleteBtn.className = 'wa-modal-btn danger';
   deleteBtn.textContent = 'Delete';
   deleteBtn.onclick = async () => {
-    const confirmed = window.confirm('Delete this contact and permanently remove its conversation, messages, call history, and related local data from this device?');
+    const confirmed = await openConfirmDialog({
+      title: 'Delete contact?',
+      message: 'Delete this contact and permanently remove its conversation, messages, call history, and related local data from this device?',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      danger: true
+    });
     if (!confirmed) return;
     deleteBtn.disabled = true;
     try {
@@ -2871,13 +2890,15 @@ export function openForwardMessagePicker(message) {
  * @param {*} blocked - blocked value.
  */
 export function setContactBlocked(peerId, blocked) {
-  ensureContactInWallet(peerId);
+  const normId = String(peerId || '').trim().toLowerCase();
+  if (!normId) return;
+  ensureContactInWallet(normId);
   state.wallet = WalletStore.loadWallet();
-  const c = state.wallet.contacts.find(x => x.id === peerId);
+  const c = state.wallet.contacts.find(x => x.id === normId);
   if (!c) return;
   c.status = blocked ? 'blocked' : 'accepted';
   WalletStore.saveWallet(state.wallet);
-  if (blocked && state.client) state.client.disconnectPeer(peerId);
+  if (blocked && state.client) state.client.disconnectPeer(normId);
   renderContactsSidebar();
   renderThread();
 }

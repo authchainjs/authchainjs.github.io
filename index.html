@@ -2572,37 +2572,86 @@ SOFTWARE.</pre>
    * Fetch and display the current AuthChainJS node and network status.
    */
   let networkSwitchInProgress = false;
+  let networkRefreshSeq = 0;
 
-  async function discoverAndSaveFederationBackbones(nodeUrl) {
-    const response = await fetch(`${nodeUrl}/api/peers`);
-    if (!response.ok) {
-      throw new Error(`Could not retrieve the peer list (HTTP ${response.status}).`);
-    }
-
-    const data = await response.json();
-    const discovered = data.knownBackbones || [];
-
-    for (const peer of discovered) {
-      const record = typeof peer === 'string' ? { url: peer } : peer;
-      const url = record.url;
-
-      await WalletStore.backbones.save({
-        ...record,
-        nodeId: String(record.nodeId || record.id || url),
-        url,
-        lastSeenAt: Date.now()
-      });
+  async function fetchWithTimeout(url, timeoutMs = 8000) {
+    const controller = timeoutMs > 0 && typeof AbortController !== 'undefined'
+      ? new AbortController()
+      : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      return await fetch(url, controller ? { signal: controller.signal } : undefined);
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
+
+  async function discoverAndSaveFederationBackbones(nodeUrl, health = null) {
+    return WalletStore.backbones.syncFromNode(nodeUrl, { health });
+  }
+
+  function probeSignalingWebSocket(wsUrl, timeoutMs = 10000) {
+    return new Promise((resolve, reject) => {
+      if (typeof WebSocket !== 'function') {
+        resolve();
+        return;
+      }
+      let settled = false;
+      let ws = null;
+      const finish = (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (ws) {
+          ws.onopen = null;
+          ws.onerror = null;
+          ws.onclose = null;
+          try {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.close(1000);
+            } else if (ws.readyState === WebSocket.CONNECTING) {
+              ws.close();
+            }
+          } catch (_) {}
+        }
+        if (err) reject(err);
+        else resolve();
+      };
+      const timer = setTimeout(() => finish(new Error('Signaling connection timed out.')), timeoutMs);
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch (_) {
+        finish(new Error('Signaling WebSocket connection failed.'));
+        return;
+      }
+      ws.onopen = () => finish();
+      ws.onerror = () => finish(new Error('Signaling WebSocket connection failed.'));
+      ws.onclose = () => finish(new Error('Signaling WebSocket closed before opening.'));
+    });
+  }
+
   async function connectToBackbone(url) {
     if (networkSwitchInProgress) return;
-    networkSwitchInProgress = true;
 
     const statusEl = document.getElementById('netStatusText');
     const nodeEl = document.getElementById('netNodeText');
     const lenEl = document.getElementById('netChainLength');
     const lastEl = document.getElementById('netLastBlock');
     const peersListEl = document.getElementById('netPeersList');
+
+    const targetUrl = WalletStore.sanitizeNodeUrl(url);
+    if (!targetUrl) {
+      statusEl.textContent = 'Connection failed: The selected AuthChainJS node URL is invalid.';
+      return;
+    }
+
+    const currentActive = WalletStore.getActiveNodeUrl();
+    if (currentActive && currentActive === targetUrl && statusEl.textContent === 'Network online') {
+      return;
+    }
+
+    networkSwitchInProgress = true;
+    networkRefreshSeq += 1;
 
     statusEl.textContent = 'Connecting to selected node...';
     nodeEl.textContent = '—';
@@ -2612,24 +2661,39 @@ SOFTWARE.</pre>
     });
 
     try {
-      await WalletStore.connectNode(url, async selectedUrl => {
-        const verifier = new AuthChainClient({ serverUrl: selectedUrl });
-        try {
-          await verifier.connect();
-        } finally {
-          verifier.disconnect();
+      const selected = await WalletStore.connectNode(targetUrl, async selectedUrl => {
+        const wallet = WalletStore.loadWallet();
+        const identityId = String(wallet && wallet.identity && wallet.identity.id || '').trim().toLowerCase();
+        const keyBundle = identityId && typeof WalletStore.loadSessionKeys === 'function'
+          ? await WalletStore.loadSessionKeys(identityId).catch(() => null)
+          : null;
+
+        const verifier = new AuthChainClient({ serverUrl: selectedUrl, onError: () => {} });
+        if (identityId && keyBundle && keyBundle.signingKey) {
+          try {
+            await verifier.connect({
+              id: identityId,
+              privateKey: keyBundle.signingKey,
+              announcePresence: false
+            });
+          } finally {
+            verifier.disconnect();
+          }
+          return;
         }
+
+        await probeSignalingWebSocket(verifier.wsUrl, 10000);
       });
       statusEl.textContent = 'Connected — updating network information...';
-      nodeEl.textContent = WalletStore.getActiveNodeUrl() || url;
-      await refreshNetworkInfo();
+      nodeEl.textContent = selected;
+      await refreshNetworkInfo({ nodeUrl: selected });
     } catch (error) {
       const failure = error && error.message
         ? error.message
         : 'The selected node could not be reached.';
       const previousNode = WalletStore.getActiveNodeUrl();
       if (previousNode) {
-        await refreshNetworkInfo();
+        await refreshNetworkInfo({ nodeUrl: previousNode });
         statusEl.textContent = 'Connection failed: ' + failure + ' Previous backend selection was retained.';
         nodeEl.textContent = previousNode;
       } else {
@@ -2657,11 +2721,14 @@ SOFTWARE.</pre>
   function renderBackboneList(nodeUrl, backboneRecords) {
     const countEl = document.getElementById('netPeersCount');
     const peersListEl = document.getElementById('netPeersList');
+    const activeUrl = WalletStore.sanitizeNodeUrl(nodeUrl || '');
     const peers = Array.isArray(backboneRecords) ? backboneRecords.slice() : [];
 
     peers.sort((a, b) => {
-      const aConnected = a && a.url === nodeUrl;
-      const bConnected = b && b.url === nodeUrl;
+      const aUrl = WalletStore.sanitizeNodeUrl(a && a.url);
+      const bUrl = WalletStore.sanitizeNodeUrl(b && b.url);
+      const aConnected = Boolean(activeUrl && aUrl === activeUrl);
+      const bConnected = Boolean(activeUrl && bUrl === activeUrl);
       return Number(bConnected) - Number(aConnected);
     });
 
@@ -2675,6 +2742,7 @@ SOFTWARE.</pre>
     }
 
     peers.forEach(peer => {
+      const peerUrl = WalletStore.sanitizeNodeUrl(peer && peer.url);
       const li = document.createElement('li');
       li.className = 'mono';
       li.style.display = 'flex';
@@ -2684,19 +2752,19 @@ SOFTWARE.</pre>
       li.style.padding = '8px 10px';
       li.style.border = '1px solid transparent';
       li.style.borderRadius = '8px';
-      li.style.cursor = peer && peer.url ? 'pointer' : 'default';
+      li.style.cursor = peerUrl ? 'pointer' : 'default';
       li.style.transition = 'border-color 0.15s ease, background-color 0.15s ease';
 
-      const connected = Boolean(peer && peer.url === nodeUrl);
+      const connected = Boolean(activeUrl && peerUrl && peerUrl === activeUrl);
       if (connected) {
         li.style.borderColor = '#16a34a';
         li.style.backgroundColor = 'rgba(22, 163, 74, 0.07)';
       }
-      if (peer && peer.url) {
+      if (peerUrl) {
         li.setAttribute('role', 'button');
         li.tabIndex = 0;
-        li.setAttribute('aria-label', 'Connect to ' + peer.url);
-        const selectPeer = () => connectToBackbone(peer.url);
+        li.setAttribute('aria-label', 'Connect to ' + peerUrl);
+        const selectPeer = () => connectToBackbone(peerUrl);
         li.addEventListener('click', selectPeer);
         li.addEventListener('keydown', event => {
           if (event.key === 'Enter' || event.key === ' ') {
@@ -2713,7 +2781,7 @@ SOFTWARE.</pre>
       }
 
       const address = document.createElement('span');
-      address.textContent = String(peer && peer.url || peer && peer.nodeId || 'Federation backbone');
+      address.textContent = String(peerUrl || (peer && peer.nodeId) || 'Federation backbone');
       address.style.overflowWrap = 'anywhere';
 
       const state = document.createElement('span');
@@ -2728,32 +2796,39 @@ SOFTWARE.</pre>
     });
   }
 
-  async function refreshNetworkInfo() {
+  async function refreshNetworkInfo(options = {}) {
     const statusEl = document.getElementById('netStatusText');
     const nodeEl = document.getElementById('netNodeText');
     const lenEl = document.getElementById('netChainLength');
     const lastEl = document.getElementById('netLastBlock');
+    const seq = ++networkRefreshSeq;
+    const explicitUrl = options && typeof options.nodeUrl === 'string'
+      ? WalletStore.sanitizeNodeUrl(options.nodeUrl)
+      : '';
 
     statusEl.textContent = 'Checking network...';
     try {
-      const nodeUrl = await WalletStore.resolveNodeUrl();
+      const nodeUrl = explicitUrl || await WalletStore.resolveNodeUrl({ verifyActive: true });
+      if (seq !== networkRefreshSeq) return;
+
       const [healthRes, chainRes] = await Promise.all([
-        fetch(`${nodeUrl}/health`),
-        fetch(`${nodeUrl}/api/chain`)
+        fetchWithTimeout(`${nodeUrl}/health`, 8000),
+        fetchWithTimeout(`${nodeUrl}/api/chain`, 8000).catch(() => ({ ok: false }))
       ]);
+      if (seq !== networkRefreshSeq) return;
       if (!healthRes.ok) throw new Error('Node unavailable');
+
       const health = await healthRes.json();
       const chainData = chainRes.ok ? await chainRes.json() : { length: 0, lastBlockHash: '' };
+      if (seq !== networkRefreshSeq) return;
 
       if (health && health.ready) {
-        const knownBackbones = await WalletStore.backbones.list();
-        const knownActive = knownBackbones.find(peer => peer.url === nodeUrl);
         await WalletStore.backbones.save({
-          ...(knownActive || {}),
-          nodeId: String(health.nodeId || (knownActive && knownActive.nodeId) || nodeUrl),
+          nodeId: String(health.nodeId || nodeUrl),
           url: nodeUrl,
           lastSeenAt: Date.now()
         });
+        if (seq !== networkRefreshSeq) return;
       }
 
       statusEl.textContent = health && health.ready ? 'Network online' : 'Initializing';
@@ -2761,18 +2836,19 @@ SOFTWARE.</pre>
       lenEl.textContent = String(typeof chainData.length === 'number' ? chainData.length : 0);
       lastEl.textContent = chainData.lastBlockHash ? `${String(chainData.lastBlockHash).slice(0, 16)}...` : '—';
 
-      // Show IndexedDB records immediately; signaling discovery must not block Network.
+      // Show IndexedDB records immediately; peer discovery must not block Network rendering.
       renderBackboneList(nodeUrl, await WalletStore.backbones.list());
 
       if (health && health.ready) {
-        // The successful signaling handshake already carries msg.list; persist that list directly.
-        discoverAndSaveFederationBackbones(nodeUrl).then(async () => {
-          renderBackboneList(nodeUrl, await WalletStore.backbones.list());
+        discoverAndSaveFederationBackbones(nodeUrl, health).then(async () => {
+          if (seq !== networkRefreshSeq) return;
+          renderBackboneList(WalletStore.getActiveNodeUrl() || nodeUrl, await WalletStore.backbones.list());
         }).catch(() => {
           // Keep the records already rendered from IndexedDB.
         });
       }
     } catch (_) {
+      if (seq !== networkRefreshSeq) return;
       statusEl.textContent = 'Network unavailable';
       nodeEl.textContent = '—';
       lenEl.textContent = '—';
@@ -2783,7 +2859,18 @@ SOFTWARE.</pre>
       } catch (_) {}
     }
   }
-  document.getElementById('btnRefreshNet').addEventListener('click', refreshNetworkInfo);
+  document.getElementById('btnRefreshNet').addEventListener('click', () => refreshNetworkInfo());
+
+  if (typeof WalletStore.onActiveNodeChange === 'function') {
+    WalletStore.onActiveNodeChange(({ url, source }) => {
+      if (source !== 'remote' || networkSwitchInProgress) return;
+      if (url) {
+        refreshNetworkInfo({ nodeUrl: url });
+      } else {
+        refreshNetworkInfo();
+      }
+    });
+  }
 
   /**
    * Sign the current wallet identity payload and request TURN credentials directly from the Worker.
@@ -2847,7 +2934,7 @@ SOFTWARE.</pre>
         responseData.expiresAt > Date.now()
       );
       const success = response.ok && credentialsValid;
-      const credentialsSaved = success && WalletStore.saveTurnCredentials(identityId, {
+      const credentialsSaved = success && await WalletStore.saveTurnCredentials(identityId, {
         identityId,
         expiresAt: responseData.expiresAt,
         iceServers: responseData.iceServers

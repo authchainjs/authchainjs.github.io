@@ -33,6 +33,7 @@ import {
   prefetchContactPublicKeys,
   processedInboundIds,
   resolvePeerPublicKey,
+  sanitizeProfileLinks,
   setAvatarContent,
   setToast,
   state,
@@ -844,23 +845,44 @@ export async function connectSignalingClient() {
   return true;
 }
 
+let nodeSwitchSeq = 0;
+
+function clearTransientSignalingState() {
+  if (state.reconnectTimer) {
+    clearTimeout(state.reconnectTimer);
+    state.reconnectTimer = null;
+  }
+  for (const timer of pendingDialTimers.values()) {
+    clearTimeout(timer);
+  }
+  pendingDialTimers.clear();
+  peerPresence.clear();
+  peerTypingState.clear();
+  state.reconnectAttempt = 0;
+  state.isReconnecting = false;
+}
+
 /**
  * Reclaim the active messenger session for the current browser tab.
-
  */
 export async function reclaimSessionInThisTab() {
   if (!state.keyBundle || state.isManuallyLocked || !state.wallet.identity) return;
   state.sessionSupersededByOtherTab = false;
   broadcastSyncEvent({ type: 'tab-active', identityId: state.wallet.identity.id });
   syncSelfStatusUI();
+  const desiredUrl = (typeof WalletStore.getActiveNodeUrl === 'function' && WalletStore.getActiveNodeUrl()) || state.activeNodeUrl;
+  if (desiredUrl && (!state.client || state.client.serverUrl !== desiredUrl)) {
+    await switchActiveNode(desiredUrl).catch(() => {});
+    return;
+  }
   if (!state.client || !state.client.isConnected()) {
     await connectSignalingClient().catch(() => scheduleReconnect(false));
   }
 }
 
 /**
- * Schedule a signaling reconnection attempt, optionally without the normal delay.
- * @param {*} immediate - immediate value.
+ * Schedule a signaling reconnection attempt, rotating to another healthy backbone when needed.
+ * @param {boolean} [immediate=false] - Whether to retry immediately without exponential backoff.
  */
 export function scheduleReconnect(immediate = false) {
   if (state.isManuallyLocked || !state.keyBundle || !state.client || state.sessionSupersededByOtherTab) return;
@@ -873,9 +895,10 @@ export function scheduleReconnect(immediate = false) {
   state.isReconnecting = true;
   syncSelfStatusUI();
   const delay = immediate ? 150 : Math.min(15000, 1200 * Math.pow(2, state.reconnectAttempt));
+  const seq = nodeSwitchSeq;
   state.reconnectTimer = setTimeout(async () => {
     state.reconnectTimer = null;
-    if (state.isManuallyLocked || !state.keyBundle || !state.client || state.client.isConnected() || state.sessionSupersededByOtherTab) {
+    if (seq !== nodeSwitchSeq || state.isManuallyLocked || !state.keyBundle || !state.client || state.client.isConnected() || state.sessionSupersededByOtherTab) {
       state.isReconnecting = false;
       syncSelfStatusUI();
       return;
@@ -883,10 +906,74 @@ export function scheduleReconnect(immediate = false) {
     try {
       await connectSignalingClient();
     } catch (_) {
+      if (seq !== nodeSwitchSeq || state.isManuallyLocked || !state.keyBundle || state.sessionSupersededByOtherTab) {
+        return;
+      }
       state.reconnectAttempt = Math.min(state.reconnectAttempt + 1, 4);
+      try {
+        const nextUrl = await WalletStore.resolveNodeUrl({
+          verifyActive: true,
+          excludeUrl: state.reconnectAttempt >= 2 ? state.activeNodeUrl : ''
+        });
+        if (seq !== nodeSwitchSeq || state.isManuallyLocked || !state.keyBundle || state.sessionSupersededByOtherTab) {
+          return;
+        }
+        if (nextUrl && nextUrl !== state.activeNodeUrl) {
+          await switchActiveNode(nextUrl).catch(() => {});
+          return;
+        }
+      } catch (_) {}
       scheduleReconnect(false);
     }
   }, delay);
+}
+
+/**
+ * Switch the messenger signaling client directly to the supplied backend URL (or disconnect when empty).
+ * @param {string} rawNodeUrl - Target backend base URL, or empty string to disconnect.
+ */
+export async function switchActiveNode(rawNodeUrl) {
+  const seq = ++nodeSwitchSeq;
+  const targetUrl = rawNodeUrl ? WalletStore.sanitizeNodeUrl(rawNodeUrl) : '';
+  if (rawNodeUrl && !targetUrl) {
+    throw new Error('The selected AuthChainJS node URL is invalid.');
+  }
+
+  if (!state.keyBundle || state.isManuallyLocked || state.sessionSupersededByOtherTab) {
+    state.activeNodeUrl = targetUrl;
+    return;
+  }
+
+  clearTransientSignalingState();
+  if (state.client) {
+    try { state.client.disconnect(); } catch (_) {}
+    state.client = null;
+  }
+
+  if (!targetUrl) {
+    state.activeNodeUrl = '';
+    syncSelfStatusUI();
+    syncCallButtons();
+    renderContactsSidebar();
+    syncActivePeerMetaUI();
+    return;
+  }
+
+  state.activeNodeUrl = targetUrl;
+  state.client = createSignalingClient(targetUrl);
+  syncSelfStatusUI();
+  syncCallButtons();
+  renderContactsSidebar();
+  syncActivePeerMetaUI();
+
+  try {
+    await connectSignalingClient();
+  } catch (error) {
+    if (seq === nodeSwitchSeq && state.activeNodeUrl === targetUrl) {
+      scheduleReconnect(false);
+    }
+    throw error;
+  }
 }
 
 /**
@@ -918,16 +1005,56 @@ export async function enterMessengerWithBundle(bundle) {
   window.history.replaceState(window.history.state, '', window.location.pathname);
   notifyHostUnreadCount({ force: true });
 
-  state.activeNodeUrl = await WalletStore.resolveNodeUrl();
-  const wsUrl = state.activeNodeUrl.replace(/^http/i, 'ws') + '/signaling';
-  prefetchContactPublicKeys();
-
+  const enterSeq = ++nodeSwitchSeq;
+  clearTransientSignalingState();
   if (state.client) {
     try { state.client.disconnect(); } catch (_) {}
+    state.client = null;
   }
 
-  state.client = new AuthChainClient({
-    serverUrl: state.activeNodeUrl,
+  let resolvedNodeUrl = '';
+  try {
+    resolvedNodeUrl = await WalletStore.resolveNodeUrl();
+  } catch (_) {
+    resolvedNodeUrl = (typeof WalletStore.getActiveNodeUrl === 'function' && WalletStore.getActiveNodeUrl()) || WalletStore.DEFAULT_BACKBONE_URL;
+  }
+
+  if (enterSeq === nodeSwitchSeq && state.keyBundle && !state.isManuallyLocked && !state.sessionSupersededByOtherTab) {
+    state.activeNodeUrl = resolvedNodeUrl;
+    prefetchContactPublicKeys();
+
+    state.client = createSignalingClient(state.activeNodeUrl);
+
+    syncSelfStatusUI();
+    syncCallButtons();
+    try {
+      await connectSignalingClient();
+    } catch (_) {
+      if (enterSeq === nodeSwitchSeq) {
+        scheduleReconnect(false);
+      }
+    }
+  }
+
+  if (state.presenceIntervalId) clearInterval(state.presenceIntervalId);
+  state.presenceIntervalId = setInterval(() => {
+    if (document.visibilityState === 'visible' && state.keyBundle && !state.isManuallyLocked && !state.sessionSupersededByOtherTab) {
+      if (!state.client || !state.client.isConnected()) {
+        scheduleReconnect(true);
+      } else {
+        syncContactsPresence();
+        if (state.activePeerId && peerPresence.get(state.activePeerId) && !state.client.isPeerOpen(state.activePeerId)) {
+          maybeConnectToPeer(state.activePeerId).catch(() => {});
+        }
+      }
+    }
+  }, 5000);
+}
+
+function createSignalingClient(nodeUrl) {
+  const wsUrl = nodeUrl.replace(/^http/i, 'ws') + '/signaling';
+  const client = new AuthChainClient({
+    serverUrl: nodeUrl,
     wsUrl,
     signingKey: state.keyBundle.signingKey,
     onPresenceUpdate: async ({ id, online }) => {
@@ -982,7 +1109,7 @@ export async function enterMessengerWithBundle(bundle) {
         let verifiedAvatar = (existing && existing.avatar) || '';
         let verifiedBio = (existing && existing.bio) || '';
         let verifiedEmail = (existing && existing.publicEmail) || '';
-        let verifiedLinks = (existing && existing.links) || { website: '', github: '', social: '' };
+        let verifiedLinks = sanitizeProfileLinks(existing && existing.links);
         if (req.profileText && req.profileSignature) {
           const ok = await AuthChainClient.verifyPayload(peerPub, req.profileText, req.profileSignature);
           if (ok) {
@@ -998,11 +1125,7 @@ export async function enterMessengerWithBundle(bundle) {
                 verifiedEmail = WalletStore.cleanText(p.publicEmail || '', 120);
               }
               if (p.links && typeof p.links === 'object' && !Array.isArray(p.links)) {
-                verifiedLinks = {
-                  website: WalletStore.sanitizeHttpUrl(p.links.website || '', 256),
-                  github: WalletStore.sanitizeHttpUrl(p.links.github || '', 256),
-                  social: WalletStore.sanitizeHttpUrl(p.links.social || '', 256)
-                };
+                verifiedLinks = sanitizeProfileLinks(p.links);
               }
             }
           }
@@ -1078,6 +1201,7 @@ export async function enterMessengerWithBundle(bundle) {
       syncActivePeerMetaUI();
     },
     onDisconnect: () => {
+      if (state.client !== client) return;
       peerTypingState.clear();
       syncSelfStatusUI();
       renderContactsSidebar();
@@ -1406,26 +1530,5 @@ export async function enterMessengerWithBundle(bundle) {
       }
     }
   });
-
-  syncSelfStatusUI();
-  syncCallButtons();
-  try {
-    await connectSignalingClient();
-  } catch (_) {
-    scheduleReconnect(false);
-  }
-
-  if (state.presenceIntervalId) clearInterval(state.presenceIntervalId);
-  state.presenceIntervalId = setInterval(() => {
-    if (document.visibilityState === 'visible' && state.keyBundle && !state.isManuallyLocked && !state.sessionSupersededByOtherTab) {
-      if (!state.client || !state.client.isConnected()) {
-        scheduleReconnect(true);
-      } else {
-        syncContactsPresence();
-        if (state.activePeerId && peerPresence.get(state.activePeerId) && !state.client.isPeerOpen(state.activePeerId)) {
-          maybeConnectToPeer(state.activePeerId).catch(() => {});
-        }
-      }
-    }
-  }, 5000);
+  return client;
 }

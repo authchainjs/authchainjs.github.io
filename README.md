@@ -318,19 +318,20 @@ The portal exposes `WalletStore` for its own pages and integrations that intenti
 - QR-code generation and per-identity QR payload caching.
 - Messenger outbox, message, session, and media-chunk persistence.
 - A storage-backend adapter for compatible localStorage and IndexedDB implementations.
-- `clearStorage()` to clear the configured wallet localStorage and delete the messenger IndexedDB database.
+- `clearStorage()` to remove AuthChainJS wallet and messenger keys from the configured localStorage backend and delete the messenger IndexedDB database.
 
-The messenger database is named `authchain_messenger_db` and currently uses IndexedDB version 2. It contains these object stores:
+The messenger database is named `authchain_messenger_db` and uses IndexedDB version 1. It contains these object stores:
 
 | Object store | Purpose |
 | --- | --- |
 | `outbox` | Outgoing messages waiting for delivery. |
 | `messages` | Persisted conversation messages and encrypted message content. |
-| `session` | Messenger session records. |
+| `session` | Messenger session records and cached temporary TURN credentials. |
 | `wallet_qr` | Cached chat-invitation QR codes and signed identity-card QR payloads. |
 | `media_chunks` | Persisted chunks used by large media transfers. |
+| `backbones` | Discovered federation signaling backbone nodes used for rotation and failover. |
 
-The wallet record itself is stored separately in localStorage. TURN credentials are also cached in localStorage under identity-specific keys. The private identity key is stored as an encrypted record; session and key caches have their own lifecycle.
+The wallet record itself is stored separately in localStorage. Temporary TURN credentials are cached in the IndexedDB `session` store under identity-specific keys with an expiration safety buffer, and are automatically removed when the database is deleted. The private identity key is stored as an encrypted record; session and key caches have their own lifecycle.
 
 ## Authorization handshake
 

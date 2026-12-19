@@ -21,6 +21,7 @@ import {
   lastCallAttemptAt,
   loadingOlderPeers,
   notifyHostUnreadCount,
+  openConfirmDialog,
   peerTypingState,
   peerPresence,
   pendingDialTimers,
@@ -618,27 +619,47 @@ export async function applyOutgoingReadReceipts(peerId, rawMsgIds) {
  * @param {*} peerId - peerId value.
  */
 export async function clearConversation(peerId) {
-  if (!window.confirm('Delete all messages in this conversation from this device?')) return;
-  const existing = threadMessagesCache.get(peerId) || [];
+  const normalizedPeerId = String(peerId || '').trim().toLowerCase();
+  if (!normalizedPeerId) return;
+  const confirmed = await openConfirmDialog({
+    title: 'Clear conversation?',
+    message: 'Delete all messages in this conversation from this device?',
+    confirmLabel: 'Clear',
+    cancelLabel: 'Cancel',
+    danger: true
+  });
+  if (!confirmed) return;
+  const existing = threadMessagesCache.get(normalizedPeerId) || [];
   for (const m of existing) {
     revokeObjectUrlForMessage(m.msgId);
     ephemeralEncryptedMedia.delete(m.msgId);
   }
-  threadMessagesCache.delete(peerId);
-  pinnedMessagesByPeer.delete(peerId);
-  threadHasMoreByPeer.delete(peerId);
-  lastMsgByPeer.delete(peerId);
-  unreadCountByPeer.delete(peerId);
-  state.outboxPeerIds.delete(peerId);
-  pendingReadReceipts.delete(peerId);
-  await WalletStore.messages.clearPeer(peerId);
-  const items = await WalletStore.outbox.listByPeer(peerId);
+  threadMessagesCache.delete(normalizedPeerId);
+  pinnedMessagesByPeer.delete(normalizedPeerId);
+  threadHasMoreByPeer.delete(normalizedPeerId);
+  loadingOlderPeers.delete(normalizedPeerId);
+  lastMsgByPeer.delete(normalizedPeerId);
+  unreadCountByPeer.delete(normalizedPeerId);
+  state.outboxPeerIds.delete(normalizedPeerId);
+  pendingReadReceipts.delete(normalizedPeerId);
+  await WalletStore.messages.clearPeer(normalizedPeerId);
+  const items = await WalletStore.outbox.listByPeer(normalizedPeerId);
   for (const item of items) {
     await WalletStore.outbox.remove(item.msgId);
   }
+  if (WalletStore.mediaChunks && typeof WalletStore.mediaChunks.listAll === 'function') {
+    const mediaChunks = await WalletStore.mediaChunks.listAll();
+    const transferPrefix = normalizedPeerId + '_';
+    const relatedTransfers = new Set(
+      mediaChunks
+        .filter(chunk => chunk && typeof chunk.transferId === 'string' && chunk.transferId.startsWith(transferPrefix))
+        .map(chunk => chunk.transferId)
+    );
+    await Promise.all(Array.from(relatedTransfers, transferId => WalletStore.mediaChunks.clear(transferId)));
+  }
   state.renderedPeerId = null;
   renderedBubbles.clear();
-  broadcastSyncEvent({ type: 'storage-sync', peerId });
+  broadcastSyncEvent({ type: 'storage-sync', peerId: normalizedPeerId });
   await actions.renderContactsSidebar();
   await actions.renderThread();
 }

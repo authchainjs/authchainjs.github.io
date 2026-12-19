@@ -100,12 +100,48 @@
             .replace(/'/g, '&#39;')
     }
 
+    /**
+     * Validate and return an HTTP(S) URL without embedded credentials, or an empty string.
+     * @param {*} rawUrl - Candidate URL string.
+     * @param {number} [maxLen=512] - Maximum accepted URL length.
+     * @returns {string} Safe normalized URL or empty string.
+     */
+    function sanitizeSafeHttpUrl(rawUrl, maxLen = 512) {
+        if (typeof rawUrl !== 'string') return ''
+        const trimmed = rawUrl.trim()
+        if (!trimmed || trimmed.length > maxLen) return ''
+        try {
+            const parsed = new URL(trimmed)
+            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return ''
+            if (parsed.username || parsed.password) return ''
+            return parsed.href
+        } catch (_) {
+            return ''
+        }
+    }
+
+    /**
+     * Validate an avatar URL (HTTP(S) or base64 raster data URI).
+     * @param {*} rawUrl - Candidate avatar URL.
+     * @returns {string} Safe avatar URL or empty string.
+     */
+    function sanitizeSafeAvatarUrl(rawUrl) {
+        if (typeof rawUrl !== 'string') return ''
+        const trimmed = rawUrl.trim()
+        if (!trimmed || trimmed.length > 2_000_000) return ''
+        if (/^data:image\/(?:png|jpeg|jpg|webp|gif|avif|bmp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+            return trimmed
+        }
+        return sanitizeSafeHttpUrl(trimmed, 1024)
+    }
+
     const verifyKeyCache = new Map()
     const ecdhAesKeyCache = new WeakMap()
     const BINARY_MAGIC_0 = 0x41 // 'A'
     const BINARY_MAGIC_1 = 0x43 // 'C'
     const BINARY_MAGIC_2 = 0x42 // 'B'
     const BINARY_MAGIC_3 = 0x4B // 'K'
+    const TURN_EXPIRY_BUFFER_MS = 60 * 1000
 
     /**
  * Build the cache key used to look up a verified peer public key.
@@ -243,6 +279,9 @@ const onClose = () => {
             this.iceServers = this.baseIceServers
             this.turnCredentialsUrl = options.turnCredentialsUrl || 'https://worker-turn.dib.workers.dev/credentials'
             this.turnCredentialsPromise = null
+            this.turnCredentialsExpiresAt = 0
+            this._turnCredentialsIdentityId = ''
+            this._memoryTurnCredentials = new Map()
 
             this.ws = null
             this.identity = null
@@ -257,6 +296,7 @@ const onClose = () => {
             this.pendingCandidates = new Map()
             this.peerConnectTimers = new Map()
             this.iceDisconnectTimers = new Map()
+            this.peerCreationLocks = new Map()
             this.remoteRooms = new Map()
             this.incomingChunks = new Map()
             this._manualDisconnect = false
@@ -1004,6 +1044,17 @@ const fail = (err) => {
                         return
                     }
 
+                    if (msg.action === 'authError') {
+                        if (this.ws === ws) this.ws = null
+                        ws.onopen = null
+                        ws.onmessage = null
+                        ws.onerror = null
+                        ws.onclose = null
+                        try { ws.close() } catch (_) {}
+                        fail(new Error(msg.error || 'Signaling authentication failed.'))
+                        return
+                    }
+
                     if (msg.action === 'verifyResult') {
                         if (!msg.authenticated) {
                             fail(new Error(msg.error || 'Cryptographic verification failed.'))
@@ -1088,7 +1139,7 @@ const fail = (err) => {
                     }
 
                     if (msg.answerSdp && msg.sdpAuth && msg.from) {
-                        const remoteId = String(msg.from).toLowerCase()
+                        const remoteId = this._normalizePeerId(msg.from)
                         const pc = this.peers.get(remoteId)
                         const pending = this.pendingNegotiations.get(remoteId)
                         if (pc && pending && pc.signalingState === 'have-local-offer') {
@@ -1337,51 +1388,125 @@ async hashPeerDescription(envelope) {
         }
 
         /**
+         * Normalize a peer identifier to a trimmed lowercase string for consistent map lookups.
+         * @param {string} id - Raw peer identifier.
+         * @returns {string} Normalized peer identifier.
+         */
+        _normalizePeerId(id) {
+            return String(id || '').trim().toLowerCase()
+        }
+
+        /**
+         * Serialize asynchronous peer-connection creation and offer handling for a single peer ID.
+         * @param {string} remoteId - Peer identifier to lock on.
+         * @param {() => Promise<*>} task - Async negotiation callback.
+         * @returns {Promise<*>} Result of the serialized callback.
+         */
+        async _withPeerLock(remoteId, task) {
+            const peerId = this._normalizePeerId(remoteId)
+            if (!peerId) {
+                return task()
+            }
+            const previous = this.peerCreationLocks.get(peerId) || Promise.resolve()
+            let releaseCurrent
+            const current = new Promise((resolve) => {
+                releaseCurrent = resolve
+            })
+            const queued = previous.then(() => current)
+            this.peerCreationLocks.set(peerId, queued)
+            try {
+                await previous
+                return await task()
+            } finally {
+                releaseCurrent()
+                if (this.peerCreationLocks.get(peerId) === queued) {
+                    this.peerCreationLocks.delete(peerId)
+                }
+            }
+        }
+
+        /**
          * Establish a WebRTC data-channel connection to a peer identity.
          */
     async connectToPeer(targetId, { channelLabel = 'authchain-data' } = {}) {
-            if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-                throw new Error('WebSocket is not connected.')
-            }
-            const existingChannel = this.dataChannels.get(targetId)
-            if (existingChannel && existingChannel.readyState === 'open') {
-                return existingChannel
-            }
-            const existingPc = this.peers.get(targetId)
-            if (existingPc && (existingPc.connectionState === 'connecting' || existingPc.iceConnectionState === 'checking')) {
-                if (existingChannel && existingChannel.readyState === 'connecting') {
+            const peerId = this._normalizePeerId(targetId)
+            return this._withPeerLock(peerId, async () => {
+                if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+                    throw new Error('WebSocket is not connected.')
+                }
+                const existingChannel = this.dataChannels.get(peerId)
+                if (existingChannel && existingChannel.readyState === 'open') {
                     return existingChannel
                 }
-            }
-            this.pendingCandidates.delete(targetId)
-            const pc = await this._createPeerConnection(targetId)
-            const channel = pc.createDataChannel(channelLabel)
-            this._wireDataChannel(targetId, channel)
-
-            const offer = await pc.createOffer()
-            await pc.setLocalDescription(offer)
-            const nonceBytes = new Uint8Array(32)
-            getCrypto().getRandomValues(nonceBytes)
-            const nonce = Array.from(nonceBytes, byte => byte.toString(16).padStart(2, '0')).join('')
-            const signedOffer = await this.signPeerDescription(targetId, 'data-offer', pc.localDescription || offer, { nonce })
-            this.pendingNegotiations.set(String(targetId).toLowerCase(), { nonce, signedOffer })
-
-            this.ws.send(JSON.stringify({
-                data: {
-                    target: targetId,
-                    from: this._getSelfSignalId(),
-                    sdpOffer: pc.localDescription || offer,
-                    sdpAuth: signedOffer
+                const existingPc = this.peers.get(peerId)
+                if (existingPc && (existingPc.connectionState === 'connecting' || existingPc.iceConnectionState === 'checking')) {
+                    if (existingChannel && existingChannel.readyState === 'connecting') {
+                        return existingChannel
+                    }
+                    if (!existingChannel
+                        && existingPc.signalingState === 'stable'
+                        && existingPc.localDescription
+                        && existingPc.localDescription.type === 'answer') {
+                        return null
+                    }
                 }
-            }))
-            return channel
+                if (existingPc
+                    && existingPc.connectionState === 'new'
+                    && !existingChannel
+                    && existingPc.signalingState === 'stable'
+                    && existingPc.localDescription
+                    && existingPc.localDescription.type === 'answer') {
+                    return null
+                }
+                if (existingPc
+                    && existingPc.signalingState === 'have-local-offer'
+                    && existingChannel
+                    && existingChannel.readyState === 'connecting') {
+                    return existingChannel
+                }
+                this.pendingCandidates.delete(peerId)
+                const pc = await this._createPeerConnection(peerId)
+                try {
+                    const channel = pc.createDataChannel(channelLabel)
+                    this._wireDataChannel(peerId, channel)
+
+                    const offer = await pc.createOffer()
+                    await pc.setLocalDescription(offer)
+                    const nonceBytes = new Uint8Array(32)
+                    getCrypto().getRandomValues(nonceBytes)
+                    const nonce = Array.from(nonceBytes, byte => byte.toString(16).padStart(2, '0')).join('')
+                    const signedOffer = await this.signPeerDescription(peerId, 'data-offer', pc.localDescription || offer, { nonce })
+                    if (this.peers.get(peerId) !== pc || pc.signalingState === 'closed') {
+                        throw new Error('Peer connection was closed during negotiation.')
+                    }
+                    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+                        throw new Error('Signaling connection closed before the signed offer could be sent.')
+                    }
+                    this.pendingNegotiations.set(peerId, { nonce, signedOffer })
+
+                    this.ws.send(JSON.stringify({
+                        data: {
+                            target: peerId,
+                            from: this._getSelfSignalId(),
+                            sdpOffer: pc.localDescription || offer,
+                            sdpAuth: signedOffer
+                        }
+                    }))
+                    return channel
+                } catch (error) {
+                    if (this.peers.get(peerId) === pc) {
+                        this._cleanupPeer(peerId)
+                    }
+                    throw error
+                }
+            })
         }
 
         /**
      * Return whether an open data channel exists for the specified peer.
      */
     isPeerOpen(targetId) {
-            const channel = this.dataChannels.get(targetId)
+            const channel = this.dataChannels.get(this._normalizePeerId(targetId))
             return Boolean(channel && channel.readyState === 'open')
         }
 
@@ -1390,12 +1515,13 @@ async hashPeerDescription(envelope) {
          * This is used for in-band WebRTC renegotiation without replacing the existing DataChannel.
          */
         async setPeerRemoteDescription(targetId, description) {
-            const pc = this.peers.get(targetId)
+            const peerId = this._normalizePeerId(targetId)
+            const pc = this.peers.get(peerId)
             if (!pc) {
-                throw new Error(`Peer connection for ${targetId} is not available.`)
+                throw new Error(`Peer connection for ${peerId} is not available.`)
             }
             await pc.setRemoteDescription(new RTCSessionDescription(description))
-            await this._drainPendingCandidates(targetId, pc)
+            await this._drainPendingCandidates(peerId, pc)
             return pc
         }
 
@@ -1403,7 +1529,7 @@ async hashPeerDescription(envelope) {
      * Close and remove the WebRTC connection associated with a peer.
      */
     disconnectPeer(targetId) {
-            this._cleanupPeer(targetId)
+            this._cleanupPeer(this._normalizePeerId(targetId))
         }
 
         /**
@@ -1412,9 +1538,10 @@ async hashPeerDescription(envelope) {
      * @param {string|object|ArrayBuffer|Blob} payload - Data-channel payload.
 */
     sendData(targetId, payload) {
-            const channel = this.dataChannels.get(targetId)
+            const peerId = this._normalizePeerId(targetId)
+            const channel = this.dataChannels.get(peerId)
             if (!channel || channel.readyState !== 'open') {
-                throw new Error(`DataChannel for ${targetId} is not open.`)
+                throw new Error(`DataChannel for ${peerId} is not open.`)
             }
             const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload)
             if (serialized.length <= 24000) {
@@ -1445,9 +1572,10 @@ async hashPeerDescription(envelope) {
      * @returns {Promise<void>} Resolves when all chunks have been sent.
 */
     async sendChunkedEnvelope(targetId, envelopeObj, onProgress) {
-            const channel = this.dataChannels.get(targetId)
+            const peerId = this._normalizePeerId(targetId)
+            const channel = this.dataChannels.get(peerId)
             if (!channel || channel.readyState !== 'open') {
-                throw new Error(`DataChannel for ${targetId} is not open.`)
+                throw new Error(`DataChannel for ${peerId} is not open.`)
             }
             const serialized = JSON.stringify(envelopeObj)
             const chunkSize = 24000
@@ -1481,9 +1609,10 @@ async hashPeerDescription(envelope) {
          * Transmit a binary encrypted payload directly over the DataChannel without Base64 encoding.
          */
         async sendBinaryEnvelope(targetId, metaHeader, binaryPayload, onProgress) {
-            const channel = this.dataChannels.get(targetId)
+            const peerId = this._normalizePeerId(targetId)
+            const channel = this.dataChannels.get(peerId)
             if (!channel || channel.readyState !== 'open') {
-                throw new Error(`DataChannel for ${targetId} is not open.`)
+                throw new Error(`DataChannel for ${peerId} is not open.`)
             }
             const bytes = binaryPayload instanceof Uint8Array ? binaryPayload : new Uint8Array(binaryPayload)
             const metaBytes = new TextEncoder().encode(JSON.stringify(metaHeader || {}))
@@ -1564,19 +1693,25 @@ const mergeIceServers = (turnServers) => {
             let cached = null
             const walletStore = typeof globalThis !== 'undefined' ? globalThis.WalletStore : null
             if (walletStore && typeof walletStore.loadTurnCredentials === 'function') {
-                cached = walletStore.loadTurnCredentials(identityId)
-            } else {
                 try {
-                    const cachedText = localStorage.getItem(cacheKey)
-                    if (cachedText) cached = JSON.parse(cachedText)
+                    cached = await walletStore.loadTurnCredentials(identityId)
                 } catch (_) {}
+            } else {
+                const memRecord = this._memoryTurnCredentials.get(cacheKey) || null
+                if (memRecord && Number.isFinite(memRecord.expiresAt) && memRecord.expiresAt > Date.now() + TURN_EXPIRY_BUFFER_MS) {
+                    cached = memRecord
+                } else if (memRecord) {
+                    this._memoryTurnCredentials.delete(cacheKey)
+                }
             }
             if (cached
                 && cached.identityId === identityId
                 && Number.isFinite(cached.expiresAt)
-                && cached.expiresAt > Date.now()
+                && cached.expiresAt > Date.now() + TURN_EXPIRY_BUFFER_MS
                 && Array.isArray(cached.iceServers)
                 && cached.iceServers.length > 0) {
+                this.turnCredentialsExpiresAt = cached.expiresAt
+                this._turnCredentialsIdentityId = identityId
                 this.iceServers = mergeIceServers(cached.iceServers)
                 return this.iceServers
             }
@@ -1619,13 +1754,15 @@ const mergeIceServers = (turnServers) => {
                     iceServers: data.iceServers
                 }
                 if (walletStore && typeof walletStore.saveTurnCredentials === 'function') {
-                    walletStore.saveTurnCredentials(identityId, credentialRecord)
-                } else {
                     try {
-                        localStorage.setItem(cacheKey, JSON.stringify(credentialRecord))
+                        await walletStore.saveTurnCredentials(identityId, credentialRecord)
                     } catch (_) {}
+                } else {
+                    this._memoryTurnCredentials.set(cacheKey, credentialRecord)
                 }
 
+                this.turnCredentialsExpiresAt = data.expiresAt
+                this._turnCredentialsIdentityId = identityId
                 this.iceServers = mergeIceServers(data.iceServers)
                 return this.iceServers
             })().catch(error => {
@@ -1641,10 +1778,51 @@ const mergeIceServers = (turnServers) => {
         }
 
         /**
+         * Refresh ICE server configuration on an active peer connection only when TURN credentials have expired.
+         * @param {string} remoteId - Peer identity ID whose connection should be updated.
+         * @returns {Promise<boolean>} True if updated ICE servers were applied, false if still valid or skipped.
+         */
+        async refreshIceConfiguration(remoteId) {
+            const identityId = String((this.identity && this.identity.id) || '').trim().toLowerCase()
+            if (this._turnCredentialsIdentityId === identityId
+                && this.turnCredentialsExpiresAt > Date.now() + TURN_EXPIRY_BUFFER_MS) {
+                return false
+            }
+            const peerId = this._normalizePeerId(remoteId)
+            const pc = this.peers.get(peerId)
+            if (!pc || pc.signalingState === 'closed' || typeof pc.setConfiguration !== 'function') {
+                return false
+            }
+            const iceServers = await this._resolveIceServers()
+            if (this.peers.get(peerId) !== pc || pc.signalingState === 'closed') {
+                return false
+            }
+            const currentIdentityId = String((this.identity && this.identity.id) || '').trim().toLowerCase()
+            if (this._turnCredentialsIdentityId !== currentIdentityId
+                || this.turnCredentialsExpiresAt <= Date.now() + TURN_EXPIRY_BUFFER_MS) {
+                return false
+            }
+            try {
+                const currentConfig = typeof pc.getConfiguration === 'function' ? pc.getConfiguration() : {}
+                pc.setConfiguration({ ...currentConfig, iceServers })
+                return true
+            } catch (error) {
+                try {
+                    this.onError(error)
+                } catch (_) {}
+                return false
+            }
+        }
+
+        /**
          * Create and configure the RTCPeerConnection used for a remote peer.
          */
         async _createPeerConnection(remoteId, { keepPendingCandidates = false } = {}) {
+            remoteId = this._normalizePeerId(remoteId)
             const iceServers = await this._resolveIceServers()
+            if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+                throw new Error('WebSocket is not connected.')
+            }
             this._cleanupPeer(remoteId, { clearCandidates: !keepPendingCandidates })
             const pc = new RTCPeerConnection({
                 iceServers,
@@ -1795,6 +1973,7 @@ const scheduleDisconnectGrace = () => {
      * Attach lifecycle and message handlers to a peer data channel.
      */
     _wireDataChannel(remoteId, channel) {
+            remoteId = this._normalizePeerId(remoteId)
             channel.binaryType = 'arraybuffer'
             try { channel.bufferedAmountLowThreshold = 256 * 1024 } catch (_) {}
             this.dataChannels.set(remoteId, channel)
@@ -1907,6 +2086,7 @@ const scheduleDisconnectGrace = () => {
      * Add an ICE candidate immediately or queue it until the remote description is ready.
      */
     async _queueOrAddCandidate(remoteId, candidateInit) {
+            remoteId = this._normalizePeerId(remoteId)
             const pc = this.peers.get(remoteId)
             if (!pc || !pc.remoteDescription || !pc.remoteDescription.type) {
                 const list = this.pendingCandidates.get(remoteId) || []
@@ -1923,6 +2103,7 @@ const scheduleDisconnectGrace = () => {
      * Apply queued ICE candidates after the remote description has been installed.
      */
     async _drainPendingCandidates(remoteId, pc) {
+            remoteId = this._normalizePeerId(remoteId)
             const queued = this.pendingCandidates.get(remoteId)
             if (!queued || !queued.length) return
             this.pendingCandidates.delete(remoteId)
@@ -1938,41 +2119,53 @@ const scheduleDisconnectGrace = () => {
      * Handle an incoming WebRTC offer and return the local negotiation response.
      */
     async _handleIncomingOffer(remoteId, sdpOffer, sdpAuth) {
-            const verifiedOffer = await this.verifyPeerDescription(remoteId, 'data-offer', sdpAuth)
-            if (verifiedOffer.type !== sdpOffer.type || verifiedOffer.sdp !== sdpOffer.sdp) {
-                throw new Error('The signaling SDP differs from the signed offer.')
-            }
-            const existingPc = this.peers.get(remoteId)
-            if (existingPc && existingPc.signalingState === 'have-local-offer') {
-                const selfId = String(this._getSelfSignalId() || '')
-                const isPolite = selfId < String(remoteId)
-                if (!isPolite) {
-                    return
+            const peerId = this._normalizePeerId(remoteId)
+            return this._withPeerLock(peerId, async () => {
+                const verifiedOffer = await this.verifyPeerDescription(peerId, 'data-offer', sdpAuth)
+                if (verifiedOffer.type !== sdpOffer.type || verifiedOffer.sdp !== sdpOffer.sdp) {
+                    throw new Error('The signaling SDP differs from the signed offer.')
                 }
-            }
-            const pc = await this._createPeerConnection(remoteId, { keepPendingCandidates: true })
-            await pc.setRemoteDescription(new RTCSessionDescription(verifiedOffer))
-            await this._drainPendingCandidates(remoteId, pc)
-            const answer = await pc.createAnswer()
-            await pc.setLocalDescription(answer)
-            const answerContext = {
-                nonce: sdpAuth.context.nonce,
-                offerHash: await this.hashPeerDescription(sdpAuth)
-            }
-            const signedAnswer = await this.signPeerDescription(remoteId, 'data-answer', pc.localDescription || answer, answerContext)
-
-            if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-                this.ws.send(JSON.stringify({
-                    data: {
-                        target: remoteId,
-                        from: this._getSelfSignalId(),
-                        answerSdp: pc.localDescription || answer,
-                        sdpAuth: signedAnswer
+                const existingPc = this.peers.get(peerId)
+                if (existingPc && existingPc.signalingState === 'have-local-offer') {
+                    const selfId = this._normalizePeerId(this._getSelfSignalId())
+                    const isPolite = selfId < peerId
+                    if (!isPolite) {
+                        return
                     }
-                }))
-            } else {
-                throw new Error('Signaling connection closed before the signed answer could be sent.')
-            }
+                }
+                const pc = await this._createPeerConnection(peerId, { keepPendingCandidates: true })
+                try {
+                    await pc.setRemoteDescription(new RTCSessionDescription(verifiedOffer))
+                    await this._drainPendingCandidates(peerId, pc)
+                    const answer = await pc.createAnswer()
+                    await pc.setLocalDescription(answer)
+                    const answerContext = {
+                        nonce: sdpAuth.context.nonce,
+                        offerHash: await this.hashPeerDescription(sdpAuth)
+                    }
+                    const signedAnswer = await this.signPeerDescription(peerId, 'data-answer', pc.localDescription || answer, answerContext)
+                    if (this.peers.get(peerId) !== pc || pc.signalingState === 'closed') {
+                        throw new Error('Peer connection was closed during negotiation.')
+                    }
+                    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+                        this.ws.send(JSON.stringify({
+                            data: {
+                                target: peerId,
+                                from: this._getSelfSignalId(),
+                                answerSdp: pc.localDescription || answer,
+                                sdpAuth: signedAnswer
+                            }
+                        }))
+                    } else {
+                        throw new Error('Signaling connection closed before the signed answer could be sent.')
+                    }
+                } catch (error) {
+                    if (this.peers.get(peerId) === pc) {
+                        this._cleanupPeer(peerId)
+                    }
+                    throw error
+                }
+            })
         }
 
     /**
@@ -1980,9 +2173,10 @@ const scheduleDisconnectGrace = () => {
  * @param {*} remoteId - remoteId value.
  */
 _pruneIncomingChunks(remoteId = null) {
+            const peerId = remoteId ? this._normalizePeerId(remoteId) : ''
             const cutoff = Date.now() - 120000
             for (const [key, entry] of this.incomingChunks.entries()) {
-                if (!entry || (remoteId && entry.remoteId === remoteId) || (entry.updatedAt && entry.updatedAt < cutoff)) {
+                if (!entry || (peerId && this._normalizePeerId(entry.remoteId) === peerId) || (entry.updatedAt && entry.updatedAt < cutoff)) {
                     this.incomingChunks.delete(key)
                 }
             }
@@ -1992,7 +2186,8 @@ _pruneIncomingChunks(remoteId = null) {
      * Release peer connection resources and optionally discard queued ICE candidates.
      */
     _cleanupPeer(remoteId, { clearCandidates = true } = {}) {
-            this.pendingNegotiations.delete(String(remoteId || '').toLowerCase())
+            remoteId = this._normalizePeerId(remoteId)
+            this.pendingNegotiations.delete(remoteId)
             this._pruneIncomingChunks(remoteId)
             const stallTimer = this.peerConnectTimers.get(remoteId)
             if (stallTimer) {
@@ -2082,6 +2277,7 @@ _pruneIncomingChunks(remoteId = null) {
         const state = {
             portalUrl: detectDefaultPortalUrl(),
             nodes: [DEFAULT_BACKBONE_URL],
+            activeNodeUrl: '',
             scopes: ['nickname', 'avatar', 'publicEmail', 'links', 'plugins'],
             storageKey: 'authchain_site_session_v1',
             session: null,
@@ -2102,6 +2298,47 @@ _pruneIncomingChunks(remoteId = null) {
             pluginMode: 'embedded',
             listeners: new Set(),
             unreadListeners: new Set()
+        }
+
+        function normalizeSdkNodeUrl(rawUrl) {
+            if (typeof rawUrl !== 'string') return ''
+            const trimmed = rawUrl.trim()
+            if (!trimmed || trimmed.length > 512) return ''
+            try {
+                const parsed = new URL(trimmed)
+                if (parsed.username || parsed.password) return ''
+                if (parsed.protocol === 'ws:') parsed.protocol = 'http:'
+                else if (parsed.protocol === 'wss:') parsed.protocol = 'https:'
+                else if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return ''
+                return parsed.origin
+            } catch (_) {
+                return ''
+            }
+        }
+
+        let lastSdkNodeEventTs = 0
+        let lastSdkNodeEventTabId = ''
+        const sdkNodeChannel = typeof BroadcastChannel !== 'undefined'
+            ? new BroadcastChannel('authchain_wallet_backend_v1')
+            : null
+
+        if (sdkNodeChannel) {
+            sdkNodeChannel.addEventListener('message', (event) => {
+                const data = event && event.data
+                if (!data || typeof data !== 'object') return
+                if (data.type && data.type !== 'active-node-changed') return
+                const ts = Number(data.ts) || 0
+                const tabId = String(data.tabId || '')
+                if (Number.isFinite(ts) && ts > 0) {
+                    if (ts < lastSdkNodeEventTs) return
+                    if (ts === lastSdkNodeEventTs && tabId < lastSdkNodeEventTabId) return
+                    lastSdkNodeEventTs = ts
+                    lastSdkNodeEventTabId = tabId
+                }
+                const clean = data.url ? normalizeSdkNodeUrl(data.url) : ''
+                if (data.url && !clean) return
+                state.activeNodeUrl = clean
+            })
         }
 
         /**
@@ -2198,23 +2435,28 @@ _pruneIncomingChunks(remoteId = null) {
         }
 
         /**
-         * Shuffle configured node URLs on every resolution and try each node sequentially.
+         * Probe the preferred or active node first, then shuffle remaining configured nodes as fallbacks.
          */
         async function resolveHealthyNode(preferredNode) {
-            const candidates = []
-            const pushCandidate = (url) => {
-                const clean = String(url || '').trim().replace(/\/+$/, '')
-                if (clean && !candidates.includes(clean)) candidates.push(clean)
+            const priority = []
+            const fallback = []
+            const pushUnique = (list, url) => {
+                const clean = normalizeSdkNodeUrl(url)
+                if (clean && !priority.includes(clean) && !fallback.includes(clean)) {
+                    list.push(clean)
+                }
             }
 
-            if (preferredNode) pushCandidate(preferredNode)
-            for (const node of state.nodes) pushCandidate(node)
+            if (preferredNode) pushUnique(priority, preferredNode)
+            if (state.activeNodeUrl) pushUnique(priority, state.activeNodeUrl)
+            for (const node of state.nodes) pushUnique(fallback, node)
 
-            for (let i = candidates.length - 1; i > 0; i--) {
+            for (let i = fallback.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1))
-                ;[candidates[i], candidates[j]] = [candidates[j], candidates[i]]
+                ;[fallback[i], fallback[j]] = [fallback[j], fallback[i]]
             }
 
+            const candidates = [...priority, ...fallback]
             for (const base of candidates) {
                 const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
                 const timer = controller ? setTimeout(() => controller.abort(), 8000) : null
@@ -2552,8 +2794,38 @@ const onKeydown = event => {
             const profile = s.profile || {}
             const nickname = profile.nickname || `Identity ${s.id.slice(0, 8)}`
             const initials = nickname.slice(0, 2).toUpperCase()
-            const links = profile.links || {}
-            const linkEntries = Object.entries(links).filter(([, v]) => Boolean(v))
+            const links = (profile.links && typeof profile.links === 'object' && !Array.isArray(profile.links))
+                ? profile.links
+                : {}
+            const linkEntries = []
+            const seenLinkUrls = new Set()
+            const pushLink = (label, rawUrl) => {
+                const safeUrl = sanitizeSafeHttpUrl(rawUrl, 512)
+                if (!safeUrl || seenLinkUrls.has(safeUrl)) return
+                seenLinkUrls.add(safeUrl)
+                linkEntries.push([label, safeUrl])
+            }
+            pushLink('Website', links.website)
+            pushLink('GitHub', links.github)
+            const socialUrls = []
+            const pushSocialCandidate = (rawUrl) => {
+                const safeUrl = sanitizeSafeHttpUrl(rawUrl, 512)
+                if (safeUrl && !socialUrls.includes(safeUrl)) socialUrls.push(safeUrl)
+            }
+            pushSocialCandidate(links.social)
+            if (Array.isArray(links.socials)) {
+                links.socials.slice(0, 20).forEach(pushSocialCandidate)
+            }
+            socialUrls.forEach((url, index) => {
+                pushLink(socialUrls.length === 1 ? 'Social' : `Social ${index + 1}`, url)
+            })
+            for (const [key, value] of Object.entries(links)) {
+                if (key === 'website' || key === 'github' || key === 'social' || key === 'socials') continue
+                if (typeof value === 'string') {
+                    pushLink(key, value)
+                }
+            }
+            const safeAvatar = sanitizeSafeAvatarUrl(profile.avatar)
             const plugins = Array.isArray(s.plugins)
                 ? s.plugins.filter(plugin =>
                     plugin &&
@@ -2739,7 +3011,7 @@ const onKeydown = event => {
               </style>
               <div class="card">
                 <div class="top">
-                  <div class="avatar" id="avatarSlot">${profile.avatar ? `<img src="${escapeHtml(profile.avatar)}" referrerpolicy="no-referrer" alt="${escapeHtml(nickname)}" />` : escapeHtml(initials)}</div>
+                  <div class="avatar" id="avatarSlot">${safeAvatar ? `<img src="${escapeHtml(safeAvatar)}" referrerpolicy="no-referrer" alt="${escapeHtml(nickname)}" />` : escapeHtml(initials)}</div>
                   <div style="min-width:0;flex:1;">
                     <p class="name">${escapeHtml(nickname)}</p>
                     <div class="meta">Block #${escapeHtml(s.block)} · ${escapeHtml(s.id.slice(0, 12))}...</div>

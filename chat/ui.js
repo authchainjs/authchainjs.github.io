@@ -23,6 +23,7 @@ import {
   lastMsgByPeer,
   loadingOlderPeers,
   notifyHostUnreadCount,
+  openConfirmDialog,
   peerPresence,
   peerTypingState,
   previewTextForMessage,
@@ -406,9 +407,19 @@ function bindSelectionToolbar() {
   });
   document.getElementById('waSelectionDelete').addEventListener('click', async () => {
     const ids = Array.from(selectedMessages.keys());
-    if (!ids.length) return;
-    if (!window.confirm(ids.length === 1 ? 'Delete this message?' : 'Delete these ' + ids.length + ' messages?')) return;
-    await deleteMessagesLocal(ids, state.activePeerId);
+    const targetPeerId = state.activePeerId;
+    if (!ids.length || !targetPeerId) return;
+    const confirmed = await openConfirmDialog({
+      title: ids.length === 1 ? 'Delete message?' : 'Delete messages?',
+      message: ids.length === 1
+        ? 'Delete this message from this device?'
+        : 'Delete these ' + ids.length + ' messages from this device?',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      danger: true
+    });
+    if (!confirmed) return;
+    await deleteMessagesLocal(ids, targetPeerId);
     clearMessageSelection();
   });
   document.getElementById('waSelectionReact').addEventListener('click', () => {
@@ -1016,14 +1027,17 @@ const onFullscreenChange = () => {
         content.appendChild(detail);
       }
 
+      const callsDisabled = selfConversation || !contact || contact.status !== 'accepted' || Boolean(state.voiceCall);
       const callbackBtn = document.createElement('button');
       callbackBtn.type = 'button';
       callbackBtn.className = 'wa-call-callback-btn';
       callbackBtn.title = isVideoCall ? 'Call back with video' : 'Call back';
       callbackBtn.setAttribute('aria-label', callbackBtn.title);
+      callbackBtn.disabled = callsDisabled;
       callbackBtn.innerHTML = isVideoCall ? VIDEO_CALL_ICON_SVG : AUDIO_CALL_ICON_SVG;
       callbackBtn.onclick = (e) => {
         e.stopPropagation();
+        if (callbackBtn.disabled) return;
         actions.startVoiceCall(renderPeerSnapshot, isVideoCall ? 'video' : 'audio').catch(() => {});
       };
 
@@ -1336,6 +1350,7 @@ const onFullscreenChange = () => {
   if (addedBottomCount > 0) {
     listEl.appendChild(appendFrag);
   }
+  syncCallButtons();
 
   if (openingThread) {
     listEl.scrollTop = listEl.scrollHeight;

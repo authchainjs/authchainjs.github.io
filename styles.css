@@ -1802,7 +1802,11 @@ body {
     .wa-audio-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-left: 44px; }
     .wa-audio-time { font-size: 12px; opacity: 0.75; }
     .wa-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+    .wa-modal-overlay.wa-confirm-overlay { z-index: 1200; }
     .wa-modal { background: #ffffff; color: #111b21; border-radius: 14px; width: 100%; max-width: 360px; padding: 20px 18px; position: relative; text-align: center; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; }
+    .wa-confirm-modal { gap: 12px; }
+    .wa-confirm-title { margin: 0; font-size: 17px; font-weight: 600; color: #111b21; }
+    .wa-confirm-message { margin: 0; font-size: 14px; line-height: 1.45; color: #54656f; }
     .wa-modal-close { position: absolute; top: 8px; right: 10px; border: 0; background: transparent; font-size: 18px; color: #54656f; cursor: pointer; padding: 4px 8px; }
     .wa-info-avatar { width: 96px; height: 96px; border-radius: 50%; overflow: hidden; background: #cfd8dc; margin: 4px auto 0; }
     .wa-info-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -2390,8 +2394,12 @@ body {
   padding: 0;
   transition: background 0.15s ease;
 }
-.wa-call-callback-btn:hover {
+.wa-call-callback-btn:hover:not(:disabled) {
   background: rgba(0, 168, 132, 0.22);
+}
+.wa-call-callback-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .wa-call-callback-btn svg {
   width: 17px;

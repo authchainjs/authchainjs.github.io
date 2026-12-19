@@ -795,6 +795,10 @@ async function renegotiateVoiceCall(peerId, { iceRestart = false, statusText = '
     await new Promise(resolve => setTimeout(resolve, 250));
     if (!state.voiceCall || state.voiceCall.peerId !== peerId) return;
   }
+  if (iceRestart && state.client && typeof state.client.refreshIceConfiguration === 'function') {
+    await state.client.refreshIceConfiguration(peerId).catch(() => {});
+    if (!state.voiceCall || state.voiceCall.peerId !== peerId || pc.signalingState === 'closed') return;
+  }
   state.voiceCall.renegotiating = true;
   const offerOptions = state.voiceCall.mediaType === 'video'
     ? { offerToReceiveAudio: true, offerToReceiveVideo: true, iceRestart }
@@ -1192,7 +1196,9 @@ export async function startVoiceCall(peerIdOverride = '', mediaType = 'audio') {
   const callButton = document.getElementById('btnVoiceCall');
   const contact = findContact(peerId);
   if (!contact || contact.status !== 'accepted') {
-    setToast('Voice calls are available for accepted contacts.');
+    setToast(mediaType === 'video'
+      ? 'Video calls are available for accepted contacts.'
+      : 'Voice calls are available for accepted contacts.');
     setTimeout(() => setToast(''), 2500);
     return;
   }
