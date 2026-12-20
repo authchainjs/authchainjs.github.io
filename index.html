@@ -510,6 +510,28 @@
       </div>
     </section>
 
+    <dialog id="importWalletPassphraseDialog" class="clear-wallet-dialog" aria-labelledby="importWalletPassphraseTitle">
+      <div class="clear-wallet-dialog-content">
+        <form id="importWalletPassphraseForm">
+          <div class="clear-wallet-dialog-heading">
+            <h3 id="importWalletPassphraseTitle">Verify wallet backup</h3>
+            <button type="button" id="btnCloseImportWalletPassphrase" class="clear-wallet-dialog-close" aria-label="Close">×</button>
+          </div>
+          <div class="clear-wallet-dialog-divider"></div>
+          <p>Enter the passphrase to unlock the backup and verify its identity on the AuthChainJS network.</p>
+          <div class="field">
+            <label for="importWalletPassphrase">Passphrase</label>
+            <input id="importWalletPassphrase" type="password" autocomplete="current-password" placeholder="Enter your passphrase" required />
+          </div>
+          <p id="importWalletPassphraseError" class="clear-wallet-dialog-error" role="alert" hidden></p>
+          <div class="clear-wallet-dialog-actions">
+            <button type="button" id="btnCancelImportWalletPassphrase" class="clear-wallet-cancel">Cancel</button>
+            <button type="submit" class="clear-wallet-confirm">Verify and import</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
     <dialog id="clearWalletDialog" class="clear-wallet-dialog" aria-labelledby="clearWalletDialogTitle">
       <div class="clear-wallet-dialog-content">
         <div class="clear-wallet-dialog-heading">
