@@ -1501,6 +1501,7 @@ setTurnCredentialStore(WalletStore)
   function requestImportPassphrase() {
     return new Promise((resolve) => {
       importPassphraseInput.value = '';
+      importPassphraseDialog.returnValue = '';
       importPassphraseError.hidden = true;
       importPassphraseError.textContent = '';
 
