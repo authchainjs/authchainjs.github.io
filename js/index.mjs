@@ -1468,7 +1468,9 @@ setTurnCredentialStore(WalletStore)
     if (!await requireWalletSession()) return;
     const wallet = WalletStore.loadWallet();
     if (!wallet.identity || !wallet.encryptedPrivateKey) return;
-    const fileName = `authchain-wallet-${wallet.identity.id.slice(0, 8)}.json`;
+    const alias = WalletStore.cleanText(wallet.profile && wallet.profile.nickname, 80) || 'anonymous';
+    const safeAlias = WalletStore.sanitizeFileName(alias, 'anonymous');
+    const fileName = `authchain-wallet-${safeAlias}-${wallet.identity.id.slice(0, 8)}.json`;
     const blob = new Blob([JSON.stringify(wallet, null, 2)], { type: 'application/json' });
     const anchor = document.createElement('a');
     const blobUrl = URL.createObjectURL(blob);
