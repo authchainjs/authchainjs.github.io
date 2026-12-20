@@ -29,7 +29,8 @@
   <meta name="twitter:description" content="Connect directly with people through AuthChainJS Messenger. A peer-to-peer chat for private conversations, voice calls, and video calls." />
   <meta name="twitter:image" content="https://authchainjs.github.io/assets/authchainjs-graph.webp" />
   <meta name="twitter:image:alt" content="AuthChainJS — Peer-to-Peer Messenger" />
-  <link rel="stylesheet" href="./styles.css?v=20261211-message-features" />
+  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./css/authchain.css">
 </head>
 <body class="chat-page">
   <!-- UNLOCK SCREEN (ONLY IF NO ACTIVE SESSION IN THIS BROWSER) -->
@@ -40,21 +41,21 @@
           <img src="./assets/wallet-avatar.svg" alt="Avatar" referrerpolicy="no-referrer" />
         </div>
         <div>
-          <h1 style="margin:0;font-size:19px;font-weight:700;">Messages</h1>
-          <p id="unlockIdentityName" style="margin:2px 0 0;font-size:13px;color:var(--text-soft);">Unlock your wallet</p>
+          <h1 class="inl-c16d10fd">Messages</h1>
+          <p class="inl-147add3c" id="unlockIdentityName">Unlock your wallet</p>
         </div>
       </div>
 
       <div id="unlockNotice" class="notice hidden"></div>
 
       <div id="embedAccessGate" class="wa-embed-gate hidden">
-        <p id="embedAccessDesc" style="margin:0;font-size:13px;line-height:1.45;color:var(--text-soft);">
+        <p class="inl-74126c90" id="embedAccessDesc">
           Tap below to connect your AuthChainJS wallet and securely load your conversations on this website.
         </p>
-        <button type="button" id="btnGrantStorageAccess" class="btn btn-primary" style="width:100%;background:var(--wa-accent-dark);border-color:var(--wa-accent-dark);">
+        <button type="button" id="btnGrantStorageAccess" class="btn btn-primary inl-7cb3d6d8">
           Open my conversations
         </button>
-        <button type="button" id="btnPopoutMessenger" class="btn btn-secondary" style="width:100%;">
+        <button type="button" id="btnPopoutMessenger" class="btn btn-secondary inl-cad980f4">
           Open messenger in a new tab
         </button>
       </div>
@@ -93,7 +94,7 @@
             </button>
           </div>
         </div>
-        <button type="submit" id="btnUnlockChat" class="btn btn-primary" style="width:100%;background:var(--wa-accent-dark);border-color:var(--wa-accent-dark);">
+        <button type="submit" id="btnUnlockChat" class="btn btn-primary inl-7cb3d6d8">
           Sign in
         </button>
       </form>
@@ -250,9 +251,9 @@
       </div>
 
       <div id="incomingCallBanner" class="wa-incoming-banner hidden">
-        <span id="incomingCallText" style="font-weight:600;"></span>
+        <span class="inl-0b87e9e0" id="incomingCallText"></span>
         <div class="btn-row">
-          <button type="button" id="btnAcceptAdd" class="btn btn-sm btn-primary" style="background:var(--wa-accent-dark);border-color:var(--wa-accent-dark);">Accept</button>
+          <button type="button" id="btnAcceptAdd" class="btn btn-sm btn-primary inl-9a3980ba">Accept</button>
           <button type="button" id="btnRejectBlock" class="btn btn-sm btn-danger">Decline</button>
         </div>
       </div>
@@ -260,7 +261,7 @@
       <div class="wa-messages" id="messagesList">
         <div class="wa-empty-state">
           <h3 class="wa-empty-title">Your private messages</h3>
-          <p style="margin:0;">Choose a conversation from the list or click the new conversation button to chat with a contact.</p>
+          <p class="inl-1da9facb">Choose a conversation from the list or click the new conversation button to chat with a contact.</p>
         </div>
       </div>
 
@@ -457,8 +458,6 @@
     </div>
   </section>
 
-  <script src="./sdk/authchain.js?v=20261213-turn"></script>
-  <script src="./wallet-store.js?v=20261213-turn-cache"></script>
-  <script type="module" src="./chat/main.js?v=20261211-inbound-fixes-1"></script>
+  <script type="module" src="./chat/main.mjs"></script>
 </body>
 </html>

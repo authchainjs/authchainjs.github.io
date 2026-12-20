@@ -1,0 +1,167 @@
+/**
+ * @file css/print.css
+ * @description Print styles for the identity card document (A4, front and back).
+ * @license The MIT License (MIT) - [https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE]
+ * @copyright Copyright (c) 2026 Lauro Moraes - [https://github.com/subversivo58]
+ */
+  @page { size: A4 portrait; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #fff;
+    color: #17212b;
+    font-family: Arial, Helvetica, sans-serif;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .print-page {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 210mm;
+    height: 297mm;
+    margin: 0 auto;
+    overflow: hidden;
+    page-break-after: auto;
+    break-after: auto;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .cut-layout {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 2mm;
+  }
+  .cut-area {
+    position: relative;
+    width: 57.98mm;
+    height: 89.60mm;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0.2mm dashed #8b9299;
+  }
+  .card {
+    position: relative;
+    width: 53.98mm;
+    height: 85.60mm;
+    overflow: hidden;
+    border: 0.265mm solid #dde5e3;
+    border-radius: 1.588mm;
+    background:
+      radial-gradient(circle at 92% 6%, rgba(15, 118, 110, 0.14), transparent 42%),
+      linear-gradient(135deg, #ffffff 0%, #f2f7f6 55%, #e4eeec 100%);
+    box-shadow: 0 5.82mm 11.64mm rgba(15, 23, 42, 0.12), inset 0 0.265mm 0 #ffffff;
+    color: #17212b;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .front {
+    padding: 4.2mm 4mm 3.8mm;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: center;
+  }
+  .front-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1.8mm;
+    color: #52616b;
+    font-size: 2.45mm;
+    font-weight: 700;
+    letter-spacing: 0.12mm;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .front-head img { width: 7mm; height: 7mm; object-fit: contain; }
+  .avatar {
+    width: 16.5mm;
+    height: 16.5mm;
+    margin-top: 3mm;
+    border: 0;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #e5e9ee;
+    box-shadow: 0 0 0 0.476mm #fff, 0 0 0 0.635mm #dde5e3;
+  }
+  .alias {
+    width: 100%;
+    margin-top: 2mm;
+    font-size: 3.8mm;
+    line-height: 1.15;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .front-invite-qr {
+    display: block;
+    flex: 0 1 30mm;
+    width: 30mm;
+    height: 30mm;
+    min-height: 0;
+    max-width: 100%;
+    margin-top: 2mm;
+    padding: 1.27mm;
+    border: 0.265mm solid rgba(15, 23, 42, 0.12);
+    border-radius: 2.12mm;
+    object-fit: contain;
+    background: #fff;
+    box-shadow: 0 1.59mm 4.23mm rgba(15, 23, 42, 0.08);
+    image-rendering: pixelated;
+  }
+  .front-foot {
+    width: 100%;
+    margin-top: auto;
+    padding-top: 3mm;
+    display: flex;
+    flex-direction: column;
+    gap: 1.8mm;
+    text-align: left;
+  }
+  .created { font-size: 2.8mm; color: #64727c; }
+  .identity-id {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 2.65mm;
+    letter-spacing: 0.08mm;
+    overflow-wrap: anywhere;
+  }
+  .back {
+    padding: 5mm 4mm;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    text-align: center;
+  }
+  .back-head { display: flex; flex-direction: column; gap: 1.8mm; }
+  .back-eyebrow { font-size: 2.6mm; font-weight: 700; letter-spacing: 0.65mm; color: #52616b; }
+  .back-title { font-size: 3.5mm; font-weight: 700; color: #17212b; }
+  .back-qr {
+    display: block;
+    width: 39mm;
+    height: 39mm;
+    padding: 1.32mm;
+    border: 0.265mm solid #dce8e5;
+    border-radius: 2.12mm;
+    object-fit: contain;
+    background: #fff;
+    image-rendering: pixelated;
+  }
+  .back-foot { font-size: 2.5mm; color: #64727c; }
+  .screen-note { margin: 12px auto; max-width: 560px; padding: 10px 14px; font: 14px Arial, sans-serif; color: #46515b; text-align: center; }
+  @media print {
+    html, body { width: 210mm; height: auto; }
+    .screen-note { display: none; }
+    .print-page { margin: 0; }
+  }
+  @media screen {
+    body { background: #e9edf0; }
+    .print-page { margin: 12px auto; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.12); }
+  }

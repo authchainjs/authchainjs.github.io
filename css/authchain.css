@@ -1,0 +1,29 @@
+/**
+ * @file css/authchain.css
+ * @description Page-level styles moved out of inline style attributes.
+ * @license The MIT License (MIT) - [https://github.com/authchainjs/authchainjs.github.io/blob/master/LICENSE]
+ * @copyright Copyright (c) 2026 Lauro Moraes - [https://github.com/subversivo58]
+ */
+.inl-0b87e9e0 { font-weight:600; }
+.inl-147add3c { margin:2px 0 0;font-size:13px;color:var(--text-soft); }
+.inl-1da9facb { margin:0; }
+.inl-1df98a22 { font-size:12px;padding:6px 10px;min-height:0;line-height:1.2;white-space:nowrap; }
+.inl-291b7bbb { margin-top:0; }
+.inl-342ce139 { display:flex;align-items:center;justify-content:space-between;margin-bottom:14px; }
+.inl-367da999 { min-width:0; }
+.inl-3ef1fa1a { margin-bottom:12px; }
+.inl-6c28d089 { font-size:16px; }
+.inl-74126c90 { margin:0;font-size:13px;line-height:1.45;color:var(--text-soft); }
+.inl-76084ee4 { margin-bottom:0; }
+.inl-7623f055 { flex:1; }
+.inl-7cb3d6d8 { width:100%;background:var(--wa-accent-dark);border-color:var(--wa-accent-dark); }
+.inl-9a3980ba { background:var(--wa-accent-dark);border-color:var(--wa-accent-dark); }
+.inl-a82d7062 { margin-bottom:14px; }
+.inl-ad54e396 { margin:0 0 8px; }
+.inl-ae7439a7 { display:flex;align-items:center;justify-content:space-between;gap:12px; }
+.inl-be8ffda6 { font-size:17px; }
+.inl-c0d97ae7 { padding:14px 16px;margin-bottom:16px; }
+.inl-c16d10fd { margin:0;font-size:19px;font-weight:700; }
+.inl-cad980f4 { width:100%; }
+.inl-cc33e143 { margin-top:0;font-size:14px; }
+.inl-d8a81eac { margin-top:10px; }

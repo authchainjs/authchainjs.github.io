@@ -15,21 +15,23 @@ The repository contains the wallet portal (Identity Hub), authorization flow, br
 | `index.html` | Wallet and Identity Hub interface, identity card, profile, settings, and installed plugins |
 | `auth.html` | Wallet authorization, login, signed actions, plugin requests, and chat-invitation preference flow |
 | `chat.html` | Peer-to-peer messenger interface and session lifecycle |
-| `sdk/authchain.js` | Public host SDK (`AuthChain`) and lower-level cryptographic, signaling, and WebRTC client (`AuthChainClient`) |
-| `wallet-store.js` | Wallet schema, validation, profile authorization, QR generation/cache, local persistence, and messenger IndexedDB access |
+| `sdk/authchain.mjs` | Public host SDK (`AuthChain`) and lower-level cryptographic, signaling, and WebRTC client (`AuthChainClient`) |
+| `wallet-store.mjs` | Wallet schema, validation, profile authorization, QR generation/cache, local persistence, and messenger IndexedDB access |
+| `js/index.mjs`, `js/auth.mjs` | Page scripts for the portal index and the authorization page, loaded as modules |
+| `css/authchain.css` | Page styles that were previously inline style attributes |
 | `identity-hub.css` | Identity Hub and identity-card presentation |
 | `styles.css`, `wallet.css` | Shared and wallet presentation styles |
 | `chat/` | Messenger modules for state, networking, storage, media, calls, UI, dialogs, and emoji selection |
-| `chat/main.js` | Messenger entry point and module initialization |
-| `chat/network.js` | Signaling, peer connections, message delivery, encrypted media transfer, and read receipts |
-| `chat/state.js` | Shared messenger state and conversation helpers |
-| `chat/storage.js` | Encrypted message persistence, history hydration, and conversation storage operations |
-| `chat/media.js` | Media capture, attachment handling, and media presentation |
-| `chat/calls.js` | Authenticated voice/video call flow, call controls, ICE recovery, and call history |
-| `chat/ui.js`, `chat/modals.js` | Conversation interface, contact list, dialogs, and interaction flows |
-| `chat/emoji-picker.js`, `emojis-data.js` | Emoji picker interface, catalog, categories, and search data |
-| `media/video-compressor.worker.js` | Background video compression when supported by the browser |
-| `jsqr.js` | Third-party jsQR 1.4.0 QR decoder used as a fallback when native QR detection is unavailable or unsuccessful |
+| `chat/main.mjs` | Messenger entry point and module initialization |
+| `chat/network.mjs` | Signaling, peer connections, message delivery, encrypted media transfer, and read receipts |
+| `chat/state.mjs` | Shared messenger state and conversation helpers |
+| `chat/storage.mjs` | Encrypted message persistence, history hydration, and conversation storage operations |
+| `chat/media.mjs` | Media capture, attachment handling, and media presentation |
+| `chat/calls.mjs` | Authenticated voice/video call flow, call controls, ICE recovery, and call history |
+| `chat/ui.mjs`, `chat/modals.mjs` | Conversation interface, contact list, dialogs, and interaction flows |
+| `chat/emoji-picker.mjs`, `emojis-data.mjs` | Emoji picker interface, catalog, categories, and search data |
+| `media/video-compressor.worker.mjs` | Background video compression when supported by the browser |
+| `jsqr.mjs` | Third-party jsQR 1.4.0 QR decoder used as a fallback when native QR detection is unavailable or unsuccessful |
 | `assets/audio/` | Local audio assets used for call notifications and call-state sounds |
 
 The JavaScript embedded in the HTML pages is documented with comments near its functions. The standalone SDK and wallet store expose the reusable integration and persistence APIs.
@@ -50,12 +52,13 @@ The portal is hosted at [authchainjs.github.io](https://authchainjs.github.io/).
 
 ## Add AuthChainJS to a website
 
-Load the browser SDK and initialize it after the host page has its target element:
+Import the SDK module and initialize it after the host page has its target element:
 
 ```html
-<script src="https://authchainjs.github.io/sdk/authchain.js"></script>
 <button id="authchain-login" type="button">Connect wallet</button>
-<script>
+<script type="module">
+    import { AuthChain } from "https://authchainjs.github.io/sdk/authchain.mjs";
+
     AuthChain.init({
         target: "#authchain-login",
         portalUrl: "https://authchainjs.github.io",
@@ -78,7 +81,7 @@ The `target` element becomes an authentication trigger. When no active session i
 
 | Option | Type | Description |
 | --- | --- | --- |
-| `portalUrl` | `string` | Base URL of the wallet portal. Defaults to the portal URL inferred from the loaded SDK script, or the official portal URL. |
+| `portalUrl` | `string` | Base URL of the wallet portal. Defaults to the portal root derived from the SDK module location (`import.meta.url`). |
 | `nodes` | `string[]` | Ordered list of preferred node URLs. The built-in bootstrap node is retained as a fallback. |
 | `serverUrl` | `string` | Legacy single-node option used when `nodes` is not provided. |
 | `scopes` | `string[]` | Default profile scopes requested by `login()` when that call does not provide its own list. |
@@ -91,7 +94,7 @@ The `target` element becomes an authentication trigger. When no active session i
 
 ### Public host API
 
-All methods below are exposed on the global `AuthChain` object.
+All methods below are properties of the `AuthChain` object exported by the SDK module. The SDK does not set any global.
 
 | Method | Returns | Purpose |
 | --- | --- | --- |
@@ -239,7 +242,7 @@ QR generation is implemented by the wallet store. QR decoding first uses the bro
 
 ## Lower-level cryptographic client
 
-The global `AuthChainClient` class is available for integrations that need lower-level operations. Its static methods include:
+The `AuthChainClient` class is exported by the SDK module for integrations that need lower-level operations. Its static methods include:
 
 - `sha256Hex(input)`
 - `generateKeyPair({passphrase, iterations})`
@@ -257,7 +260,22 @@ The global `AuthChainClient` class is available for integrations that need lower
 
 `generateKeyPair` requires a `passphrase` of 6 to 256 characters and rejects an `iterations` value below 300000, which is also the default. The returned `encryptedPrivateKey` record carries `version: 1`. The returned `privateKeyJwk` is intended only for in-memory use and must not be persisted unencrypted.
 
-Instance methods cover identity registration, blockchain challenge-response login, signaling connection management, presence, call signaling, room announcements, peer connections, data transfer, and disconnect. Their signatures and parameter behavior are documented inline in `sdk/authchain.js`.
+Instance methods cover identity registration, blockchain challenge-response login, signaling connection management, presence, call signaling, room announcements, peer connections, data transfer, and disconnect. Their signatures and parameter behavior are documented inline in `sdk/authchain.mjs`.
+
+#### Constructor options
+
+`new AuthChainClient(options)` accepts `iceServers`, an array of `RTCIceServer` entries used as the base ICE configuration. When it is omitted, the client uses the built-in STUN servers. TURN credentials issued by the TURN Worker are merged into this list when a peer connection is created. The SDK does not read ICE servers from any global variable.
+
+`turnCredentialsUrl` sets the endpoint that issues short-lived TURN credentials. It defaults to the AuthChainJS TURN Worker (`https://worker-turn.dib.workers.dev/credentials`). The endpoint receives a signed request from the identity and must return an `iceServers` array and an `expiresAt` timestamp in milliseconds.
+
+```js
+import { AuthChainClient } from "https://authchainjs.github.io/sdk/authchain.mjs";
+
+const client = new AuthChainClient({
+    serverUrl: "https://your-authchain-node.example",
+    iceServers: [{ urls: "stun:stun.example.com:3478" }]
+});
+```
 
 ## Messenger architecture and features
 
@@ -370,7 +388,7 @@ For login and plugin authorization, the high-level sequence is:
 7. The wallet returns a signed profile package. The host verifies its signature and checks that the package origin and identity match the current request.
 8. The SDK stores the verified session and notifies authentication listeners.
 
-The popup protocol includes message types for readiness, identity exchange, challenge signing, login completion, signed actions, plugin requests/results, preference changes, cancellation, and errors. The exact message constants are defined in `sdk/authchain.js` and the wallet authorization page.
+The popup protocol includes message types for readiness, identity exchange, challenge signing, login completion, signed actions, plugin requests/results, preference changes, cancellation, and errors. The exact message constants are defined in `sdk/authchain.mjs` and the wallet authorization page.
 
 ## Development notes
 
@@ -395,7 +413,7 @@ AuthChainJS application code is distributed under the MIT License. Third-party c
 
 AuthChainJS includes [jsQR](https://github.com/cozmo/jsQR), a QR Code decoding library by Cosmo Wolfe and contributors. It is used as a fallback decoder when the browser's native `BarcodeDetector` API is unavailable or cannot decode a QR code.
 
-jsQR is distributed under the **Apache License, Version 2.0**. Its source code and license are available at [github.com/cozmo/jsQR](https://github.com/cozmo/jsQR) and [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The bundled `jsqr.js` file retains its third-party license and copyright notice. This component is not covered by the AuthChainJS MIT License.
+jsQR is distributed under the **Apache License, Version 2.0**. Its source code and license are available at [github.com/cozmo/jsQR](https://github.com/cozmo/jsQR) and [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The bundled `jsqr.mjs` file retains its third-party license and copyright notice. This component is not covered by the AuthChainJS MIT License.
 
 ## License
 
