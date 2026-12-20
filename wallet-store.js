@@ -14,6 +14,11 @@
     const DB_VERSION = 1
     const SESSION_KEY_ID = 'active_session'
     const SESSION_TTL_MS = 12 * 60 * 60 * 1000
+    // Passphrase and key-record rules. These must match the constants in sdk/authchain.js.
+    const PASSPHRASE_MIN_LENGTH = 6
+    const PASSPHRASE_MAX_LENGTH = 256
+    const PBKDF2_MIN_ITERATIONS = 300000
+    const ENCRYPTED_KEY_VERSION = 1
     const PASS_FAILURE_PREFIX = 'authchain_wallet_passphrase_failures_v1:'
     const SESSION_SYNC_CHANNEL = typeof BroadcastChannel !== 'undefined'
         ? new BroadcastChannel('authchain_messenger_sync')
@@ -254,12 +259,16 @@ function broadcastSessionState(type, identityId) {
     }
 
     /**
-     * Enforce the wallet passphrase rules shared by the portal and messenger.
+     * Check the wallet passphrase rule shared by the portal and messenger.
+     * A passphrase must be a string of 6 to 256 characters. There are no composition rules, and spaces are allowed.
+     * Length is counted in Unicode code points, so an emoji counts as one character.
+     * @param {*} passphrase - Value to check.
+     * @returns {boolean} True when the value satisfies the passphrase rule.
      */
     function isValidPassphrase(passphrase) {
-        return typeof passphrase === 'string'
-            && passphrase.length >= 4
-            && !/\s/.test(passphrase)
+        if (typeof passphrase !== 'string') return false
+        const length = Array.from(passphrase).length
+        return length >= PASSPHRASE_MIN_LENGTH && length <= PASSPHRASE_MAX_LENGTH
     }
 
     /**
@@ -625,15 +634,17 @@ function broadcastSessionState(type, identityId) {
      */
     function normalizeEncryptedKey(rawKey) {
         if (!rawKey || typeof rawKey !== 'object' || Array.isArray(rawKey)) return null
+        if (rawKey.version !== ENCRYPTED_KEY_VERSION) return null
         const iterations = Number(rawKey.iterations)
         if (rawKey.kdf !== 'PBKDF2' || rawKey.hash !== 'SHA-256') return null
-        if (!Number.isInteger(iterations) || iterations < 1000 || iterations > 5000000) return null
+        if (!Number.isInteger(iterations) || iterations < PBKDF2_MIN_ITERATIONS || iterations > 5000000) return null
         if (!B64U_TOKEN_RE.test(String(rawKey.salt || '')) ||
             !B64U_TOKEN_RE.test(String(rawKey.iv || '')) ||
             !B64U_TOKEN_RE.test(String(rawKey.ciphertext || ''))) {
             return null
         }
         return {
+            version: ENCRYPTED_KEY_VERSION,
             kdf: 'PBKDF2',
             hash: 'SHA-256',
             iterations,
@@ -2107,6 +2118,39 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
         broadcastSessionState('session-locked', identityId)
     }
 
+    /**
+     * Restart the active cached session from now with the given duration, if it has not already expired.
+     * The wrapped key material is left unchanged; only the expiry timestamp is written.
+     * Used when the user changes the session duration setting, so the new value applies immediately.
+     * @param {string} identityId - Identity that owns the active session.
+     * @param {number} durationHours - Session duration in hours: 6, 12, or 48. Other values fall back to the default.
+     * @returns {Promise<boolean>} True when the expiry timestamp was renewed.
+     */
+    async function renewSessionExpiry(identityId, durationHours) {
+        if (!isValidHexId(identityId) || !getIndexedDbApi()) return false
+        const rec = await dbGet('session', SESSION_KEY_ID).catch(() => null)
+        if (!rec || rec.identityId !== identityId.trim().toLowerCase()) return false
+        if (!rec.expiresAt || Date.now() > rec.expiresAt) return false
+        const hours = [6, 12, 48].includes(Number(durationHours))
+            ? Number(durationHours)
+            : SESSION_TTL_MS / (60 * 60 * 1000)
+        await dbPut('session', { ...rec, expiresAt: Date.now() + hours * 60 * 60 * 1000 })
+        return true
+    }
+
+    /**
+     * Remove the cached session record when it has expired or has no expiry time.
+     * Runs when the module loads, so expired key material does not stay in IndexedDB until it is read.
+     * @returns {Promise<boolean>} True when an expired or invalid record was removed.
+     */
+    async function purgeExpiredSessions() {
+        if (!getIndexedDbApi()) return false
+        const rec = await dbGet('session', SESSION_KEY_ID).catch(() => null)
+        if (!rec || (rec.expiresAt && Date.now() <= rec.expiresAt)) return false
+        await clearSessionKeys()
+        return true
+    }
+
     // ---- Self-contained ISO/IEC 18004 QR Code Generator (Byte mode, ECC Level M, Versions 1..15) ----
     const QR_GF_EXP = new Uint8Array(512)
     const QR_GF_LOG = new Uint8Array(256)
@@ -2767,6 +2811,8 @@ const drawFinder = (r0, c0) => {
         saveSessionKeys,
         loadSessionKeys,
         clearSessionKeys,
+        renewSessionExpiry,
+        purgeExpiredSessions,
         generateQrSvg,
         getWalletQrCode,
         getOrCreateWalletQrCode,
@@ -2835,6 +2881,7 @@ const drawFinder = (r0, c0) => {
         }
     }
 
+    purgeExpiredSessions().catch(() => {})
     root.WalletStore = exported
     if (typeof module === 'object' && module.exports) {
         module.exports = exported

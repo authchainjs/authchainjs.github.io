@@ -255,6 +255,8 @@ The global `AuthChainClient` class is available for integrations that need lower
 - `decryptE2EE({myPrivateKeyJwk, peerPublicKey, envelope, asBytes})`
 - `solveRegistrationProof({salt, difficulty, x, y, privateKey})`
 
+`generateKeyPair` requires a `passphrase` of 6 to 256 characters and rejects an `iterations` value below 300000, which is also the default. The returned `encryptedPrivateKey` record carries `version: 1`. The returned `privateKeyJwk` is intended only for in-memory use and must not be persisted unencrypted.
+
 Instance methods cover identity registration, blockchain challenge-response login, signaling connection management, presence, call signaling, room announcements, peer connections, data transfer, and disconnect. Their signatures and parameter behavior are documented inline in `sdk/authchain.js`.
 
 ## Messenger architecture and features
@@ -297,6 +299,12 @@ AuthChainJS uses the browser Web Crypto API for identity and messaging cryptogra
 - PBKDF2 with SHA-256 to derive a key that protects the locally stored private-key record with AES-GCM.
 - Signed message envelopes and authenticated encrypted binary/block-transfer formats.
 
+### Passphrase and key-record policy
+
+Wallet passphrases must contain 6 to 256 characters, counted as Unicode code points. No composition rules apply, and spaces are allowed. The rule is enforced by the SDK and by the wallet store, not only by the interface.
+
+Encrypted private-key records must have `version: 1` and at least 300000 PBKDF2 iterations. Records with any other version, or with fewer iterations, are rejected when they are read. The wallet does not migrate such records.
+
 Message content is encrypted on the client before it is sent through the peer data channel. The receiving client verifies and decrypts the envelope. Large media is encrypted and transferred in blocks, with metadata bound to the transfer and ciphertext integrity checked by the receiver.
 
 Conversation history is also encrypted before it is persisted locally. The storage layer uses the existing shared key for the corresponding conversation and a unique random IV for each stored encrypted record; content is decrypted when the history is assembled. Call-history entries are stored as call metadata and are not the same encrypted message-content records.
@@ -335,7 +343,17 @@ The messenger database is named `authchain_messenger_db` and uses IndexedDB vers
 | `media_chunks` | Persisted chunks used by large media transfers. |
 | `backbones` | Discovered federation signaling backbone nodes used for rotation and failover. |
 
-The wallet record itself is stored separately in localStorage. Temporary TURN credentials are cached in the IndexedDB `session` store under identity-specific keys with an expiration safety buffer, and are automatically removed when the database is deleted. The private identity key is stored as an encrypted record; session and key caches have their own lifecycle.
+The wallet record itself is stored separately in localStorage. Temporary TURN credentials are cached in the IndexedDB `session` store under identity-specific keys with an expiration safety buffer, and are automatically removed when the database is deleted. The private identity key is stored as an encrypted record. The cached signing key has its own lifecycle, described in the session section below.
+
+## Session duration and key cache
+
+After unlocking, the wallet caches the signing key so that the portal pages and the messenger can use it without asking for the passphrase again. The cache is kept in the messenger IndexedDB `session` store, because pages on the same origin do not share memory or `sessionStorage`.
+
+- The session duration is 6, 12, or 48 hours, set in Settings. The default is 12 hours.
+- The expiry time is fixed when the session is unlocked. Activity does not extend it.
+- Changing the duration in Settings restarts the active session from that moment with the new duration. No passphrase is requested. If the session has already expired, the new value applies at the next unlock.
+- The cached key is encrypted with an AES-256-GCM wrapping key created as non-extractable and stored in the same database. This prevents export of the raw key, but any script running on the same origin can use that wrapping key to decrypt the cached record while the session is valid. Cross-site scripting on the portal origin should be treated as compromise of an active session.
+- Expired session records are removed when a page loads and when they are read.
 
 ## Authorization handshake
 
@@ -360,6 +378,7 @@ The popup protocol includes message types for readiness, identity exchange, chal
 - Use HTTPS in production so browser cryptographic, storage, and media APIs are available.
 - Supply node URLs through SDK initialization instead of duplicating node configuration in host applications.
 - Do not treat a profile received through a host message as trusted until its signature, origin, and identity have been verified.
+- Do not generate or store identity keys without a passphrase. `generateKeyPair` requires one, and integrations must not persist the `privateKeyJwk` it returns.
 - The implementation is browser-first and does not currently provide a package-manager build or TypeScript declaration bundle.
 
 ## Related Projects

@@ -432,7 +432,7 @@ document.getElementById('unlockForm').addEventListener('submit', async (ev) => {
   const passEl = document.getElementById('chatPassphrase');
   const pass = passEl.value;
   if (!WalletStore.isValidPassphrase(pass)) {
-    showUnlockNotice('Use at least 4 characters and do not include spaces.', 'error');
+    showUnlockNotice('Use between 6 and 256 characters.', 'error');
     return;
   }
 

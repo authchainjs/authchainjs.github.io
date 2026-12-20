@@ -67,7 +67,7 @@
       </div>
       <div class="field">
         <label for="obPassphrase">Create a passphrase</label>
-        <input id="obPassphrase" type="password" autocomplete="new-password" placeholder="Passphrase to protect your local key" />
+        <input id="obPassphrase" type="password" autocomplete="new-password" placeholder="Passphrase to protect your local key" minlength="6" maxlength="256" />
       </div>
       <div class="field">
         <label for="obNode">AuthChainJS Node</label>
@@ -634,8 +634,8 @@
       if (rawNodeUrl && !nodeUrl) {
         return showMsg('Invalid node URL. Enter a valid HTTP(S) address.', 'error');
       }
-      if (!passphrase || passphrase.length < 4) {
-        return showMsg('Set a passphrase of at least 4 characters.', 'error');
+      if (!WalletStore.isValidPassphrase(passphrase)) {
+        return showMsg('Use between 6 and 256 characters.', 'error');
       }
       btn.disabled = true;
       try {

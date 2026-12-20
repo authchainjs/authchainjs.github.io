@@ -62,10 +62,47 @@
         return hex
     }
 
+    /** Minimum passphrase length, in characters. */
+    const PASSPHRASE_MIN_LENGTH = 6
+    /** Maximum passphrase length, in characters. */
+    const PASSPHRASE_MAX_LENGTH = 256
+    /** Minimum PBKDF2-SHA256 iteration count accepted for generation and unlocking. */
+    const PBKDF2_MIN_ITERATIONS = 300000
+    /** Version of the encrypted private-key record format written by this SDK. */
+    const ENCRYPTED_KEY_VERSION = 1
+
+    /**
+     * Throw unless the passphrase is a string of 6 to 256 characters.
+     * Passphrases have no composition rules and may contain spaces.
+     * @param {*} passphrase - Value to validate.
+     * @throws {Error} If the value is not a string within the allowed length.
+     */
+    function assertValidPassphrase(passphrase) {
+        const length = typeof passphrase === 'string' ? Array.from(passphrase).length : 0
+        if (length < PASSPHRASE_MIN_LENGTH || length > PASSPHRASE_MAX_LENGTH) {
+            throw new Error(`The passphrase must contain ${PASSPHRASE_MIN_LENGTH} to ${PASSPHRASE_MAX_LENGTH} characters.`)
+        }
+    }
+
+    /**
+     * Throw unless the encrypted private-key record has a supported version and a valid iteration count.
+     * @param {object} encryptedPrivateKey - Encrypted private-key record.
+     * @throws {Error} If the record is missing, has an unsupported version, or uses too few iterations.
+     */
+    function assertSupportedRecord(encryptedPrivateKey) {
+        if (!encryptedPrivateKey || encryptedPrivateKey.version !== ENCRYPTED_KEY_VERSION) {
+            throw new Error('Unsupported encrypted private-key record version.')
+        }
+        const iterations = encryptedPrivateKey.iterations
+        if (!Number.isInteger(iterations) || iterations < PBKDF2_MIN_ITERATIONS) {
+            throw new Error(`The PBKDF2 iteration count must be at least ${PBKDF2_MIN_ITERATIONS}.`)
+        }
+    }
+
     /**
      * Derive an AES-256-GCM key from a passphrase using PBKDF2 and SHA-256.
      */
-    async function deriveProtectionKey(passphrase, saltBytes, iterations = 300000) {
+    async function deriveProtectionKey(passphrase, saltBytes, iterations = PBKDF2_MIN_ITERATIONS) {
         const crypto = getCrypto()
         const baseKey = await crypto.subtle.importKey(
             'raw',
@@ -338,19 +375,18 @@ const onClose = () => {
         }
 
         /**
-     * Generate an ECDSA P-256 identity key pair and optionally encrypt its private JWK with a passphrase.
-          * @param {object} [options] - Key generation and optional encryption settings.
-     * @param {string|null} [options.passphrase=null] - Passphrase used to encrypt the exported private JWK.
-     * @param {number} [options.iterations=300000] - PBKDF2 iteration count.
-     * @returns {Promise<object>} Key pair, JWK values, public coordinates, and optional encrypted private-key record.
-*/
-    static async generateKeyPair({ passphrase = null, iterations = 300000 } = {}) {
-            if (passphrase !== null && (
-                typeof passphrase !== 'string'
-                || passphrase.length < 4
-                || /\s/.test(passphrase)
-            )) {
-                throw new Error('The passphrase must contain at least 4 characters and no spaces.')
+         * Generate an ECDSA P-256 identity key pair and encrypt its private JWK with a passphrase.
+         * A passphrase is always required; the returned encrypted record is the only form intended for persistence.
+         * @param {object} options - Key generation settings.
+         * @param {string} options.passphrase - Passphrase of 6 to 256 characters.
+         * @param {number} [options.iterations=300000] - PBKDF2 iteration count; must be at least 300000.
+         * @returns {Promise<object>} Key pair, JWK values, public coordinates, and the versioned encrypted private-key record.
+         * @throws {Error} If the passphrase or the iteration count is invalid.
+         */
+        static async generateKeyPair({ passphrase, iterations = PBKDF2_MIN_ITERATIONS } = {}) {
+            assertValidPassphrase(passphrase)
+            if (!Number.isInteger(iterations) || iterations < PBKDF2_MIN_ITERATIONS) {
+                throw new Error(`The PBKDF2 iteration count must be at least ${PBKDF2_MIN_ITERATIONS}.`)
             }
             const crypto = getCrypto()
             const keyPair = await crypto.subtle.generateKey(
@@ -361,25 +397,20 @@ const onClose = () => {
             const publicKeyJwk = await crypto.subtle.exportKey('jwk', keyPair.publicKey)
             const privateKeyJwk = await crypto.subtle.exportKey('jwk', keyPair.privateKey)
 
-            let encryptedPrivateKey = null
-            if (passphrase && typeof passphrase === 'string') {
-                const salt = crypto.getRandomValues(new Uint8Array(16))
-                const iv = crypto.getRandomValues(new Uint8Array(12))
-                const aesKey = await deriveProtectionKey(passphrase, salt, iterations)
-                const plaintext = new TextEncoder().encode(JSON.stringify(privateKeyJwk))
-                const ciphertext = await crypto.subtle.encrypt(
-                    { name: 'AES-GCM', iv },
-                    aesKey,
-                    plaintext
-                )
-                encryptedPrivateKey = {
-                    kdf: 'PBKDF2',
-                    hash: 'SHA-256',
-                    iterations,
-                    salt: arrayBufferToBase64Url(salt),
-                    iv: arrayBufferToBase64Url(iv),
-                    ciphertext: arrayBufferToBase64Url(ciphertext)
-                }
+            const salt = crypto.getRandomValues(new Uint8Array(16))
+            const iv = crypto.getRandomValues(new Uint8Array(12))
+            const aesKey = await deriveProtectionKey(passphrase, salt, iterations)
+            const plaintext = new TextEncoder().encode(JSON.stringify(privateKeyJwk))
+            const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, plaintext)
+
+            const encryptedPrivateKey = {
+                version: ENCRYPTED_KEY_VERSION,
+                kdf: 'PBKDF2',
+                hash: 'SHA-256',
+                iterations,
+                salt: arrayBufferToBase64Url(salt),
+                iv: arrayBufferToBase64Url(iv),
+                ciphertext: arrayBufferToBase64Url(ciphertext)
             }
 
             return {
@@ -393,23 +424,21 @@ const onClose = () => {
         }
 
         /**
-     * Decrypt an encrypted private-key record and import its ECDSA signing key.
-          * @param {object} encryptedPrivateKey - PBKDF2/AES-GCM encrypted private-key record.
-     * @param {string} passphrase - Wallet passphrase.
-     * @returns {Promise<object>} Imported signing key, private JWK, and public coordinates.
-     * @throws {Error} If decryption or key import fails.
-*/
-    static async unlockKeyBundle(encryptedPrivateKey, passphrase) {
-            if (typeof passphrase !== 'string' || passphrase.length < 4 || /\s/.test(passphrase)) {
-                throw new Error('The passphrase must contain at least 4 characters and no spaces.')
-            }
+         * Decrypt an encrypted private-key record and import its ECDSA signing key.
+         * @param {object} encryptedPrivateKey - Versioned PBKDF2/AES-GCM encrypted private-key record.
+         * @param {string} passphrase - Wallet passphrase of 6 to 256 characters.
+         * @returns {Promise<object>} Imported signing key, private JWK, and public coordinates.
+         * @throws {Error} If the passphrase is invalid, the record version or iteration count is unsupported, or decryption fails.
+         */
+        static async unlockKeyBundle(encryptedPrivateKey, passphrase) {
+            assertValidPassphrase(passphrase)
+            assertSupportedRecord(encryptedPrivateKey)
             const crypto = getCrypto()
             const salt = base64UrlToUint8Array(encryptedPrivateKey.salt)
             const iv = base64UrlToUint8Array(encryptedPrivateKey.iv)
             const ciphertext = base64UrlToUint8Array(encryptedPrivateKey.ciphertext)
-            const iterations = encryptedPrivateKey.iterations || 300000
 
-            const aesKey = await deriveProtectionKey(passphrase, salt, iterations)
+            const aesKey = await deriveProtectionKey(passphrase, salt, encryptedPrivateKey.iterations)
             const decrypted = await crypto.subtle.decrypt(
                 { name: 'AES-GCM', iv },
                 aesKey,
@@ -432,44 +461,49 @@ const onClose = () => {
         }
 
         /**
-     * Unlock an encrypted private key and return only the CryptoKey used for signing.
-          * @param {object} encryptedPrivateKey - Encrypted private-key record.
-     * @param {string} passphrase - Wallet passphrase.
-     * @returns {Promise<CryptoKey>} Imported ECDSA signing key.
-*/
-    /**
-     * Re-encrypt the same private identity key with a new wallet passphrase.
-     * The identity key pair remains unchanged; only the PBKDF2 salt and AES-GCM IV are renewed.
-     */
-    static async reencryptPrivateKey(encryptedPrivateKey, currentPassphrase, newPassphrase) {
-        if (typeof newPassphrase !== 'string' || newPassphrase.length < 4 || /\s/.test(newPassphrase)) {
-            throw new Error('The new passphrase must contain at least 4 characters and no spaces.')
-        }
-        const bundle = await AuthChainClient.unlockKeyBundle(encryptedPrivateKey, currentPassphrase)
-        const crypto = getCrypto()
-        const iterations = Number(encryptedPrivateKey.iterations) || 300000
-        const salt = crypto.getRandomValues(new Uint8Array(16))
-        const iv = crypto.getRandomValues(new Uint8Array(12))
-        const aesKey = await deriveProtectionKey(newPassphrase, salt, iterations)
-        const plaintext = new TextEncoder().encode(JSON.stringify(bundle.privateKeyJwk))
-        const ciphertext = await crypto.subtle.encrypt(
-            { name: 'AES-GCM', iv },
-            aesKey,
-            plaintext
-        )
-        return {
-            kdf: 'PBKDF2',
-            hash: 'SHA-256',
-            iterations,
-            salt: arrayBufferToBase64Url(salt),
-            iv: arrayBufferToBase64Url(iv),
-            ciphertext: arrayBufferToBase64Url(ciphertext)
-        }
-    }
-
-    static async unlockPrivateKey(encryptedPrivateKey, passphrase) {
+         * Unlock an encrypted private key and return only the CryptoKey used for signing.
+         * @param {object} encryptedPrivateKey - Versioned encrypted private-key record.
+         * @param {string} passphrase - Wallet passphrase of 6 to 256 characters.
+         * @returns {Promise<CryptoKey>} Imported ECDSA signing key.
+         * @throws {Error} If unlocking fails for any reason described in unlockKeyBundle.
+         */
+        static async unlockPrivateKey(encryptedPrivateKey, passphrase) {
             const bundle = await AuthChainClient.unlockKeyBundle(encryptedPrivateKey, passphrase)
             return bundle.signingKey
+        }
+
+        /**
+         * Re-encrypt the same private identity key with a new wallet passphrase.
+         * The identity key pair remains unchanged; the PBKDF2 salt and AES-GCM IV are renewed and the record version is kept.
+         * @param {object} encryptedPrivateKey - Versioned encrypted private-key record.
+         * @param {string} currentPassphrase - Current wallet passphrase, which must unlock the record.
+         * @param {string} newPassphrase - New passphrase of 6 to 256 characters.
+         * @returns {Promise<object>} New versioned encrypted private-key record.
+         * @throws {Error} If the new passphrase is invalid or the current passphrase cannot unlock the record.
+         */
+        static async reencryptPrivateKey(encryptedPrivateKey, currentPassphrase, newPassphrase) {
+            assertValidPassphrase(newPassphrase)
+            const bundle = await AuthChainClient.unlockKeyBundle(encryptedPrivateKey, currentPassphrase)
+            const crypto = getCrypto()
+            const iterations = encryptedPrivateKey.iterations
+            const salt = crypto.getRandomValues(new Uint8Array(16))
+            const iv = crypto.getRandomValues(new Uint8Array(12))
+            const aesKey = await deriveProtectionKey(newPassphrase, salt, iterations)
+            const plaintext = new TextEncoder().encode(JSON.stringify(bundle.privateKeyJwk))
+            const ciphertext = await crypto.subtle.encrypt(
+                { name: 'AES-GCM', iv },
+                aesKey,
+                plaintext
+            )
+            return {
+                version: ENCRYPTED_KEY_VERSION,
+                kdf: 'PBKDF2',
+                hash: 'SHA-256',
+                iterations,
+                salt: arrayBufferToBase64Url(salt),
+                iv: arrayBufferToBase64Url(iv),
+                ciphertext: arrayBufferToBase64Url(ciphertext)
+            }
         }
 
         /**
