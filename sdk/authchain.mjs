@@ -2313,7 +2313,7 @@ _pruneIncomingChunks(remoteId = null) {
         }
 
         // Default bootstrap node for the AuthChainJS network.
-        const DEFAULT_BACKBONE_URL = 'https://signaling-um.onrender.com'
+        const DEFAULT_BACKBONE_URL = 'https://h461gio958y1-production-t3m1ce63.us-central1.suga.run'
 
         const SDK_VERSION = '2026.12.01-d'
         const boundTargets = new WeakSet()
