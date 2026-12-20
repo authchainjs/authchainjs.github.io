@@ -2313,7 +2313,7 @@ _pruneIncomingChunks(remoteId = null) {
         }
 
         // Default bootstrap node for the AuthChainJS network.
-        const DEFAULT_BACKBONE_URL = 'https://fycj44ditpyr-production-t3m1ce63.us-central1.suga.run'
+        const DEFAULT_BACKBONE_URL = 'https://dptrulazr7rr-production-t3m1ce63.us-central1.suga.run'
 
         const SDK_VERSION = '2026.12.01-d'
         const boundTargets = new WeakSet()
