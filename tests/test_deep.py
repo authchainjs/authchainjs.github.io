@@ -23,7 +23,8 @@ HTML_PAGES = ['index.html', 'auth.html', 'chat.html']
 # Hosts the application is expected to try to reach. Anything else blocked is a failure.
 PLUGGEDING_URL = 'https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs'
 EXPECTED_EXTERNAL = ('fonts.googleapis.com', 'fonts.gstatic.com', 'pluggeding.github.io',
-                     'signaling-um.onrender.com', 'worker-turn.dib.workers.dev', 'cdn.jsdelivr.net')
+                     'signaling-um.onrender.com', 'h461gio958y1-production-t3m1ce63.us-central1.suga.run',
+                     'worker-turn.dib.workers.dev', 'cdn.jsdelivr.net')
 results = []
 
 
