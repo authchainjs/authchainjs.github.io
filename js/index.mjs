@@ -1488,37 +1488,167 @@ setTurnCredentialStore(WalletStore)
   });
 
   const importInput = document.getElementById('walletImportInput');
-  document.getElementById('btnImportWallet').addEventListener('click', async () => {
+  const importButton = document.getElementById('btnImportWallet');
+  const importPassphraseDialog = document.getElementById('importWalletPassphraseDialog');
+  const importPassphraseForm = document.getElementById('importWalletPassphraseForm');
+  const importPassphraseInput = document.getElementById('importWalletPassphrase');
+  const importPassphraseError = document.getElementById('importWalletPassphraseError');
+
+  /**
+   * Ask for the backup passphrase before changing any locally stored wallet data.
+   * @returns {Promise<string|null>} Passphrase, or null when the dialog is cancelled.
+   */
+  function requestImportPassphrase() {
+    return new Promise((resolve) => {
+      importPassphraseInput.value = '';
+      importPassphraseError.hidden = true;
+      importPassphraseError.textContent = '';
+
+      const onClose = () => {
+        const passphrase = importPassphraseDialog.returnValue === 'verify'
+          ? importPassphraseInput.value
+          : null;
+        importPassphraseInput.value = '';
+        resolve(passphrase);
+      };
+
+      importPassphraseDialog.addEventListener('close', onClose, { once: true });
+      importPassphraseDialog.showModal();
+      importPassphraseInput.focus();
+    });
+  }
+
+  importPassphraseForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!WalletStore.isValidPassphrase(importPassphraseInput.value)) {
+      importPassphraseError.textContent = 'Use between 6 and 256 characters.';
+      importPassphraseError.hidden = false;
+      importPassphraseInput.focus();
+      return;
+    }
+    importPassphraseDialog.close('verify');
+  });
+
+  document.getElementById('btnCloseImportWalletPassphrase').addEventListener('click', () => {
+    importPassphraseDialog.close('cancel');
+  });
+  document.getElementById('btnCancelImportWalletPassphrase').addEventListener('click', () => {
+    importPassphraseDialog.close('cancel');
+  });
+
+  importButton.addEventListener('click', async () => {
     if (!await requireWalletSession(true)) return;
     importInput.click();
   });
+
   importInput.addEventListener('change', async (event) => {
     const file = event.target.files && event.target.files[0];
     event.target.value = '';
     if (!file) return;
+
     try {
       if (!await requireWalletSession(true)) return;
       const fileText = await file.text();
       if (!await requireWalletSession(true)) return;
+
       const parsed = JSON.parse(fileText);
       const normalized = WalletStore.normalizeWallet(parsed);
       if (!normalized || !normalized.identity || !normalized.encryptedPrivateKey) {
         throw new Error('Invalid backup file.');
       }
-      if (typeof WalletStore.clearWalletQrCode === 'function') {
-        await WalletStore.clearWalletQrCode().catch(() => {});
+
+      const passphrase = await requestImportPassphrase();
+      if (passphrase === null) return;
+
+      importButton.disabled = true;
+      showNotice('Verifying wallet...', 'info');
+
+      try {
+        const bundle = await AuthChainClient.unlockKeyBundle(
+          normalized.encryptedPrivateKey,
+          passphrase
+        );
+
+        if (bundle.x !== normalized.identity.x || bundle.y !== normalized.identity.y) {
+          throw new Error('Wallet key does not match the backup identity.');
+        }
+
+        const activeNodeUrl = WalletStore.sanitizeNodeUrl(
+          WalletStore.getActiveNodeUrl() ||
+          document.getElementById('netNodeText').textContent ||
+          WalletStore.DEFAULT_BACKBONE_URL
+        );
+        const storedBackbones = typeof WalletStore.backbones?.list === 'function'
+          ? await WalletStore.backbones.list().catch(() => [])
+          : [];
+        const candidates = [];
+        const addCandidate = (rawUrl) => {
+          const url = WalletStore.sanitizeNodeUrl(rawUrl);
+          if (url && !candidates.includes(url)) candidates.push(url);
+        };
+
+        addCandidate(activeNodeUrl || WalletStore.DEFAULT_BACKBONE_URL);
+        storedBackbones.forEach((backbone) => addCandidate(backbone && backbone.url));
+
+        let authenticated = false;
+        for (const serverUrl of candidates) {
+          try {
+            const client = new AuthChainClient({ serverUrl });
+            const result = await client.loginWithBlockchain({
+              id: normalized.identity.id,
+              block: normalized.identity.block,
+              x: normalized.identity.x,
+              y: normalized.identity.y,
+              privateKey: bundle.signingKey
+            });
+
+            const matchesBackup = result
+              && result.authenticated === true
+              && String(result.id || '').trim().toLowerCase() === normalized.identity.id
+              && Number(result.block) === Number(normalized.identity.block)
+              && result.publicKey
+              && result.publicKey.x === normalized.identity.x
+              && result.publicKey.y === normalized.identity.y;
+
+            if (matchesBackup) {
+              authenticated = true;
+              break;
+            }
+          } catch (_) {
+            // Try the next saved backbone when this node cannot complete authentication.
+          }
+        }
+
+        if (!authenticated) {
+          throw new Error('Falha ao verificar a carteira.');
+        }
+
+        if (!await requireWalletSession(true)) return;
+
+        if (typeof WalletStore.clearWalletQrCode === 'function') {
+          await WalletStore.clearWalletQrCode().catch(() => {});
+        }
+        if (typeof WalletStore.clearSessionKeys === 'function') {
+          await WalletStore.clearSessionKeys().catch(() => {});
+        }
+
+        normalized.settings.lastExport = null;
+        WalletStore.resetPassphraseFailures(normalized.identity.id);
+        WalletStore.saveWallet(normalized);
+
+        if (typeof WalletStore.saveSessionKeys === 'function') {
+          await WalletStore.saveSessionKeys(normalized.identity.id, bundle).catch(() => false);
+        }
+
+        pendingAvatarDataUrl = '';
+        resetCardQrDisplay();
+        renderWalletView();
+        showNotice('Wallet imported successfully.', 'ok');
+      } catch (_) {
+        showNotice('Falha ao verificar a carteira.', 'error');
+      } finally {
+        importButton.disabled = false;
       }
-      if (!await requireWalletSession(true)) return;
-      if (typeof WalletStore.clearSessionKeys === 'function') {
-        await WalletStore.clearSessionKeys().catch(() => {});
-      }
-      normalized.settings.lastExport = null;
-      WalletStore.resetPassphraseFailures(normalized.identity.id);
-      WalletStore.saveWallet(normalized);
-      pendingAvatarDataUrl = '';
-      resetCardQrDisplay();
-      renderWalletView();
-      showNotice('Wallet imported successfully.', 'ok');
     } catch (error) {
       showNotice(error.message || 'Could not import the file.', 'error');
     }
