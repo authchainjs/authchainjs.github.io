@@ -4,6 +4,10 @@ AuthChainJS is a browser-based sovereign identity wallet and integration SDK. It
 
 The repository contains the wallet portal (Identity Hub), authorization flow, browser SDK, wallet persistence layer, and WebRTC messenger.
 
+## Architecture
+
+[![Architecture diagram of authchainjs/authchainjs.github.io](https://gitdiagram.com/authchainjs/authchainjs.github.io/diagram.png)](https://gitdiagram.com/authchainjs/authchainjs.github.io?utm_source=readme&utm_medium=picture)
+
 ## Project structure
 
 | Path | Responsibility |
