@@ -363,6 +363,27 @@ The messenger database is named `authchain_messenger_db` and uses IndexedDB vers
 
 The wallet record itself is stored separately in localStorage. Temporary TURN credentials are cached in the IndexedDB `session` store under identity-specific keys with an expiration safety buffer, and are automatically removed when the database is deleted. The private identity key is stored as an encrypted record. The cached signing key has its own lifecycle, described in the session section below.
 
+## Network bootstrap and federation backbones
+
+The wallet uses this built-in bootstrap node when no other active node is available:
+
+```text
+https://fycj44ditpyr-production-t3m1ce63.us-central1.suga.run
+```
+
+The wallet stores discovered federation backbone URLs in the `backbones` object store in its IndexedDB database. The active node is tried first; saved backbone URLs are available as sequential alternatives when a node cannot complete the required operation. The connected node's health and federation peer information are used to discover and save additional backbone records.
+
+## Verifying an imported wallet backup
+
+Importing a backup requires its passphrase. The wallet first decrypts the encrypted private-key bundle and checks that the recovered public-key coordinates match the identity recorded in the backup. It then verifies that the identity is registered and can authenticate against the AuthChainJS blockchain:
+
+1. The wallet tries the currently active node (or the built-in bootstrap node when there is no active node).
+2. If that node cannot complete challenge-response authentication, the wallet tries the saved backbone URLs from IndexedDB one at a time.
+3. Each attempt uses the backup identity ID, block number, public-key coordinates, and decrypted signing key. The returned authentication result must match the backup identity.
+4. The process stops at the first successful match. If no node verifies the identity, import is rejected with the generic message `Falha ao verificar a carteira.`
+
+A failed verification does not replace the existing wallet or clear its stored data. Only after successful verification does the wallet clear the previous QR/session cache, save the imported wallet, and cache its unlocked signing keys for the active session.
+
 ## Session duration and key cache
 
 After unlocking, the wallet caches the signing key so that the portal pages and the messenger can use it without asking for the passphrase again. The cache is kept in the messenger IndexedDB `session` store, because pages on the same origin do not share memory or `sessionStorage`.
