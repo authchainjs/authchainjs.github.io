@@ -1748,8 +1748,16 @@ setTurnCredentialStore(WalletStore)
   let networkSwitchInProgress = false;
   let networkRefreshSeq = 0;
   let activeSignalingVerifier = null;
+  let activeSignalingSocket = null;
 
   function closeActiveSignalingVerifier() {
+    if (activeSignalingSocket) {
+      const socket = activeSignalingSocket;
+      activeSignalingSocket = null;
+      try {
+        socket.close();
+      } catch (_) {}
+    }
     if (!activeSignalingVerifier) return;
     try {
       activeSignalingVerifier.disconnect();
@@ -1772,6 +1780,9 @@ setTurnCredentialStore(WalletStore)
         if (settled) return;
         settled = true;
         if (ws) {
+          if (activeSignalingSocket === ws) {
+            activeSignalingSocket = null;
+          }
           ws.removeEventListener('open', onOpen);
           ws.removeEventListener('error', onError);
           ws.removeEventListener('close', onClose);
@@ -1788,6 +1799,7 @@ setTurnCredentialStore(WalletStore)
       };
       try {
         ws = new WebSocket(wsUrl);
+        activeSignalingSocket = ws;
       } catch (_) {
         finish(new Error('Signaling WebSocket connection failed.'));
         return;
@@ -1802,6 +1814,30 @@ setTurnCredentialStore(WalletStore)
     const res = await fetch(`${nodeUrl}/api/chain`);
     if (!res.ok) throw new Error('Node unavailable');
     return res.json();
+  }
+
+  async function verifyNetworkNode(nodeUrl, expectedSeq) {
+    if (typeof expectedSeq === 'number' && expectedSeq !== networkRefreshSeq) {
+      throw new Error('Network check superseded.');
+    }
+    const cleanUrl = WalletStore.sanitizeNodeUrl(nodeUrl);
+    if (!cleanUrl) {
+      throw new Error('The selected AuthChainJS node URL is invalid.');
+    }
+    closeActiveSignalingVerifier();
+    const verifier = new AuthChainClient({ serverUrl: cleanUrl, onError: () => {} });
+    activeSignalingVerifier = verifier;
+    try {
+      await verifySignalingWebSocket(verifier.wsUrl);
+    } finally {
+      if (activeSignalingVerifier === verifier) {
+        activeSignalingVerifier = null;
+      }
+    }
+    if (typeof expectedSeq === 'number' && expectedSeq !== networkRefreshSeq) {
+      throw new Error('Network check superseded.');
+    }
+    return fetchChainStatus(cleanUrl);
   }
 
   async function connectToBackbone(url) {
@@ -1969,6 +2005,7 @@ setTurnCredentialStore(WalletStore)
     const lenEl = document.getElementById('netChainLength');
     const lastEl = document.getElementById('netLastBlock');
     const seq = ++networkRefreshSeq;
+    closeActiveSignalingVerifier();
     const explicitUrl = options && typeof options.nodeUrl === 'string'
       ? WalletStore.sanitizeNodeUrl(options.nodeUrl)
       : '';
@@ -1977,16 +2014,16 @@ setTurnCredentialStore(WalletStore)
     try {
       const cachedBackbones = await WalletStore.backbones.list().catch(() => []);
       if (seq !== networkRefreshSeq) return;
-      renderBackboneList(explicitUrl || WalletStore.getActiveNodeUrl(), cachedBackbones);
+      renderBackboneList('', cachedBackbones);
 
       let nodeUrl = explicitUrl;
       let chainData;
       if (explicitUrl) {
-        chainData = await fetchChainStatus(explicitUrl);
+        chainData = await verifyNetworkNode(explicitUrl, seq);
         if (seq !== networkRefreshSeq) return;
         await WalletStore.confirmConnectedBackbone(explicitUrl).catch(() => {});
       } else {
-        const connected = await WalletStore.connectWithFallback(fetchChainStatus);
+        const connected = await WalletStore.connectWithFallback(candidateUrl => verifyNetworkNode(candidateUrl, seq));
         if (seq !== networkRefreshSeq) return;
         nodeUrl = connected.url;
         chainData = connected.result;

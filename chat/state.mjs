@@ -444,26 +444,49 @@ export async function resolvePeerPublicKey(peerId) {
   if (temp && temp.x && temp.y) {
     return { x: temp.x, y: temp.y };
   }
-  if (!state.activeNodeUrl) {
-    state.activeNodeUrl = await WalletStore.resolveNodeUrl();
+  const preferredUrl = state.activeNodeUrl
+    || (typeof WalletStore.getActiveNodeUrl === 'function' ? WalletStore.getActiveNodeUrl() : '')
+    || await WalletStore.resolveNodeUrl();
+  if (!state.activeNodeUrl && preferredUrl) {
+    state.activeNodeUrl = preferredUrl;
   }
-  const res = await fetch(`${state.activeNodeUrl}/api/keys/${encodeURIComponent(normalizedId)}`);
-  if (!res.ok) throw new Error('Contact not found on the network.');
-  const data = await res.json();
-  if (!data || !data.publicKey || typeof data.publicKey.x !== 'string' || typeof data.publicKey.y !== 'string') {
-    throw new Error('The server returned an invalid public key.');
+  const candidates = typeof WalletStore.getBackboneCandidates === 'function'
+    ? await WalletStore.getBackboneCandidates({ preferredUrl })
+    : (preferredUrl ? [preferredUrl] : []);
+  if (!candidates.length) {
+    throw new Error('No AuthChainJS backbone is currently available.');
   }
-  if (`${data.publicKey.x}.${data.publicKey.y}` !== normalizedId) {
-    throw new Error('The identity returned by the server does not match the contact.');
+  const [expectedX, expectedY] = normalizedId.split('.');
+  let lastError = null;
+  for (const candidateUrl of candidates) {
+    try {
+      const res = await fetch(`${candidateUrl}/api/keys/${encodeURIComponent(`${expectedX}.${expectedY}`)}`);
+      if (!res.ok) {
+        lastError = new Error('Contact not found on the network.');
+        continue;
+      }
+      const data = await res.json();
+      if (!data || !data.publicKey || typeof data.publicKey.x !== 'string' || typeof data.publicKey.y !== 'string') {
+        lastError = new Error('The server returned an invalid public key.');
+        continue;
+      }
+      if (data.publicKey.x !== expectedX || data.publicKey.y !== expectedY) {
+        lastError = new Error('The identity returned by the server does not match the contact.');
+        continue;
+      }
+      const pub = { x: data.publicKey.x, y: data.publicKey.y };
+      tempTrustedKeys.set(normalizedId, pub);
+      if (contact && (!contact.x || !contact.y)) {
+        contact.x = pub.x;
+        contact.y = pub.y;
+        WalletStore.saveWallet(state.wallet);
+      }
+      return pub;
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error('Contact not found on the network.');
+    }
   }
-  const pub = { x: data.publicKey.x, y: data.publicKey.y };
-  tempTrustedKeys.set(normalizedId, pub);
-  if (contact && (!contact.x || !contact.y)) {
-    contact.x = pub.x;
-    contact.y = pub.y;
-    WalletStore.saveWallet(state.wallet);
-  }
-  return pub;
+  throw lastError || new Error('Contact not found on the network.');
 }
 
 /**
