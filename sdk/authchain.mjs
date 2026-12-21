@@ -973,7 +973,7 @@ const promise = (async () => {
             const challengeRes = await fetch(`${this.serverUrl}/api/auth/challenge`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id, block, x, y })
+                body: JSON.stringify(x && y ? { x, y } : { id, block })
             })
             const challengeData = await challengeRes.json()
             if (!challengeRes.ok) {
@@ -996,7 +996,7 @@ const promise = (async () => {
             }
 
             this.identity = {
-                id: verifyData.id,
+                id: `${verifyData.publicKey.x}.${verifyData.publicKey.y}`,
                 block: verifyData.block,
                 x: verifyData.publicKey.x,
                 y: verifyData.publicKey.y
@@ -1060,8 +1060,8 @@ const fail = (err) => {
                     if (authOptions.privateKey && (authOptions.id || authOptions.block !== undefined || (authOptions.x && authOptions.y))) {
                         ws.send(JSON.stringify({
                             action: 'challenge',
-                            id: authOptions.id,
-                            block: authOptions.block,
+                            id: (authOptions.x && authOptions.y) ? undefined : authOptions.id,
+                            block: (authOptions.x && authOptions.y) ? undefined : authOptions.block,
                             x: authOptions.x,
                             y: authOptions.y
                         }))
@@ -1343,8 +1343,8 @@ const fail = (err) => {
          * The complete SDP, including DTLS fingerprints, is covered by ECDSA.
          */
         async signPeerDescription(targetId, scope, description, context = {}) {
-            const from = String(this._getSelfSignalId() || '').toLowerCase()
-            const to = String(targetId || '').toLowerCase()
+            const from = String(this._getSelfSignalId() || '')
+            const to = String(targetId || '')
             if (!this.signingKey || !from || !to || !description || typeof description.sdp !== 'string') {
                 throw new Error('WebRTC identity signing is not configured.')
             }
@@ -1370,11 +1370,11 @@ const fail = (err) => {
          * Verify the remote identity signature and exact SDP/fingerprint binding.
          */
         async verifyPeerDescription(peerId, scope, envelope, expectedContext = null, cachedPeerPublicKey = null) {
-            const from = String(peerId || '').toLowerCase()
-            const to = String(this._getSelfSignalId() || '').toLowerCase()
+            const from = String(peerId || '')
+            const to = String(this._getSelfSignalId() || '')
             if (!envelope || envelope.version !== 1 || envelope.scope !== scope ||
-                String(envelope.from || '').toLowerCase() !== from ||
-                String(envelope.to || '').toLowerCase() !== to ||
+                String(envelope.from || '') !== from ||
+                String(envelope.to || '') !== to ||
                 !envelope.description || typeof envelope.description.sdp !== 'string' ||
                 (scope.endsWith('-offer') && envelope.description.type !== 'offer') ||
                 (scope.endsWith('-answer') && envelope.description.type !== 'answer') ||
@@ -1405,7 +1405,7 @@ const fail = (err) => {
                 const response = await fetch(`${this.serverUrl}/api/keys/${encodeURIComponent(from)}`)
                 if (!response.ok) throw new Error('The peer public key could not be resolved from the blockchain.')
                 const data = await response.json()
-                if (!data || String(data.id || '').toLowerCase() !== from || !data.publicKey ||
+                if (!data || !data.publicKey || `${data.publicKey.x}.${data.publicKey.y}` !== from ||
                     typeof data.publicKey.x !== 'string' || typeof data.publicKey.y !== 'string') {
                     throw new Error('The blockchain returned an invalid peer identity.')
                 }
@@ -1450,7 +1450,7 @@ async hashPeerDescription(envelope) {
          * @returns {string} Normalized peer identifier.
          */
         _normalizePeerId(id) {
-            return String(id || '').trim().toLowerCase()
+            return String(id || '').trim()
         }
 
         /**
@@ -1724,7 +1724,7 @@ async hashPeerDescription(envelope) {
          * This runs only when a peer connection is about to be created and an identity is authenticated.
          */
         async _resolveIceServers() {
-            const identityId = String((this.identity && this.identity.id) || '').trim().toLowerCase()
+            const identityId = String((this.identity && this.identity.id) || '').trim()
             if (!identityId || !this.signingKey || !this.serverUrl) {
                 return this.baseIceServers
             }
@@ -1840,7 +1840,7 @@ const mergeIceServers = (turnServers) => {
          * @returns {Promise<boolean>} True if updated ICE servers were applied, false if still valid or skipped.
          */
         async refreshIceConfiguration(remoteId) {
-            const identityId = String((this.identity && this.identity.id) || '').trim().toLowerCase()
+            const identityId = String((this.identity && this.identity.id) || '').trim()
             if (this._turnCredentialsIdentityId === identityId
                 && this.turnCredentialsExpiresAt > Date.now() + TURN_EXPIRY_BUFFER_MS) {
                 return false
@@ -1854,7 +1854,7 @@ const mergeIceServers = (turnServers) => {
             if (this.peers.get(peerId) !== pc || pc.signalingState === 'closed') {
                 return false
             }
-            const currentIdentityId = String((this.identity && this.identity.id) || '').trim().toLowerCase()
+            const currentIdentityId = String((this.identity && this.identity.id) || '').trim()
             if (this._turnCredentialsIdentityId !== currentIdentityId
                 || this.turnCredentialsExpiresAt <= Date.now() + TURN_EXPIRY_BUFFER_MS) {
                 return false
@@ -3363,7 +3363,7 @@ const onMsg = async (event) => {
                             const chalRes = await fetch(`${nodeUrl}/api/auth/challenge`, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ id: msg.id })
+                                body: JSON.stringify(msg.x && msg.y ? { x: msg.x, y: msg.y } : { id: msg.id })
                             })
                             const chalData = await chalRes.json()
                             if (!chalRes.ok) {
@@ -3415,7 +3415,7 @@ const onMsg = async (event) => {
                                     throw new Error('Invalid profile signature')
                                 }
                                 const parsedProfile = JSON.parse(msg.profileText)
-                                if (parsedProfile.origin !== window.location.origin || parsedProfile.id !== verifyData.id) {
+                                if (parsedProfile.origin !== window.location.origin || parsedProfile.id !== `${verifyData.publicKey.x}.${verifyData.publicKey.y}`) {
                                     throw new Error('The profile package does not match this host or identity.')
                                 }
                                 verifiedProfile = parsedProfile.profile || {}
@@ -3566,8 +3566,8 @@ const onChatMsg = (event) => {
 
                 if (msg.type === 'AUTHCHAIN_CHAT_ACTIVE_PEER' && fromWidget) {
                     const peerId = typeof msg.peerId === 'string' ? msg.peerId.trim() : ''
-                    state.chatWidgetTargetId = /^[0-9a-f]{64}$/i.test(peerId)
-                        ? peerId.toLowerCase()
+                    state.chatWidgetTargetId = /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/.test(peerId)
+                        ? peerId
                         : ''
                     return
                 }
@@ -3607,8 +3607,8 @@ const onChatMsg = (event) => {
             if (typeof window === 'undefined' || !window.location || !window.location.origin) {
                 return null
             }
-            const cleanTarget = typeof targetId === 'string' && /^[0-9a-f]{64}$/i.test(targetId.trim())
-                ? targetId.trim().toLowerCase()
+            const cleanTarget = typeof targetId === 'string' && /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/.test(targetId.trim())
+                ? targetId.trim()
                 : ''
             const query = new URLSearchParams({
                 action: 'chat-popout',
@@ -3681,8 +3681,8 @@ const onChatMsg = (event) => {
             if (typeof document === 'undefined' || !document.body) {
                 return background ? null : openChatPopoutWindow(targetId)
             }
-            const cleanTarget = typeof targetId === 'string' && /^[0-9a-f]{64}$/i.test(targetId.trim())
-                ? targetId.trim().toLowerCase()
+            const cleanTarget = typeof targetId === 'string' && /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/.test(targetId.trim())
+                ? targetId.trim()
                 : ''
             const portalOrigin = new URL(state.portalUrl, window.location.href).origin
 

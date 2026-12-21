@@ -368,7 +368,7 @@ function recordRecentEmoji(ch) {
 export function renderEmojiPopup() {
   const tabsEl = document.getElementById('emojiCategoryTabs');
   const bodyEl = document.getElementById('emojiGridContainer');
-  const query = (document.getElementById('emojiSearchInput').value || '').trim().toLowerCase();
+  const query = (document.getElementById('emojiSearchInput').value || '').trim();
 
   tabsEl.textContent = '';
   EMOJI_CATEGORIES.forEach(cat => {

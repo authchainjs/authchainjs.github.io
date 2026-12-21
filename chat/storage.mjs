@@ -261,18 +261,18 @@ export async function hydrateMessageCaches() {
   state.outboxPeerIds = new Set(outboxItems.map(item => item.toId).filter(Boolean));
 
   const knownPeerIds = new Set();
-  const ownId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').toLowerCase();
-  if (WalletStore.isValidHexId(ownId)) knownPeerIds.add(ownId);
+  const ownId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '');
+  if (WalletStore.isValidPeerKey(ownId)) knownPeerIds.add(ownId);
   (state.wallet.contacts || []).forEach(c => {
-    if (c && c.status !== 'blocked' && WalletStore.isValidHexId(c.id)) {
-      knownPeerIds.add(c.id.toLowerCase());
+    if (c && c.status !== 'blocked' && WalletStore.isValidPeerKey(c.id)) {
+      knownPeerIds.add(c.id);
     }
   });
   state.outboxPeerIds.forEach(pid => {
-    if (WalletStore.isValidHexId(pid)) knownPeerIds.add(pid.toLowerCase());
+    if (WalletStore.isValidPeerKey(pid)) knownPeerIds.add(pid);
   });
-  if (state.activePeerId && WalletStore.isValidHexId(state.activePeerId)) {
-    knownPeerIds.add(state.activePeerId.toLowerCase());
+  if (state.activePeerId && WalletStore.isValidPeerKey(state.activePeerId)) {
+    knownPeerIds.add(state.activePeerId);
   }
 
   lastMsgByPeer.clear();
@@ -392,7 +392,7 @@ export function recordMessageInCache(msg, { activity = true, activityAt = Date.n
  * @param {*} details - details value.
  */
 export async function saveVoiceCallHistory(peerId, callId, direction, status, details = {}) {
-  if (!WalletStore.isValidHexId(peerId) || typeof callId !== 'string' || !callId || callId.length > 128) return null;
+  if (!WalletStore.isValidPeerKey(peerId) || typeof callId !== 'string' || !callId || callId.length > 128) return null;
   await getPeerMessages(peerId).catch(() => {});
   const msgId = 'call_' + callId;
   const existing = await WalletStore.messages.get(msgId).catch(() => null);
@@ -621,7 +621,7 @@ export async function applyOutgoingReadReceipts(peerId, rawMsgIds) {
  * @param {*} peerId - peerId value.
  */
 export async function clearConversation(peerId) {
-  const normalizedPeerId = String(peerId || '').trim().toLowerCase();
+  const normalizedPeerId = String(peerId || '').trim();
   if (!normalizedPeerId) return;
   const confirmed = await openConfirmDialog({
     title: 'Clear conversation?',
@@ -671,8 +671,8 @@ export async function clearConversation(peerId) {
  * @param {*} peerId - peerId value.
  */
 export async function deleteContactLocal(peerId) {
-  const normalizedPeerId = String(peerId || '').trim().toLowerCase();
-  if (!WalletStore.isValidHexId(normalizedPeerId) || normalizedPeerId === String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').toLowerCase()) {
+  const normalizedPeerId = String(peerId || '').trim();
+  if (!WalletStore.isValidPeerKey(normalizedPeerId) || normalizedPeerId === String(state.wallet && state.wallet.identity && state.wallet.identity.id || '')) {
     throw new Error('Invalid contact identifier.');
   }
 
@@ -726,7 +726,7 @@ export async function deleteContactLocal(peerId) {
 
   state.wallet = WalletStore.loadWallet();
   state.wallet.contacts = (state.wallet.contacts || []).filter(
-    contact => String(contact && contact.id || '').toLowerCase() !== normalizedPeerId
+    contact => String(contact && contact.id || '') !== normalizedPeerId
   );
   WalletStore.saveWallet(state.wallet);
 

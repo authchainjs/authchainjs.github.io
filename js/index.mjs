@@ -165,13 +165,13 @@ setTurnCredentialStore(WalletStore)
   async function walletSessionIsActive() {
     const current = WalletStore.loadWallet();
     if (!current.identity || !current.identity.id || !current.encryptedPrivateKey) return false;
-    const identityId = String(current.identity.id).trim().toLowerCase();
+    const identityId = String(current.identity.id).trim();
     let bundle = null;
     try {
       bundle = await WalletStore.loadSessionKeys(identityId);
     } catch (_) {}
     const latest = WalletStore.loadWallet();
-    const latestId = String((latest.identity && latest.identity.id) || '').trim().toLowerCase();
+    const latestId = String((latest.identity && latest.identity.id) || '').trim();
     return latestId === identityId
       && Boolean(bundle && bundle.signingKey && bundle.privateKeyJwk);
   }
@@ -278,7 +278,7 @@ setTurnCredentialStore(WalletStore)
    */
 
   function formatCardId(id) {
-    const clean = String(id || '').toLowerCase();
+    const clean = String(id || '');
     if (clean.length < 12) return clean || '—';
     const head = clean.slice(0, 12).match(/.{1,4}/g).join(' ');
     return `${head}  ••••  ${clean.slice(-4)}`;
@@ -610,7 +610,7 @@ setTurnCredentialStore(WalletStore)
    * Build the direct P2P chat invitation URL for an identity ID.
    */
   function buildChatInviteUrl(identityId) {
-    const cleanId = String(identityId || '').trim().toLowerCase();
+    const cleanId = String(identityId || '').trim();
     const target = new URL('./chat.html', window.location.href);
     target.search = cleanId ? `?to=${encodeURIComponent(cleanId)}` : '';
     return target.href;
@@ -633,11 +633,11 @@ setTurnCredentialStore(WalletStore)
    * Load the cached QR code from IndexedDB or silently generate and cache it on first use.
    */
   async function ensureCardQrCode(w) {
-    if (!w || !w.identity || !WalletStore.isValidHexId(w.identity.id)) {
+    if (!w || !w.identity || !WalletStore.isValidPeerKey(w.identity.id)) {
       resetCardQrDisplay();
       return;
     }
-    const normId = w.identity.id.toLowerCase();
+    const normId = w.identity.id;
     const inviteUrl = buildChatInviteUrl(normId);
     if (activeQrRecord && activeQrRecord.identityId === normId && activeQrRecord.url === inviteUrl && cardQrImage.getAttribute('src')) {
       btnCardQr.hidden = false;
@@ -702,8 +702,8 @@ setTurnCredentialStore(WalletStore)
    * Profile changes are intentionally not synchronized here; that is a later step.
    */
   async function ensureIdentityCardBackPayload(w) {
-    const identityId = String(w && w.identity && w.identity.id || '').trim().toLowerCase();
-    if (!WalletStore.isValidHexId(identityId)) return null;
+    const identityId = String(w && w.identity && w.identity.id || '').trim();
+    if (!WalletStore.isValidPeerKey(identityId)) return null;
 
     const nonce = ++cardPayloadRenderNonce;
     try {
@@ -740,7 +740,7 @@ setTurnCredentialStore(WalletStore)
 
       if (nonce !== cardPayloadRenderNonce) return null;
       const currentWallet = WalletStore.loadWallet();
-      const currentIdentityId = String(currentWallet.identity && currentWallet.identity.id || '').trim().toLowerCase();
+      const currentIdentityId = String(currentWallet.identity && currentWallet.identity.id || '').trim();
       if (currentIdentityId !== identityId) return null;
 
       const savedRecord = await WalletStore.saveCardPayload({
@@ -859,7 +859,7 @@ setTurnCredentialStore(WalletStore)
       return;
     }
 
-    const identityId = String(w.identity.id || '').trim().toLowerCase();
+    const identityId = String(w.identity.id || '').trim();
     const name = w.profile.nickname || '';
     document.getElementById('headerIdentityMeta').textContent = `Block #${w.identity.block} · ${w.identity.id.slice(0, 12)}...`;
 
@@ -937,7 +937,7 @@ setTurnCredentialStore(WalletStore)
       const data = event && event.data;
       if (!data || (data.type !== 'session-locked' && data.type !== 'session-unlocked')) return;
       const wallet = WalletStore.loadWallet();
-      const identityId = String(wallet.identity && wallet.identity.id || '').trim().toLowerCase();
+      const identityId = String(wallet.identity && wallet.identity.id || '').trim();
       if (identityId && data.identityId !== identityId) return;
       if (!identityId && data.type !== 'session-locked') return;
       renderWalletView();
@@ -1058,8 +1058,8 @@ setTurnCredentialStore(WalletStore)
 
     try {
       const wallet = WalletStore.loadWallet();
-      const identityId = String(wallet.identity && wallet.identity.id || '').trim().toLowerCase();
-      if (!WalletStore.isValidHexId(identityId)) {
+      const identityId = String(wallet.identity && wallet.identity.id || '').trim();
+      if (!WalletStore.isValidPeerKey(identityId)) {
         printWindow.close();
         showNotice('No active identity is available to print.', 'error');
         return;
@@ -1605,7 +1605,7 @@ setTurnCredentialStore(WalletStore)
 
             const matchesBackup = result
               && result.authenticated === true
-              && String(result.id || '').trim().toLowerCase() === normalized.identity.id
+              && String(result.id || '').trim() === normalized.identity.id
               && Number(result.block) === Number(normalized.identity.block)
               && result.publicKey
               && result.publicKey.x === normalized.identity.x
@@ -1845,7 +1845,7 @@ setTurnCredentialStore(WalletStore)
     try {
       const selected = await WalletStore.connectNode(targetUrl, async selectedUrl => {
         const wallet = WalletStore.loadWallet();
-        const identityId = String(wallet && wallet.identity && wallet.identity.id || '').trim().toLowerCase();
+        const identityId = String(wallet && wallet.identity && wallet.identity.id || '').trim();
         const keyBundle = identityId && typeof WalletStore.loadSessionKeys === 'function'
           ? await WalletStore.loadSessionKeys(identityId).catch(() => null)
           : null;
@@ -2069,7 +2069,7 @@ setTurnCredentialStore(WalletStore)
 
     try {
       const wallet = WalletStore.loadWallet();
-      const identityId = String(wallet.identity && wallet.identity.id || '').trim().toLowerCase();
+      const identityId = String(wallet.identity && wallet.identity.id || '').trim();
       if (!identityId || !wallet.encryptedPrivateKey) {
         throw new Error('No registered wallet identity was found in this browser.');
       }

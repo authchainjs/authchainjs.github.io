@@ -11,6 +11,7 @@ const WalletStore = (function () {
     const WALLET_KEY = 'authchain_wallet_v1'
     const TURN_CREDENTIALS_PREFIX = 'authchain_turn_credentials_v1:'
     const TURN_EXPIRY_BUFFER_MS = 60 * 1000
+    const PEER_COORD_RE = /^[A-Za-z0-9_-]{43}$/
     const DB_NAME = 'authchain_messenger_db'
     const DB_VERSION = 1
     const SESSION_KEY_ID = 'active_session'
@@ -36,7 +37,7 @@ function broadcastSessionState(type, identityId) {
         try {
             SESSION_SYNC_CHANNEL.postMessage({
                 type,
-                identityId: String(identityId).trim().toLowerCase(),
+                identityId: String(identityId).trim(),
                 tabId: SESSION_SYNC_TAB_ID
             })
         } catch (_) {}
@@ -255,8 +256,20 @@ function broadcastSessionState(type, identityId) {
           * @param {*} id - Candidate identity identifier.
      * @returns {boolean} True when the value matches the supported hexadecimal identity format.
 */
-    function isValidHexId(id) {
+    function isValidPeerKey(id) {
         return typeof id === 'string' && HEX_ID_RE.test(id.trim())
+    }
+
+    /**
+     * Check a peer key in the canonical `x.y` form, where x and y are P-256 coordinates in base64url.
+     * The check is case-sensitive: base64url must never be lowercased.
+     * @param {string} key - Candidate peer key.
+     * @returns {boolean} True when the value is two 43-character base64url coordinates joined by a dot.
+     */
+    function isValidPeerKey(key) {
+        if (typeof key !== 'string') return false
+        const parts = key.split('.')
+        return parts.length === 2 && PEER_COORD_RE.test(parts[0]) && PEER_COORD_RE.test(parts[1])
     }
 
     /**
@@ -276,10 +289,10 @@ function broadcastSessionState(type, identityId) {
      * Count incorrect current-passphrase checks for one wallet identity.
      */
     function recordPassphraseFailure(identityId) {
-        if (!isValidHexId(identityId)) return 0
+        if (!isValidPeerKey(identityId)) return 0
         const storage = getLocalStorageApi()
         if (!storage) return 0
-        const key = PASS_FAILURE_PREFIX + identityId.trim().toLowerCase()
+        const key = PASS_FAILURE_PREFIX + identityId.trim()
         let count = 0
         try {
             count = Math.max(0, Number.parseInt(storage.getItem(key) || '0', 10) || 0) + 1
@@ -292,11 +305,11 @@ function broadcastSessionState(type, identityId) {
      * Reset incorrect current-passphrase checks after a successful verification.
      */
     function resetPassphraseFailures(identityId) {
-        if (!isValidHexId(identityId)) return
+        if (!isValidPeerKey(identityId)) return
         const storage = getLocalStorageApi()
         if (!storage) return
         try {
-            storage.removeItem(PASS_FAILURE_PREFIX + identityId.trim().toLowerCase())
+            storage.removeItem(PASS_FAILURE_PREFIX + identityId.trim())
         } catch (_) {}
     }
 
@@ -620,7 +633,7 @@ function broadcastSessionState(type, identityId) {
      */
     function normalizeIdentity(rawId) {
         if (!rawId || typeof rawId !== 'object' || Array.isArray(rawId)) return null
-        const id = typeof rawId.id === 'string' ? rawId.id.trim().toLowerCase() : ''
+        const id = typeof rawId.id === 'string' ? rawId.id.trim() : ''
         const block = Number(rawId.block)
         const x = typeof rawId.x === 'string' ? rawId.x.trim() : ''
         const y = typeof rawId.y === 'string' ? rawId.y.trim() : ''
@@ -664,7 +677,7 @@ function broadcastSessionState(type, identityId) {
         const out = []
         for (const item of rawContacts) {
             if (!item || typeof item !== 'object' || Array.isArray(item)) continue
-            const id = typeof item.id === 'string' ? item.id.trim().toLowerCase() : ''
+            const id = typeof item.id === 'string' ? item.id.trim() : ''
             if (!HEX_ID_RE.test(id) || seen.has(id)) continue
             seen.add(id)
             const x = B64U_COORD_RE.test(String(item.x || '')) ? String(item.x) : ''
@@ -935,8 +948,8 @@ function broadcastSessionState(type, identityId) {
      * @returns {Promise<object|null>} Cached TURN credential record, or null when absent, invalid, or within the expiry buffer.
      */
     async function loadTurnCredentials(identityId) {
-        if (!isValidHexId(identityId) || !getIndexedDbApi()) return null
-        const id = identityId.trim().toLowerCase()
+        if (!isValidPeerKey(identityId) || !getIndexedDbApi()) return null
+        const id = identityId.trim()
         const key = TURN_CREDENTIALS_PREFIX + id
         try {
             const record = await dbGet('session', key)
@@ -967,7 +980,7 @@ function broadcastSessionState(type, identityId) {
      * @returns {Promise<boolean>} True when persisted successfully, false otherwise.
      */
     async function saveTurnCredentials(identityId, record) {
-        if (!isValidHexId(identityId)
+        if (!isValidPeerKey(identityId)
             || !record
             || !Number.isFinite(record.expiresAt)
             || record.expiresAt <= Date.now()
@@ -976,7 +989,7 @@ function broadcastSessionState(type, identityId) {
             return false
         }
         if (!getIndexedDbApi()) return false
-        const id = identityId.trim().toLowerCase()
+        const id = identityId.trim()
         try {
             await dbPut('session', {
                 id: TURN_CREDENTIALS_PREFIX + id,
@@ -2023,7 +2036,7 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      * @returns {Promise<boolean>} True when the short-lived session key record is saved; otherwise false.
 */
     async function saveSessionKeys(identityId, keyBundle) {
-        if (!isValidHexId(identityId) || !keyBundle || !keyBundle.privateKeyJwk) {
+        if (!isValidPeerKey(identityId) || !keyBundle || !keyBundle.privateKeyJwk) {
             return false
         }
         if (!getIndexedDbApi() || typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
@@ -2038,7 +2051,7 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
         const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
         const encoded = new TextEncoder().encode(JSON.stringify(keyBundle.privateKeyJwk))
         const ciphertext = await subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, encoded)
-        const normalizedIdentityId = identityId.trim().toLowerCase()
+        const normalizedIdentityId = identityId.trim()
         const walletSettings = loadWallet().settings || {}
         const sessionHours = [6, 12, 48].includes(Number(walletSettings.sessionDurationHours))
             ? Number(walletSettings.sessionDurationHours)
@@ -2061,13 +2074,13 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      * @returns {Promise<object|null>} Restored signing-key bundle, or null when absent, expired, invalid, or undecryptable.
 */
     async function loadSessionKeys(expectedIdentityId) {
-        if (!isValidHexId(expectedIdentityId)) return null
+        if (!isValidPeerKey(expectedIdentityId)) return null
         if (!getIndexedDbApi() || typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
             return null
         }
         try {
             const rec = await dbGet('session', SESSION_KEY_ID)
-            if (!rec || rec.identityId !== expectedIdentityId.trim().toLowerCase()) {
+            if (!rec || rec.identityId !== expectedIdentityId.trim()) {
                 return null
             }
             if (!rec.expiresAt || Date.now() > rec.expiresAt || !rec.wrappingKey || !rec.iv || !rec.ciphertext) {
@@ -2128,9 +2141,9 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      * @returns {Promise<boolean>} True when the expiry timestamp was renewed.
      */
     async function renewSessionExpiry(identityId, durationHours) {
-        if (!isValidHexId(identityId) || !getIndexedDbApi()) return false
+        if (!isValidPeerKey(identityId) || !getIndexedDbApi()) return false
         const rec = await dbGet('session', SESSION_KEY_ID).catch(() => null)
-        if (!rec || rec.identityId !== identityId.trim().toLowerCase()) return false
+        if (!rec || rec.identityId !== identityId.trim()) return false
         if (!rec.expiresAt || Date.now() > rec.expiresAt) return false
         const hours = [6, 12, 48].includes(Number(durationHours))
             ? Number(durationHours)
@@ -2658,9 +2671,9 @@ const drawFinder = (r0, c0) => {
      * @returns {Promise<object|null>} Cached QR code record or null when absent.
      */
     async function getWalletQrCode(identityId) {
-        if (!isValidHexId(identityId) || !getIndexedDbApi()) return null
+        if (!isValidPeerKey(identityId) || !getIndexedDbApi()) return null
         try {
-            return await dbGet('wallet_qr', identityId.trim().toLowerCase())
+            return await dbGet('wallet_qr', identityId.trim())
         } catch (_) {
             return null
         }
@@ -2675,10 +2688,10 @@ const drawFinder = (r0, c0) => {
      * @returns {Promise<{identityId: string, url: string, svg: string, dataUrl: string, moduleCount: number, version: number, createdAt: number}>}
      */
     async function getOrCreateWalletQrCode(identityId, inviteUrl) {
-        if (!isValidHexId(identityId)) {
+        if (!isValidPeerKey(identityId)) {
             throw new Error('Valid identity ID required for QR code.')
         }
-        const normId = identityId.trim().toLowerCase()
+        const normId = identityId.trim()
         const cleanUrl = String(inviteUrl || '').trim()
         if (!cleanUrl) {
             throw new Error('Invite URL is required for QR code.')
@@ -2723,8 +2736,8 @@ const drawFinder = (r0, c0) => {
     async function clearWalletQrCode(identityId = '') {
         if (!getIndexedDbApi()) return
         try {
-            if (isValidHexId(identityId)) {
-                await dbDelete('wallet_qr', identityId.trim().toLowerCase())
+            if (isValidPeerKey(identityId)) {
+                await dbDelete('wallet_qr', identityId.trim())
                 return
             }
             const db = await openDb()
@@ -2797,6 +2810,7 @@ const drawFinder = (r0, c0) => {
         resizeImageToDataUrl,
         compressImageBlob,
         isValidHexId,
+        isValidPeerKey,
         sanitizeNodeUrl,
         sanitizeHttpUrl,
         sanitizeAvatarUrl,

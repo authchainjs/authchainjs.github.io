@@ -121,11 +121,11 @@ export async function renderContactsSidebar() {
   el.textContent = '';
 
   const query = state.filterQuery.trim().toLowerCase();
-  const ownId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').toLowerCase();
+  const ownId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '');
   const ownProfile = state.wallet && state.wallet.profile ? state.wallet.profile : {};
   const ownName = ownProfile.nickname || 'Your messages';
   const ownMatch = !query || 'your messages'.includes(query) ||
-    ownName.toLowerCase().includes(query) || ownId.includes(query);
+    ownName.includes(query) || ownId.includes(query);
   if (ownId && ownMatch) {
     const selfBtn = document.createElement('button');
     selfBtn.type = 'button';
@@ -161,7 +161,7 @@ export async function renderContactsSidebar() {
   }
   const contacts = (state.wallet.contacts || [])
     .filter(c => c.id !== ownId)
-    .filter(c => !query || (c.nickname || '').toLowerCase().includes(query) || c.id.includes(query))
+    .filter(c => !query || (c.nickname || '').includes(query) || c.id.includes(query))
     .map((contact, index) => ({ contact, index }))
     .sort((a, b) => {
       const ap = a.contact.pinned === true ? 1 : 0;
@@ -538,7 +538,7 @@ export function moveMessageSearch(direction) {
  * @param {*} targetMsgId - targetMsgId value.
  */
 async function scrollToQuotedMessage(listEl, targetMsgId) {
-  const wantedId = String(targetMsgId || '').trim().toLowerCase();
+  const wantedId = String(targetMsgId || '').trim();
   if (!listEl || !wantedId) return;
   const peerId = state.activePeerId;
   if (!peerId) return;
@@ -550,8 +550,8 @@ async function scrollToQuotedMessage(listEl, targetMsgId) {
 const findTarget = () => {
     const rows = listEl.querySelectorAll('.wa-message-row[data-msg-id]');
     for (const row of rows) {
-      const localId = String(row.dataset.msgId || '').toLowerCase();
-      const wireId = String(row.dataset.wireMsgId || '').toLowerCase();
+      const localId = String(row.dataset.msgId || '');
+      const wireId = String(row.dataset.wireMsgId || '');
       if (localId === wantedId || wireId === wantedId) return row;
     }
     return null;
@@ -1198,7 +1198,7 @@ const onFullscreenChange = () => {
 
     if (Array.isArray(m.reactions) && m.reactions.length) {
       const groups = new Map();
-      const ownId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').toLowerCase();
+      const ownId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '');
       m.reactions.forEach(reaction => {
         if (!reaction || typeof reaction.emoji !== 'string' || typeof reaction.peerId !== 'string') return;
         const group = groups.get(reaction.emoji) || { count: 0, own: false };
@@ -1398,8 +1398,8 @@ export function leaveActiveConversation() {
  * @param {*} id - id value.
  */
 export function selectPeer(id) {
-  if (!WalletStore.isValidHexId(id)) return;
-  const nextPeerId = id.toLowerCase();
+  if (!WalletStore.isValidPeerKey(id)) return;
+  const nextPeerId = id;
   if (state.activePeerId && state.activePeerId !== nextPeerId) {
     stopActiveRecording({ discard: true });
     clearReplyTo();

@@ -209,8 +209,8 @@ function triggerPopoutMessenger() {
     origin: validatedHostOrigin,
     hostOrigin: validatedHostOrigin
   });
-  if (WalletStore.isValidHexId(target)) {
-    query.set('to', target.toLowerCase());
+  if (WalletStore.isValidPeerKey(target)) {
+    query.set('to', target);
   }
 
   const authUrl = new URL(`../auth.html?${query.toString()}`, import.meta.url).href;
@@ -407,8 +407,8 @@ if (validatedHostOrigin) {
       reportEmbeddedHostAuthorization();
       return;
     }
-    if (msg.type === 'AUTHCHAIN_SELECT_PEER' && WalletStore.isValidHexId(msg.peerId)) {
-      const targetId = msg.peerId.toLowerCase();
+    if (msg.type === 'AUTHCHAIN_SELECT_PEER' && WalletStore.isValidPeerKey(msg.peerId)) {
+      const targetId = msg.peerId;
       state.activePeerId = targetId;
       if (state.wallet && state.wallet.identity && state.keyBundle) {
         selectPeer(targetId);
@@ -525,7 +525,7 @@ async function reconcileMessengerSession() {
 
   sessionReconcilePromise = (async () => {
     state.wallet = WalletStore.loadWallet();
-    const identityId = String(state.wallet.identity && state.wallet.identity.id || '').trim().toLowerCase();
+    const identityId = String(state.wallet.identity && state.wallet.identity.id || '').trim();
     if (!identityId || !state.wallet.encryptedPrivateKey) {
       if (state.keyBundle || state.client) {
         await lockMessengerSession();
@@ -561,7 +561,7 @@ if (syncChannel) {
     const data = ev && ev.data;
     if (!data || data.tabId === TAB_ID) return;
 
-    const currentIdentityId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').trim().toLowerCase();
+    const currentIdentityId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').trim();
     if (data.type === 'session-locked'
         && ((!currentIdentityId && (state.keyBundle || state.client)) || data.identityId === currentIdentityId)) {
       sessionSyncRevision++;

@@ -360,7 +360,7 @@ const onProgress = (ratio) => {
 export async function queueAndSendMessage(kind, payloadFields) {
   if (!state.activePeerId || !state.keyBundle) return;
   if (isSelfConversation()) {
-    const selfId = String(state.wallet.identity.id).toLowerCase();
+    const selfId = String(state.wallet.identity.id);
     const msgId = generateMsgId();
     const createdAt = Date.now();
     const activeReply = sanitizeReplyToPayload(payloadFields.replyTo || state.replyTo);
@@ -607,7 +607,7 @@ async function isDuplicateInbound(peerId, scopedMsgId, wireMsgId) {
 async function applyIncomingMessageUpdate(peerId, update) {
   if (!['reaction', 'reaction-remove', 'pin'].includes(update.action) ||
       typeof update.targetMsgId !== 'string' || !update.targetMsgId || update.targetMsgId.length > 160) return false;
-  const normalizedPeerId = String(peerId || '').toLowerCase();
+  const normalizedPeerId = String(peerId || '');
   const targetMsgId = update.targetMsgId;
   /**
  * Check whether a stored message update targets the supplied message record.
@@ -627,10 +627,10 @@ const matchesTarget = item => item &&
       }
     }
   }
-  if (!target || String(target.peerId || '').toLowerCase() !== normalizedPeerId || target.kind === 'call') return false;
+  if (!target || String(target.peerId || '') !== normalizedPeerId || target.kind === 'call') return false;
   if (update.action === 'reaction' || update.action === 'reaction-remove') {
     const reactions = Array.isArray(target.reactions) ? target.reactions.slice() : [];
-    const index = reactions.findIndex(item => item && String(item.peerId || '').toLowerCase() === normalizedPeerId);
+    const index = reactions.findIndex(item => item && String(item.peerId || '') === normalizedPeerId);
     if (index >= 0) reactions.splice(index, 1);
     if (update.action === 'reaction' && ['👍','❤️','😂','😮','😢','🙏','🔥','🎉','👏','😡'].includes(update.emoji)) {
       reactions.push({ peerId: normalizedPeerId, emoji: update.emoji });
@@ -683,7 +683,7 @@ async function sendMessageUpdate(peerId, update) {
 export async function setMessageReaction(message, emoji) {
   if (!message || !message.msgId || message.kind === 'call') return;
   const peerId = message.peerId;
-  const ownId = String(state.wallet.identity.id || '').toLowerCase();
+  const ownId = String(state.wallet.identity.id || '');
   if (!['👍','❤️','😂','😮','😢','🙏','🔥','🎉','👏','😡'].includes(emoji)) return;
   const list = await getPeerMessages(peerId);
   const target = list.find(item => item.msgId === message.msgId);
@@ -724,7 +724,7 @@ export async function setMessageReaction(message, emoji) {
 export async function setMessagePinned(message, pinned) {
   if (!message || !message.msgId || message.kind === 'call') return;
   const peerId = message.peerId;
-  const ownId = String(state.wallet.identity.id || '').toLowerCase();
+  const ownId = String(state.wallet.identity.id || '');
   const pinnedAt = pinned ? Date.now() : 0;
   const list = await getPeerMessages(peerId);
   const target = list.find(item => item.msgId === message.msgId);
@@ -767,8 +767,8 @@ export function clearPendingDial(normId) {
  * @param {*} force - force value.
  */
 export async function maybeConnectToPeer(targetId, { force = false } = {}) {
-  if (!targetId || !WalletStore.isValidHexId(targetId)) return;
-  const normId = targetId.toLowerCase();
+  if (!targetId || !WalletStore.isValidPeerKey(targetId)) return;
+  const normId = targetId;
   const contact = findContact(normId);
   if (contact && contact.status === 'blocked') return;
   if (!state.wallet.identity || normId === state.wallet.identity.id) return;
@@ -822,7 +822,7 @@ export async function syncContactsPresence() {
     ...acceptedIds,
     ...state.outboxPeerIds,
     ...(state.activePeerId ? [state.activePeerId] : [])
-  ])).filter(id => WalletStore.isValidHexId(id) && id !== state.wallet.identity.id);
+  ])).filter(id => WalletStore.isValidPeerKey(id) && id !== state.wallet.identity.id);
 
   if (ids.length) {
     state.client.checkPresence(ids);
@@ -1060,8 +1060,8 @@ function createSignalingClient(nodeUrl) {
     wsUrl,
     signingKey: state.keyBundle.signingKey,
     onPresenceUpdate: async ({ id, online }) => {
-      if (!WalletStore.isValidHexId(id)) return;
-      const normId = id.toLowerCase();
+      if (!WalletStore.isValidPeerKey(id)) return;
+      const normId = id;
       peerPresence.set(normId, Boolean(online));
       if (!online) setPeerTyping(normId, false);
       renderContactsSidebar();
@@ -1077,8 +1077,8 @@ function createSignalingClient(nodeUrl) {
     onPresenceSnapshot: async (snap) => {
       const onlineIds = [];
       Object.entries(snap || {}).forEach(([id, on]) => {
-        if (WalletStore.isValidHexId(id)) {
-          const normId = id.toLowerCase();
+        if (WalletStore.isValidPeerKey(id)) {
+          const normId = id;
           const isOn = Boolean(on);
           peerPresence.set(normId, isOn);
           if (isOn) onlineIds.push(normId);
@@ -1097,8 +1097,8 @@ function createSignalingClient(nodeUrl) {
       }
     },
     onCallRequest: async (req) => {
-      if (!req || !WalletStore.isValidHexId(req.from)) return;
-      const fromId = req.from.toLowerCase();
+      if (!req || !WalletStore.isValidPeerKey(req.from)) return;
+      const fromId = req.from;
       const existing = findContact(fromId);
       if (existing && existing.status === 'blocked') {
         state.client.rejectCall(fromId, 'blocked');
@@ -1116,7 +1116,7 @@ function createSignalingClient(nodeUrl) {
           const ok = await AuthChainClient.verifyPayload(peerPub, req.profileText, req.profileSignature);
           if (ok) {
             const parsed = JSON.parse(req.profileText);
-            if (parsed && parsed.profile && (!parsed.id || String(parsed.id).toLowerCase() === fromId)) {
+            if (parsed && parsed.profile && (!parsed.id || String(parsed.id) === fromId)) {
               const p = parsed.profile;
               verifiedNick = WalletStore.cleanText(p.nickname || '', 80) || verifiedNick;
               verifiedAvatar = WalletStore.sanitizeAvatarUrl(p.avatar || '') || verifiedAvatar;
@@ -1155,8 +1155,8 @@ function createSignalingClient(nodeUrl) {
     },
     onCallAccept: async (payload) => {
       const from = payload && payload.from;
-      if (!WalletStore.isValidHexId(from)) return;
-      const fromId = from.toLowerCase();
+      if (!WalletStore.isValidPeerKey(from)) return;
+      const fromId = from;
       peerPresence.set(fromId, true);
       clearPendingDial(fromId);
       try {
@@ -1169,7 +1169,7 @@ function createSignalingClient(nodeUrl) {
       } catch (_) {}
     },
     onDataChannelOpen: async (peerId) => {
-      const normPeer = peerId.toLowerCase();
+      const normPeer = peerId;
       clearPendingDial(normPeer);
       peerPresence.set(normPeer, true);
       renderContactsSidebar();
@@ -1189,14 +1189,14 @@ function createSignalingClient(nodeUrl) {
         .catch(() => {});
     },
     onPeerConnectionState: (peerId, info) => {
-      handleVoicePeerConnectionState(String(peerId || '').toLowerCase(), info);
+      handleVoicePeerConnectionState(String(peerId || ''), info);
     },
     onDataChannelClose: (peerId) => {
       if (peerId) {
-        stopLocalTyping(peerId.toLowerCase());
-        setPeerTyping(peerId.toLowerCase(), false);
+        stopLocalTyping(peerId);
+        setPeerTyping(peerId, false);
       }
-      if (state.voiceCall && state.voiceCall.peerId === String(peerId || '').toLowerCase()) {
+      if (state.voiceCall && state.voiceCall.peerId === String(peerId || '')) {
         finishVoiceCall({ notify: false, message: 'Connection closed' });
       }
       renderContactsSidebar();
@@ -1213,8 +1213,8 @@ function createSignalingClient(nodeUrl) {
       }
     },
     onDataMessage: async (peerId, msg) => {
-      if (!msg || typeof msg !== 'object' || !WalletStore.isValidHexId(peerId)) return;
-      const normPeer = peerId.toLowerCase();
+      if (!msg || typeof msg !== 'object' || !WalletStore.isValidPeerKey(peerId)) return;
+      const normPeer = peerId;
       const existingContact = findContact(normPeer);
       if (existingContact && existingContact.status === 'blocked') return;
 
@@ -1476,8 +1476,8 @@ function createSignalingClient(nodeUrl) {
           const kind = allowedKinds.has(clear.kind) ? clear.kind : 'text';
           const safeDataUrl = kind === 'text' ? '' : WalletStore.sanitizeMediaDataUrl(clear.dataUrl || '', kind);
           const safeFileName = WalletStore.sanitizeFileName(clear.fileName || '', 'file');
-          const sharedContactId = kind === 'contact' && WalletStore.isValidHexId(clear.contactId)
-            ? clear.contactId.toLowerCase()
+          const sharedContactId = kind === 'contact' && WalletStore.isValidPeerKey(clear.contactId)
+            ? clear.contactId
             : '';
           if (kind === 'contact' && !sharedContactId) return;
           const sharedContactName = kind === 'contact'

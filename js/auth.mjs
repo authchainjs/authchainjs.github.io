@@ -498,7 +498,7 @@ document.getElementById('btnOnboardCreate').onclick = async () => {
       privateKey: gen.keyPair.privateKey,
       onChallenge: () => showMsg('Registering public key on the network...', 'info')
     });
-    w.identity = { id: reg.id, block: reg.block, x: reg.x, y: reg.y };
+    w.identity = { id: `${reg.x}.${reg.y}`, block: reg.block, x: reg.x, y: reg.y };
     w.encryptedPrivateKey = gen.encryptedPrivateKey;
     if (nickname) w.profile.nickname = nickname;
     if (pendingObAvatar) w.profile.avatar = pendingObAvatar;
@@ -589,6 +589,8 @@ async function startLoginHandshake(passOverride) {
   replyToOpener({
     type: 'AUTHCHAIN_IDENTITY_READY',
     id: w.identity.id,
+    x: w.identity.x,
+    y: w.identity.y,
     nodeUrl: resolvedAuthorizationNode
   });
 }

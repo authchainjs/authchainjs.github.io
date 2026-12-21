@@ -41,14 +41,14 @@ import { renderContactsSidebar, renderThread, selectPeer } from './ui.mjs';
 export function parsePeerInput(raw) {
   const clean = String(raw || '').trim();
   if (!clean) return '';
-  if (WalletStore.isValidHexId(clean)) return clean.toLowerCase();
+  if (WalletStore.isValidPeerKey(clean)) return clean;
   try {
     const parsed = new URL(clean, window.location.href);
     const toParam = (parsed.searchParams.get('to') || '').trim();
-    if (WalletStore.isValidHexId(toParam)) return toParam.toLowerCase();
+    if (WalletStore.isValidPeerKey(toParam)) return toParam;
   } catch (_) {}
-  const match = clean.match(/(?:[?&#]to=|^)([0-9a-f]{64})(?:[&#\s]|$)/i);
-  if (match && WalletStore.isValidHexId(match[1])) {
+  const match = clean.match(/(?:[?&#]to=|^)([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})(?:[&#\s]|$)/);
+  if (match && WalletStore.isValidPeerKey(match[1])) {
     return match[1].toLowerCase();
   }
   return '';
@@ -59,9 +59,9 @@ export function parsePeerInput(raw) {
 
  */
 function buildOwnInviteLink() {
-  if (!state.wallet || !state.wallet.identity || !WalletStore.isValidHexId(state.wallet.identity.id)) return '';
+  if (!state.wallet || !state.wallet.identity || !WalletStore.isValidPeerKey(state.wallet.identity.id)) return '';
   const target = new URL('./chat.html', window.location.href);
-  target.search = `?to=${encodeURIComponent(state.wallet.identity.id.toLowerCase())}`;
+  target.search = `?to=${encodeURIComponent(state.wallet.identity.id)}`;
   return target.href;
 }
 
@@ -137,7 +137,7 @@ export function openNewConversationModal(initialMode = 'choice') {
   head.appendChild(headText);
   card.appendChild(head);
 
-  if (state.wallet && state.wallet.identity && WalletStore.isValidHexId(state.wallet.identity.id)) {
+  if (state.wallet && state.wallet.identity && WalletStore.isValidPeerKey(state.wallet.identity.id)) {
     const shareBox = document.createElement('div');
     shareBox.className = 'wa-share-box';
     const shareLabel = document.createElement('div');
@@ -2709,7 +2709,7 @@ const persistPrivateNote = () => {
  * @param {*} sharedPeerId - sharedPeerId value.
  */
 export function openShareContactPicker(sharedPeerId) {
-  if (!WalletStore.isValidHexId(sharedPeerId)) return;
+  if (!WalletStore.isValidPeerKey(sharedPeerId)) return;
   const sharedContact = findContact(sharedPeerId);
   const sharedName = (sharedContact && sharedContact.nickname) ||
     ('Contact ' + sharedPeerId.slice(0, 6));
@@ -2840,7 +2840,7 @@ export function openForwardMessagePicker(message) {
   card.appendChild(title);
 
   const contacts = (state.wallet.contacts || [])
-    .filter(contact => contact && contact.status === 'accepted' && WalletStore.isValidHexId(contact.id))
+    .filter(contact => contact && contact.status === 'accepted' && WalletStore.isValidPeerKey(contact.id))
     .sort((a, b) => (a.nickname || '').localeCompare(b.nickname || ''));
 
   if (!contacts.length) {
@@ -2882,7 +2882,7 @@ export function openForwardMessagePicker(message) {
  * @param {*} blocked - blocked value.
  */
 export function setContactBlocked(peerId, blocked) {
-  const normId = String(peerId || '').trim().toLowerCase();
+  const normId = String(peerId || '').trim();
   if (!normId) return;
   ensureContactInWallet(normId);
   state.wallet = WalletStore.loadWallet();
@@ -2903,12 +2903,12 @@ export function setContactBlocked(peerId, blocked) {
  * @param {*} shouldCall - shouldCall value.
  */
 export function openSharedContact(contactId, contactName, contactAvatar, shouldCall) {
-  if (!WalletStore.isValidHexId(contactId)) {
+  if (!WalletStore.isValidPeerKey(contactId)) {
     setToast('Invalid shared contact.');
     setTimeout(() => setToast(''), 2500);
     return;
   }
-  const normId = contactId.toLowerCase();
+  const normId = contactId;
   const existing = findContact(normId);
   if (existing && existing.status === 'blocked') {
     setToast('This contact is blocked. Unblock it before continuing.');

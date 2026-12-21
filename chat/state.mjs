@@ -11,7 +11,7 @@ window.name = 'authchain_messenger';
 
 export const urlParams = new URLSearchParams(window.location.search);
 const rawTarget = (urlParams.get('to') || '').trim();
-export const initialTargetId = WalletStore.isValidHexId(rawTarget) ? rawTarget.toLowerCase() : '';
+export const initialTargetId = WalletStore.isValidPeerKey(rawTarget) ? rawTarget : '';
 
 /**
  * Parse and validate the origin allowed to communicate with the embedded messenger.
@@ -311,7 +311,7 @@ export function findContact(id) {
  * @returns {*} The operation result, when applicable.
  */
 export function recordPeerActivity(peerId, activityAt = Date.now()) {
-  const normalizedId = String(peerId || '').toLowerCase();
+  const normalizedId = String(peerId || '');
   const contact = findContact(normalizedId);
   const timestamp = Number.isFinite(activityAt) && activityAt > 0 ? activityAt : Date.now();
   if (!contact || contact.status === 'blocked' || timestamp <= (Number(contact.lastActivityAt) || 0)) return;
@@ -325,8 +325,8 @@ export function recordPeerActivity(peerId, activityAt = Date.now()) {
  * @returns {*} The operation result, when applicable.
  */
 export function isSelfConversation(peerId = state.activePeerId) {
-  const ownId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '').toLowerCase();
-  return Boolean(ownId && WalletStore.isValidHexId(peerId) && String(peerId).toLowerCase() === ownId);
+  const ownId = String(state.wallet && state.wallet.identity && state.wallet.identity.id || '');
+  return Boolean(ownId && WalletStore.isValidPeerKey(peerId) && String(peerId) === ownId);
 }
 
 /**
@@ -353,8 +353,8 @@ export function sanitizeProfileLinks(rawLinks) {
  * @returns {*} The operation result, when applicable.
  */
 export function ensureContactInWallet(peerId, extra = {}) {
-  if (!WalletStore.isValidHexId(peerId)) return;
-  const normId = peerId.toLowerCase();
+  if (!WalletStore.isValidPeerKey(peerId)) return;
+  const normId = peerId;
   state.wallet = WalletStore.loadWallet();
   const idx = state.wallet.contacts.findIndex(c => c.id === normId);
   if (idx === -1) {
@@ -387,10 +387,10 @@ export function ensureContactInWallet(peerId, extra = {}) {
  * @returns {Promise<*>} The asynchronous operation result.
  */
 export async function resolvePeerPublicKey(peerId) {
-  if (!WalletStore.isValidHexId(peerId)) {
+  if (!WalletStore.isValidPeerKey(peerId)) {
     throw new Error('Invalid contact identifier.');
   }
-  const normalizedId = peerId.toLowerCase();
+  const normalizedId = peerId;
   if (isSelfConversation(normalizedId)) {
     const identity = state.wallet && state.wallet.identity;
     if (identity && typeof identity.x === 'string' && typeof identity.y === 'string') {
@@ -415,7 +415,7 @@ export async function resolvePeerPublicKey(peerId) {
   if (!data || !data.publicKey || typeof data.publicKey.x !== 'string' || typeof data.publicKey.y !== 'string') {
     throw new Error('The server returned an invalid public key.');
   }
-  if (String(data.id || '').toLowerCase() !== normalizedId) {
+  if (`${data.publicKey.x}.${data.publicKey.y}` !== normalizedId) {
     throw new Error('The identity returned by the server does not match the contact.');
   }
   const pub = { x: data.publicKey.x, y: data.publicKey.y };
@@ -471,13 +471,13 @@ export async function buildOwnProfilePayload() {
  */
 export async function applyPeerProfile(peerId, payload) {
   if (!payload || !payload.profileText || !payload.profileSignature) return null;
-  if (!WalletStore.isValidHexId(peerId)) return null;
-  const normId = peerId.toLowerCase();
+  if (!WalletStore.isValidPeerKey(peerId)) return null;
+  const normId = peerId;
   const peerPub = await resolvePeerPublicKey(normId);
   const ok = await AuthChainClient.verifyPayload(peerPub, payload.profileText, payload.profileSignature);
   if (!ok) return null;
   const parsed = JSON.parse(payload.profileText);
-  if (!parsed || !parsed.profile || (parsed.id && String(parsed.id).toLowerCase() !== normId)) return null;
+  if (!parsed || !parsed.profile || (parsed.id && String(parsed.id) !== normId)) return null;
   const rawProf = parsed.profile;
   const nickname = WalletStore.cleanText(rawProf.nickname || '', 80);
   const avatar = WalletStore.sanitizeAvatarUrl(rawProf.avatar || '');
@@ -687,9 +687,9 @@ export function previewTextForMessage(msg) {
  */
 export async function computeSafetyCode(peerId) {
   try {
-    if (!state.wallet || !state.wallet.identity || !WalletStore.isValidHexId(peerId)) return '';
-    const myId = String(state.wallet.identity.id || '').toLowerCase();
-    const normPeer = peerId.toLowerCase();
+    if (!state.wallet || !state.wallet.identity || !WalletStore.isValidPeerKey(peerId)) return '';
+    const myId = String(state.wallet.identity.id || '');
+    const normPeer = peerId;
     const myPub = state.keyBundle && state.keyBundle.privateKeyJwk
       ? `${state.keyBundle.privateKeyJwk.x || ''}:${state.keyBundle.privateKeyJwk.y || ''}`
       : `${state.wallet.identity.x || ''}:${state.wallet.identity.y || ''}`;

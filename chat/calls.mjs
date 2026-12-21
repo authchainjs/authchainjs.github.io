@@ -1190,8 +1190,8 @@ export async function handleVoiceSignal(peerId, message) {
  * @param {*} mediaType - mediaType value.
  */
 export async function startVoiceCall(peerIdOverride = '', mediaType = 'audio') {
-  const peerId = WalletStore.isValidHexId(peerIdOverride)
-    ? peerIdOverride.toLowerCase()
+  const peerId = WalletStore.isValidPeerKey(peerIdOverride)
+    ? peerIdOverride
     : state.activePeerId;
   if (!peerId || !state.client || state.voiceCall) return;
   const callButton = document.getElementById('btnVoiceCall');
