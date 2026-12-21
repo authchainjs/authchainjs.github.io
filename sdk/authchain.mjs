@@ -3677,7 +3677,7 @@ const onMsg = async (event) => {
                             } catch (_) {}
 
                             const session = {
-                                id: verifyData.id,
+                                id: `${verifyData.publicKey.x}.${verifyData.publicKey.y}`,
                                 block: verifyData.block,
                                 publicKey: verifyData.publicKey,
                                 token: verifyData.token,
