@@ -301,7 +301,7 @@ function renderInstalledPlugins(savedKeys = []) {
 function updatePluginSelectionState() {
   const scopeCheckbox = document.querySelector('#scopesChecklist input[value="plugins"]');
   const enabled = mode === 'plugins' || Boolean(scopeCheckbox && scopeCheckbox.checked);
-  document.getElementById('pluginsChecklist').style.opacity = enabled ? '1' : '0.5';
+  document.getElementById('pluginsChecklist').classList.toggle('is-disabled', !enabled);
   document.querySelectorAll('.shared-plugin-checkbox').forEach(checkbox => {
     checkbox.disabled = !enabled;
   });
@@ -325,7 +325,7 @@ async function showModeView() {
   }
 
   if (!hasWallet) {
-    const fallbackNode = safeNodeParam || WalletStore.sanitizeNodeUrl(w.nodes[0] || window.location.origin);
+    const fallbackNode = safeNodeParam || WalletStore.DEFAULT_BACKBONE_URL;
     document.getElementById('obNode').value = fallbackNode;
     document.getElementById('viewOnboard').classList.remove('hidden');
     return;
@@ -361,8 +361,7 @@ async function showModeView() {
       cb.checked = previousAuthorization
         ? previousAuthorization.scopes.includes(sc)
         : true;
-      cb.style.width = '16px';
-      cb.style.height = '16px';
+      cb.className = 'scope-checkbox';
       const span = document.createElement('span');
       span.textContent = SCOPE_LABELS[sc] || sc;
       label.appendChild(cb);
@@ -440,12 +439,12 @@ async function showModeView() {
 
 let pendingObAvatar = '';
 const obAvatarFileInput = document.getElementById('obAvatarFileInput');
-document.getElementById('btnPickObAvatar').onclick = () => obAvatarFileInput.click();
+document.getElementById('btnPickObAvatar').addEventListener('click', () => obAvatarFileInput.click());
 document.getElementById('obNickname').addEventListener('input', (e) => {
   const clean = WalletStore.cleanText(e.target.value, 80);
   document.getElementById('obBannerTitle').textContent = clean || 'New Identity';
 });
-obAvatarFileInput.onchange = async (e) => {
+obAvatarFileInput.addEventListener('change', async (e) => {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
   try {
@@ -465,10 +464,10 @@ obAvatarFileInput.onchange = async (e) => {
   } finally {
     e.target.value = '';
   }
-};
+});
 
 // First-time wallet creation right inside popup
-document.getElementById('btnOnboardCreate').onclick = async () => {
+document.getElementById('btnOnboardCreate').addEventListener('click', async () => {
   if (!hasTrustedOpener()) return;
   const btn = document.getElementById('btnOnboardCreate');
   const nickname = WalletStore.cleanText(document.getElementById('obNickname').value, 80);
@@ -486,19 +485,32 @@ document.getElementById('btnOnboardCreate').onclick = async () => {
   btn.disabled = true;
   try {
     const w = WalletStore.loadWallet();
-    if (nodeUrl && !w.nodes.includes(nodeUrl)) w.nodes.unshift(nodeUrl);
-    WalletStore.saveWallet(w);
-    const resolvedNode = await WalletStore.resolveNodeUrl(nodeUrl);
     showMsg('Creating local identity...', 'info');
     const gen = await AuthChainClient.generateKeyPair({ passphrase });
-    const client = new AuthChainClient({ serverUrl: resolvedNode });
-    const reg = await client.registerPublicKey({
-      x: gen.x,
-      y: gen.y,
-      privateKey: gen.keyPair.privateKey,
-      onChallenge: () => showMsg('Registering public key on the network...', 'info')
-    });
-    w.identity = { id: `${reg.x}.${reg.y}`, block: reg.block, x: reg.x, y: reg.y };
+    let reg;
+    if (nodeUrl) {
+      const client = new AuthChainClient({ serverUrl: nodeUrl });
+      reg = await client.registerPublicKey({
+        x: gen.x,
+        y: gen.y,
+        privateKey: gen.keyPair.privateKey,
+        onChallenge: () => showMsg('Registering public key on the network...', 'info')
+      });
+      await WalletStore.confirmConnectedBackbone(nodeUrl).catch(() => {});
+    } else {
+      const connected = await WalletStore.connectWithFallback(async (candidateUrl) => {
+        const client = new AuthChainClient({ serverUrl: candidateUrl });
+        return client.registerPublicKey({
+          x: gen.x,
+          y: gen.y,
+          privateKey: gen.keyPair.privateKey,
+          onChallenge: () => showMsg('Registering public key on the network...', 'info')
+        });
+      });
+      reg = connected.result;
+    }
+    const canonicalId = `${reg.x}.${reg.y}`;
+    w.identity = { id: canonicalId, block: reg.block, x: reg.x, y: reg.y };
     w.encryptedPrivateKey = gen.encryptedPrivateKey;
     if (nickname) w.profile.nickname = nickname;
     if (pendingObAvatar) w.profile.avatar = pendingObAvatar;
@@ -513,7 +525,7 @@ document.getElementById('btnOnboardCreate').onclick = async () => {
       y: gen.y
     };
     if (typeof WalletStore.saveSessionKeys === 'function') {
-      await WalletStore.saveSessionKeys(reg.id, activeSigningBundle).catch(() => {});
+      await WalletStore.saveSessionKeys(canonicalId, activeSigningBundle).catch(() => {});
     }
     showMsg(`Identity created in Block #${reg.block}! Review the data and plugins you want to share.`, 'ok');
     await showModeView();
@@ -522,9 +534,9 @@ document.getElementById('btnOnboardCreate').onclick = async () => {
   } finally {
     btn.disabled = false;
   }
-};
+});
 
-document.getElementById('obImportFile').onchange = async (e) => {
+document.getElementById('obImportFile').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   try {
@@ -541,7 +553,7 @@ document.getElementById('obImportFile').onchange = async (e) => {
   } finally {
     e.target.value = '';
   }
-};
+});
 
 /**
  * Unlock the wallet if needed, persist the selected grants, and send the identity and node details to the host for challenge verification.
@@ -595,7 +607,7 @@ async function startLoginHandshake(passOverride) {
   });
 }
 
-document.getElementById('btnApproveLogin').onclick = async () => {
+document.getElementById('btnApproveLogin').addEventListener('click', async () => {
   const btn = document.getElementById('btnApproveLogin');
   btn.disabled = true;
   try {
@@ -604,18 +616,18 @@ document.getElementById('btnApproveLogin').onclick = async () => {
     btn.disabled = false;
     showMsg('Incorrect passphrase or failed to unlock key.', 'error');
   }
-};
+});
 
-document.getElementById('btnCancelLogin').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Sign-in declined by user' });
-document.getElementById('btnCancelSign').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Signing cancelled' });
-document.getElementById('btnCancelPlugin').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Plugin declined' });
+document.getElementById('btnCancelLogin').addEventListener('click', () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Sign-in declined by user' }));
+document.getElementById('btnCancelSign').addEventListener('click', () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Signing cancelled' }));
+document.getElementById('btnCancelPlugin').addEventListener('click', () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Plugin declined' }));
 
-document.getElementById('btnCancelPreference').onclick = () => {
+document.getElementById('btnCancelPreference').addEventListener('click', () => {
   replyToOpener({ type: 'AUTHCHAIN_PREFERENCE_RESULT', enabled: null });
   try { window.close(); } catch (_) {}
-};
+});
 
-document.getElementById('btnApprovePreference').onclick = () => {
+document.getElementById('btnApprovePreference').addEventListener('click', () => {
   if (!hasTrustedOpener()) return;
   const btn = document.getElementById('btnApprovePreference');
   btn.disabled = true;
@@ -634,9 +646,9 @@ document.getElementById('btnApprovePreference').onclick = () => {
     if (error && error.code) replyAuthorizationError(error);
     else showMsg(error.message || 'Could not save the wallet preference.', 'error');
   }
-};
+});
 
-document.getElementById('btnApproveSign').onclick = async () => {
+document.getElementById('btnApproveSign').addEventListener('click', async () => {
   if (!hasTrustedOpener()) return;
   const btn = document.getElementById('btnApproveSign');
   const passEl = document.getElementById('signPassphrase');
@@ -677,9 +689,9 @@ document.getElementById('btnApproveSign').onclick = async () => {
     if (error && error.code) replyAuthorizationError(error);
     else showMsg('Incorrect passphrase or signing failed.', 'error');
   }
-};
+});
 
-document.getElementById('btnApprovePlugin').onclick = () => {
+document.getElementById('btnApprovePlugin').addEventListener('click', () => {
   if (!hasTrustedOpener()) return;
   try {
     requireActiveHostAuthorization();
@@ -716,7 +728,7 @@ document.getElementById('btnApprovePlugin').onclick = () => {
   else w.plugins.push(entry);
   WalletStore.saveWallet(w);
   replyToOpener({ type: 'AUTHCHAIN_PLUGIN_RESULT', result: { installed: true, plugin: entry } });
-};
+});
 
 window.addEventListener('message', async (event) => {
   if (!validatedTargetOrigin || event.source !== window.opener || event.origin !== validatedTargetOrigin) return;

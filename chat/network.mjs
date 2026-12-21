@@ -836,10 +836,12 @@ export async function syncContactsPresence() {
 export async function connectSignalingClient() {
   if (!state.client || !state.keyBundle || !state.wallet.identity || state.isManuallyLocked || state.sessionSupersededByOtherTab) return false;
   await state.client.connect({
-    id: state.wallet.identity.id,
+    x: state.wallet.identity.x,
+    y: state.wallet.identity.y,
     privateKey: state.keyBundle.signingKey,
     announcePresence: Boolean(state.wallet.settings && state.wallet.settings.announcePresence)
   });
+  await WalletStore.confirmConnectedBackbone(state.activeNodeUrl).catch(() => {});
   state.reconnectAttempt = 0;
   state.isReconnecting = false;
   syncSelfStatusUI();
@@ -913,16 +915,21 @@ export function scheduleReconnect(immediate = false) {
       }
       state.reconnectAttempt = Math.min(state.reconnectAttempt + 1, 4);
       try {
-        const nextUrl = await WalletStore.resolveNodeUrl({
-          verifyActive: true,
+        const candidates = await WalletStore.getBackboneCandidates({
           excludeUrl: state.reconnectAttempt >= 2 ? state.activeNodeUrl : ''
         });
         if (seq !== nodeSwitchSeq || state.isManuallyLocked || !state.keyBundle || state.sessionSupersededByOtherTab) {
           return;
         }
-        if (nextUrl && nextUrl !== state.activeNodeUrl) {
-          await switchActiveNode(nextUrl).catch(() => {});
-          return;
+        for (const nextUrl of candidates) {
+          if (seq !== nodeSwitchSeq || state.isManuallyLocked || !state.keyBundle || state.sessionSupersededByOtherTab) {
+            return;
+          }
+          if (!nextUrl || nextUrl === state.activeNodeUrl) continue;
+          try {
+            await switchActiveNode(nextUrl, { reconnectOnFail: false });
+            return;
+          } catch (_) {}
         }
       } catch (_) {}
       scheduleReconnect(false);
@@ -933,8 +940,9 @@ export function scheduleReconnect(immediate = false) {
 /**
  * Switch the messenger signaling client directly to the supplied backend URL (or disconnect when empty).
  * @param {string} rawNodeUrl - Target backend base URL, or empty string to disconnect.
+ * @param {object} [options] - Optional switching behavior.
  */
-export async function switchActiveNode(rawNodeUrl) {
+export async function switchActiveNode(rawNodeUrl, { reconnectOnFail = true } = {}) {
   const seq = ++nodeSwitchSeq;
   const targetUrl = rawNodeUrl ? WalletStore.sanitizeNodeUrl(rawNodeUrl) : '';
   if (rawNodeUrl && !targetUrl) {
@@ -971,7 +979,7 @@ export async function switchActiveNode(rawNodeUrl) {
   try {
     await connectSignalingClient();
   } catch (error) {
-    if (seq === nodeSwitchSeq && state.activeNodeUrl === targetUrl) {
+    if (reconnectOnFail && seq === nodeSwitchSeq && state.activeNodeUrl === targetUrl) {
       scheduleReconnect(false);
     }
     throw error;
@@ -1014,27 +1022,39 @@ export async function enterMessengerWithBundle(bundle) {
     state.client = null;
   }
 
-  let resolvedNodeUrl = '';
+  const preferredNode = (typeof WalletStore.getActiveNodeUrl === 'function' && WalletStore.getActiveNodeUrl()) || '';
+  let candidates = [];
   try {
-    resolvedNodeUrl = await WalletStore.resolveNodeUrl();
-  } catch (_) {
-    resolvedNodeUrl = (typeof WalletStore.getActiveNodeUrl === 'function' && WalletStore.getActiveNodeUrl()) || WalletStore.DEFAULT_BACKBONE_URL;
+    candidates = await WalletStore.getBackboneCandidates({ preferredUrl: preferredNode });
+  } catch (_) {}
+  if (!candidates.length) {
+    candidates = [WalletStore.DEFAULT_BACKBONE_URL];
   }
 
   if (enterSeq === nodeSwitchSeq && state.keyBundle && !state.isManuallyLocked && !state.sessionSupersededByOtherTab) {
-    state.activeNodeUrl = resolvedNodeUrl;
-    prefetchContactPublicKeys();
-
-    state.client = createSignalingClient(state.activeNodeUrl);
-
-    syncSelfStatusUI();
-    syncCallButtons();
-    try {
-      await connectSignalingClient();
-    } catch (_) {
-      if (enterSeq === nodeSwitchSeq) {
-        scheduleReconnect(false);
+    let connected = false;
+    for (const candidateUrl of candidates) {
+      if (enterSeq !== nodeSwitchSeq || !state.keyBundle || state.isManuallyLocked || state.sessionSupersededByOtherTab) {
+        break;
       }
+      if (state.client) {
+        try { state.client.disconnect(); } catch (_) {}
+        state.client = null;
+      }
+      state.activeNodeUrl = candidateUrl;
+      state.client = createSignalingClient(state.activeNodeUrl);
+      syncSelfStatusUI();
+      syncCallButtons();
+      try {
+        await connectSignalingClient();
+        prefetchContactPublicKeys();
+        connected = true;
+        break;
+      } catch (_) {}
+    }
+
+    if (!connected && enterSeq === nodeSwitchSeq && state.keyBundle && !state.isManuallyLocked && !state.sessionSupersededByOtherTab) {
+      scheduleReconnect(false);
     }
   }
 

@@ -17,6 +17,8 @@ import {
   formatAudioTime,
   formatFileSize,
   openOverlay,
+  setDynamicCssRule,
+  setSvgContent,
   setToast,
   state,
   syncComposerActionButtons
@@ -42,22 +44,16 @@ function audioWaveSeed(str) {
  * @param {*} metaEl - metaEl value.
  * @param {*} seedId - seedId value.
  */
-const adoptedDocumentStyles = new Set();
-
-/**
- * Apply a stylesheet to the document with a Constructable Stylesheet, without inserting a <style> element.
- * @param {string} key - Unique key, so each stylesheet is adopted once.
- * @param {string} cssText - CSS rules to adopt.
- */
-function adoptDocumentStyle(key, cssText) {
-  if (adoptedDocumentStyles.has(key)) return;
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(cssText);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-  adoptedDocumentStyles.add(key);
+let audioWaveStylesReady = false;
+function ensureAudioWaveStyles() {
+  if (audioWaveStylesReady) return;
+  audioWaveStylesReady = true;
+  const rules = Array.from({ length: 18 }, (_, i) => `.wa-audio-bar.wa-wave-h-${i + 4} { height: ${i + 4}px; }`).join('\n');
+  setDynamicCssRule('audio-wave-bars', rules);
 }
 
 export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
+  ensureAudioWaveStyles();
   const isMine = !peerContact;
   const card = document.createElement('div');
   card.className = 'wa-audio-card';
@@ -78,7 +74,7 @@ export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
   avatarWrap.appendChild(av);
   const mic = document.createElement('span');
   mic.className = 'wa-audio-mic';
-  mic.innerHTML = MIC_ICON_SVG;
+  setSvgContent(mic, MIC_ICON_SVG);
   avatarWrap.appendChild(mic);
 
   const btn = document.createElement('button');
@@ -95,8 +91,7 @@ export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
   for (let i = 0; i < BARS; i++) {
     seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
     const bar = document.createElement('span');
-    bar.className = 'wa-audio-bar';
-    bar.style.height = `${4 + ((seed >>> 16) % 18)}px`;
+    bar.className = `wa-audio-bar wa-wave-h-${4 + ((seed >>> 16) % 18)}`;
     wave.appendChild(bar);
     bars.push(bar);
   }
@@ -104,7 +99,7 @@ export function buildAudioPlayer(url, peerContact, metaEl, seedId) {
   const audio = document.createElement('audio');
   audio.preload = 'auto';
   audio.src = url;
-  audio.style.display = 'none';
+  audio.className = 'wa-hidden';
 
   const durationEl = document.createElement('span');
   durationEl.className = 'wa-audio-duration';
@@ -260,7 +255,7 @@ export function openImageViewer(src, title = 'Image') {
   dlBtn.rel = 'noopener noreferrer';
   dlBtn.title = 'Download image';
   dlBtn.setAttribute('aria-label', 'Download image');
-  dlBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+  setSvgContent(dlBtn, '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>');
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
@@ -268,7 +263,7 @@ export function openImageViewer(src, title = 'Image') {
   closeBtn.title = 'Close';
   closeBtn.setAttribute('aria-label', 'Close image viewer');
   closeBtn.textContent = '✕';
-  closeBtn.onclick = closeImageViewer;
+  closeBtn.addEventListener('click', closeImageViewer);
 
   actionsEl.appendChild(dlBtn);
   actionsEl.appendChild(closeBtn);
@@ -340,7 +335,7 @@ const closePlayer = () => {
   dlBtn.rel = 'noopener noreferrer';
   dlBtn.title = 'Download video';
   dlBtn.setAttribute('aria-label', 'Download video');
-  dlBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+  setSvgContent(dlBtn, '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>');
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
@@ -348,7 +343,7 @@ const closePlayer = () => {
   closeBtn.title = 'Close';
   closeBtn.setAttribute('aria-label', 'Close video player');
   closeBtn.textContent = '✕';
-  closeBtn.onclick = closePlayer;
+  closeBtn.addEventListener('click', closePlayer);
 
   actionsEl.appendChild(dlBtn);
   actionsEl.appendChild(closeBtn);
@@ -408,7 +403,7 @@ export function openAudioViewer(loadAudio, title = 'Audio') {
   downloadBtn.rel = 'noopener noreferrer';
   downloadBtn.title = 'Download audio';
   downloadBtn.setAttribute('aria-label', 'Download audio');
-  downloadBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+  setSvgContent(downloadBtn, '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>');
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
@@ -432,46 +427,29 @@ export function openAudioViewer(loadAudio, title = 'Audio') {
   bar.appendChild(actionsEl);
 
   const stage = document.createElement('div');
-  stage.className = 'wa-lightbox-stage';
-  stage.style.flexDirection = 'column';
-  stage.style.justifyContent = 'center';
-  stage.style.gap = '22px';
+  stage.className = 'wa-lightbox-stage wa-lightbox-stage--audio';
   stage.addEventListener('click', (event) => {
     if (event.target === stage) closePlayer();
   });
 
   const artwork = document.createElement('div');
+  artwork.className = 'wa-audio-artwork';
   artwork.setAttribute('aria-hidden', 'true');
-  artwork.style.width = 'min(58vw, 220px)';
-  artwork.style.height = 'min(58vw, 220px)';
-  artwork.style.borderRadius = '50%';
-  artwork.style.display = 'grid';
-  artwork.style.placeItems = 'center';
-  artwork.style.background = 'var(--wa-surface, rgba(255,255,255,.08))';
-  artwork.style.color = 'var(--wa-accent, #38bdf8)';
-  artwork.innerHTML = '<svg width="76" height="76" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>';
+  setSvgContent(artwork, '<svg width="76" height="76" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>');
 
   const status = document.createElement('div');
-  status.className = 'wa-lightbox-title';
+  status.className = 'wa-lightbox-title wa-lightbox-status';
   status.textContent = 'Decrypting audio…';
-  status.style.textAlign = 'center';
 
   const spinner = document.createElement('div');
+  spinner.className = 'wa-audio-spinner';
   spinner.setAttribute('role', 'status');
   spinner.setAttribute('aria-label', 'Loading audio');
-  spinner.style.width = '34px';
-  spinner.style.height = '34px';
-  spinner.style.border = '3px solid rgba(148,163,184,.28)';
-  spinner.style.borderTopColor = 'var(--wa-accent, #38bdf8)';
-  spinner.style.borderRadius = '50%';
-  spinner.style.animation = 'waAudioViewerSpin .8s linear infinite';
-  adoptDocumentStyle('waAudioViewerSpin', '@keyframes waAudioViewerSpin{to{transform:rotate(360deg)}}');
 
   const audio = document.createElement('audio');
+  audio.className = 'wa-audio-player';
   audio.controls = true;
   audio.preload = 'auto';
-  audio.style.width = 'min( min(88vw, 560px), 100%)';
-  audio.style.display = 'none';
 
   stage.appendChild(artwork);
   stage.appendChild(spinner);
@@ -489,7 +467,7 @@ export function openAudioViewer(loadAudio, title = 'Audio') {
       const src = typeof result === 'string' ? result : (result && result.href);
       if (!src) throw new Error('Audio content is unavailable.');
       audio.src = src;
-      audio.style.display = 'block';
+      audio.classList.add('is-ready');
       downloadBtn.href = src;
       downloadBtn.hidden = false;
       spinner.remove();
@@ -546,22 +524,22 @@ function openCameraCaptureModal() {
   const rotateBtn = document.createElement('button');
   rotateBtn.type = 'button';
   rotateBtn.className = 'wa-capture-rotate';
-  rotateBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-5V2M4 17h5v5"/><path d="M4.9 9A8 8 0 0 1 18.4 5.6L20 7M4 17l1.6 1.4A8 8 0 0 0 19.1 15"/></svg>'; 
+  setSvgContent(rotateBtn, '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-5V2M4 17h5v5"/><path d="M4.9 9A8 8 0 0 1 18.4 5.6L20 7M4 17l1.6 1.4A8 8 0 0 0 19.1 15"/></svg>');
   rotateBtn.setAttribute('aria-label', 'Switch camera');
   const modeBar = document.createElement('div');
   modeBar.className = 'wa-capture-modes';
   const galleryBtn = document.createElement('button');
   galleryBtn.type = 'button';
-  galleryBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>'; 
+  setSvgContent(galleryBtn, '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>');
   galleryBtn.setAttribute('aria-label', 'Choose from gallery');
   const photoBtn = document.createElement('button');
   photoBtn.type = 'button';
-  photoBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h-4L8 7H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg>'; 
+  setSvgContent(photoBtn, '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h-4L8 7H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg>');
   photoBtn.setAttribute('aria-label', 'Photo mode');
   photoBtn.className = 'active';
   const videoBtn = document.createElement('button');
   videoBtn.type = 'button';
-  videoBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>'; 
+  setSvgContent(videoBtn, '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>');
   videoBtn.setAttribute('aria-label', 'Video mode');
   modeBar.append(galleryBtn, photoBtn, videoBtn);
   const captureBtn = document.createElement('button');
@@ -632,22 +610,22 @@ const setMode = async (nextMode) => {
     captureBtn.setAttribute('aria-label', mode === 'video' ? 'Start video recording' : 'Take photo');
     await startCamera();
   };
-  closeBtn.onclick = closeOverlay;
-  rotateBtn.onclick = async () => {
+  closeBtn.addEventListener('click', closeOverlay);
+  rotateBtn.addEventListener('click', async () => {
     if (recorder && recorder.state === 'recording') return;
     facingMode = facingMode === 'environment' ? 'user' : 'environment';
     await startCamera();
-  };
-  galleryBtn.onclick = () => galleryInput.click();
-  galleryInput.onchange = async () => {
+  });
+  galleryBtn.addEventListener('click', () => galleryInput.click());
+  galleryInput.addEventListener('change', async () => {
     const file = galleryInput.files && galleryInput.files[0];
     if (!file) return;
     closeOverlay();
     await processSelectedMediaFile(file);
-  };
-  photoBtn.onclick = () => setMode('photo');
-  videoBtn.onclick = () => setMode('video');
-  captureBtn.onclick = async () => {
+  });
+  photoBtn.addEventListener('click', () => setMode('photo'));
+  videoBtn.addEventListener('click', () => setMode('video'));
+  captureBtn.addEventListener('click', async () => {
     if (busy || !stream) return;
     if (mode === 'photo') {
       busy = true;
@@ -674,8 +652,8 @@ const setMode = async (nextMode) => {
       const mimeType = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(type => MediaRecorder.isTypeSupported(type)) || '';
       recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
       chunks = [];
-      recorder.ondataavailable = event => { if (event.data && event.data.size) chunks.push(event.data); };
-      recorder.onstop = async () => {
+      recorder.addEventListener('dataavailable', event => { if (event.data && event.data.size) chunks.push(event.data); });
+      recorder.addEventListener('stop', async () => {
         const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
         if (discardRecording) return;
         stopStream();
@@ -683,7 +661,7 @@ const setMode = async (nextMode) => {
           closeOverlay();
           await processSelectedMediaFile(new File([blob], 'camera-video.webm', { type: blob.type }));
         }
-      };
+      });
       recorder.start(1000);
       startedAt = Date.now();
       timer.classList.remove('hidden');
@@ -702,7 +680,7 @@ const updateTimer = () => {
       setToast('Video recording is not supported in this browser.');
       setTimeout(() => setToast(''), 2500);
     }
-  };
+  });
   openOverlay(card, { onClose: closeCamera });
   setMode('photo');
 }
@@ -727,7 +705,7 @@ function openMediaPreviewModal({ kind, blob, fileName, mimeType }) {
     closeBtn.className = 'wa-capture-close';
     closeBtn.setAttribute('aria-label', 'Close preview');
     closeBtn.textContent = '×';
-    closeBtn.onclick = closeOverlay;
+    closeBtn.addEventListener('click', closeOverlay);
     card.appendChild(closeBtn);
     const stage = document.createElement('div');
     stage.className = 'wa-capture-stage';
@@ -767,31 +745,31 @@ function openMediaPreviewModal({ kind, blob, fileName, mimeType }) {
       const item = document.createElement('button');
       item.type = 'button';
       item.textContent = emoji;
-      item.onclick = () => {
+      item.addEventListener('click', () => {
         const start = caption.selectionStart;
         const end = caption.selectionEnd;
         caption.value = caption.value.slice(0, start) + emoji + caption.value.slice(end);
         caption.focus();
         caption.setSelectionRange(start + emoji.length, start + emoji.length);
         emojiPanel.classList.add('hidden');
-      };
+      });
       emojiPanel.appendChild(item);
     });
-    emojiBtn.onclick = () => emojiPanel.classList.toggle('hidden');
+    emojiBtn.addEventListener('click', () => emojiPanel.classList.toggle('hidden'));
     captionWrap.append(emojiBtn, caption, emojiPanel);
     const sendBtn = document.createElement('button');
     sendBtn.type = 'button';
     sendBtn.className = 'wa-capture-send';
     sendBtn.setAttribute('aria-label', 'Send media');
-    sendBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2 15 22l-4-9-9-4 20-7Z"/></svg>';
-    sendBtn.onclick = async () => {
+    setSvgContent(sendBtn, '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2 15 22l-4-9-9-4 20-7Z"/></svg>');
+    sendBtn.addEventListener('click', async () => {
       if (sendBtn.disabled) return;
       sendBtn.disabled = true;
       const text = caption.value.trim();
       closeOverlay();
       try { await actions.queueAndSendMessage(kind, { blob, fileName, mimeType, text }); }
       finally { try { URL.revokeObjectURL(objectUrl); } catch (_) {} }
-    };
+    });
     composer.append(captionWrap, sendBtn);
     card.appendChild(composer);
     openOverlay(card, { onClose: () => { try { URL.revokeObjectURL(objectUrl); } catch (_) {} } });
@@ -817,12 +795,11 @@ const cleanupUrl = () => {
   closeBtn.className = 'wa-modal-close';
   closeBtn.setAttribute('aria-label', 'Cancel');
   closeBtn.textContent = '✕';
-  closeBtn.onclick = closeOverlay;
+  closeBtn.addEventListener('click', closeOverlay);
   card.appendChild(closeBtn);
 
   const heading = document.createElement('h3');
-  heading.className = 'wa-info-name';
-  heading.style.margin = '0';
+  heading.className = 'wa-info-name wa-preview-title';
   heading.textContent = kind === 'video'
     ? 'Send video'
     : (kind === 'audio' ? 'Send audio' : (mimeType.startsWith('image/') ? 'Send photo' : 'Send file'));
@@ -856,8 +833,7 @@ const cleanupUrl = () => {
       const audioEl = document.createElement('audio');
       audioEl.src = objectUrl;
       audioEl.controls = true;
-      audioEl.style.width = '100%';
-      audioEl.style.marginTop = '8px';
+      audioEl.className = 'wa-preview-audio';
       fileBox.appendChild(audioEl);
     }
     stage.appendChild(fileBox);
@@ -877,17 +853,13 @@ const cleanupUrl = () => {
 
   const cancelBtn = document.createElement('button');
   cancelBtn.type = 'button';
-  cancelBtn.className = 'wa-modal-btn';
-  cancelBtn.style.marginTop = '0';
-  cancelBtn.style.width = 'auto';
+  cancelBtn.className = 'wa-modal-btn wa-btn-compact';
   cancelBtn.textContent = 'Cancel';
-  cancelBtn.onclick = closeOverlay;
+  cancelBtn.addEventListener('click', closeOverlay);
 
   const sendBtn = document.createElement('button');
   sendBtn.type = 'button';
-  sendBtn.className = 'btn btn-primary';
-  sendBtn.style.background = 'var(--wa-accent-dark)';
-  sendBtn.style.borderColor = 'var(--wa-accent-dark)';
+  sendBtn.className = 'btn btn-primary wa-btn-accent';
   sendBtn.textContent = 'Send';
 
   /**
@@ -906,7 +878,7 @@ const submitSend = async () => {
       text: caption
     });
   };
-  sendBtn.onclick = submitSend;
+  sendBtn.addEventListener('click', submitSend);
   captionInput.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') {
       ev.preventDefault();
@@ -940,7 +912,7 @@ export async function compressVideoForTransfer(file) {
     worker = new Worker(new URL('../media/video-compressor.worker.mjs', import.meta.url), { type: 'module' });
     const result = await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error('Video processing timed out.')), 15 * 60 * 1000);
-      worker.onmessage = (event) => {
+      worker.addEventListener('message', (event) => {
         const data = event.data || {};
         if (data.id !== id) return;
         if (typeof data.progress === 'number') {
@@ -950,11 +922,11 @@ export async function compressVideoForTransfer(file) {
         clearTimeout(timeout);
         if (data.ok && data.blob instanceof Blob) resolve(data.blob);
         else reject(new Error(data.error || 'Video compression failed.'));
-      };
-      worker.onerror = (event) => {
+      });
+      worker.addEventListener('error', (event) => {
         clearTimeout(timeout);
         reject(new Error(event.message || 'Video worker failed.'));
-      };
+      });
       worker.postMessage({ id, file, targetHeight });
     });
     if (result.size > 0 && result.size < file.size) {
@@ -1107,20 +1079,20 @@ const handleMediaInputChange = async (e) => {
     e.target.value = '';
     await processSelectedMediaFile(file);
   };
-  document.getElementById('mediaFileInput').onchange = handleMediaInputChange;
-  document.getElementById('cameraFileInput').onchange = handleMediaInputChange;
-  document.getElementById('btnOpenCamera').onclick = () => {
+  document.getElementById('mediaFileInput').addEventListener('change', handleMediaInputChange);
+  document.getElementById('cameraFileInput').addEventListener('change', handleMediaInputChange);
+  document.getElementById('btnOpenCamera').addEventListener('click', () => {
     openCameraCaptureModal();
-  };
+  });
 
-  document.getElementById('btnCancelRecord').onclick = () => {
+  document.getElementById('btnCancelRecord').addEventListener('click', () => {
     if (!state.mediaRecorder || state.mediaRecorder.state !== 'recording') return;
     stopActiveRecording({ discard: true });
     setToast('Recording discarded');
     setTimeout(() => setToast(''), 1800);
-  };
+  });
 
-  document.getElementById('btnRecordAudio').onclick = async () => {
+  document.getElementById('btnRecordAudio').addEventListener('click', async () => {
     const btn = document.getElementById('btnRecordAudio');
     if (state.mediaRecorder && state.mediaRecorder.state === 'recording') {
       stopActiveRecording({ discard: false });
@@ -1147,10 +1119,10 @@ const handleMediaInputChange = async (e) => {
       const recOptions = { mimeType: audioMimeType, audioBitsPerSecond: 24000 };
       const recorder = new MediaRecorder(stream, recOptions);
       state.mediaRecorder = recorder;
-      recorder.ondataavailable = (ev) => {
+      recorder.addEventListener('dataavailable', (ev) => {
         if (ev.data.size > 0) state.recordedChunks.push(ev.data);
-      };
-      recorder.onstop = async () => {
+      });
+      recorder.addEventListener('stop', async () => {
         stream.getTracks().forEach(t => t.stop());
         const wasDiscarded = state.recordingCancelled;
         state.recordingCancelled = false;
@@ -1173,7 +1145,7 @@ const handleMediaInputChange = async (e) => {
           fileName: `audio-${Date.now()}.${audioExtension}`,
           mimeType: safeMime
         });
-      };
+      });
       recorder.start();
       state.recordingStartedAt = Date.now();
       document.getElementById('composerEditorBox').classList.add('hidden');
@@ -1193,5 +1165,5 @@ const handleMediaInputChange = async (e) => {
       setToast('Could not access the microphone.');
       setTimeout(() => setToast(''), 2500);
     }
-  };
+  });
 }

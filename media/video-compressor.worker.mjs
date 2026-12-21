@@ -1004,7 +1004,7 @@ async function processVideo(file, targetHeight, progress) {
   }
 }
 
-self.onmessage = async (e) => {
+self.addEventListener('message', async (e) => {
   const { id, file, targetHeight } = e.data || {};
   try {
     const result = await processVideo(file, targetHeight, (p) => self.postMessage({ id, progress: p }));
@@ -1012,4 +1012,4 @@ self.onmessage = async (e) => {
   } catch (err) {
     self.postMessage({ id, ok: false, error: String((err && err.message) || err) });
   }
-};
+});

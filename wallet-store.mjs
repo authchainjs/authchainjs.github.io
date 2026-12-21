@@ -16,7 +16,7 @@ const WalletStore = (function () {
     const DB_VERSION = 1
     const SESSION_KEY_ID = 'active_session'
     const SESSION_TTL_MS = 12 * 60 * 60 * 1000
-    // Passphrase and key-record rules. These must match the constants in sdk/authchain.js.
+    // Passphrase and key-record rules. These must match the constants in sdk/authchain.mjs.
     const PASSPHRASE_MIN_LENGTH = 6
     const PASSPHRASE_MAX_LENGTH = 256
     const PBKDF2_MIN_ITERATIONS = 300000
@@ -216,13 +216,12 @@ function broadcastSessionState(type, identityId) {
 
         await new Promise((resolve, reject) => {
             const request = idb.deleteDatabase(DB_NAME)
-            request.onsuccess = () => resolve()
-            request.onerror = () => reject(request.error || new Error('Could not delete wallet storage.'))
-            request.onblocked = () => reject(new Error('Wallet database deletion is blocked by another open connection.'))
+            request.addEventListener('success', () => resolve())
+            request.addEventListener('error', () => reject(request.error || new Error('Could not delete wallet storage.')))
+            request.addEventListener('blocked', () => reject(new Error('Wallet database deletion is blocked by another open connection.')))
         })
     }
 
-    const HEX_ID_RE = /^[0-9a-f]{64}$/i
     const B64U_COORD_RE = /^[A-Za-z0-9_-]{42,46}$/
     const B64U_TOKEN_RE = /^[A-Za-z0-9_-]{12,16384}$/
     const PLUGIN_ID_RE = /^[A-Za-z0-9._-]{1,80}$/
@@ -242,22 +241,13 @@ function broadcastSessionState(type, identityId) {
 
     /**
      * Normalize untrusted text for storage and display by removing unsupported control characters and limiting its length.
-          * @param {*} val - Input value to normalize.
+     * @param {*} val - Input value to normalize.
      * @param {number} [maxLen=256] - Maximum output length.
      * @returns {string} Sanitized plain text.
-*/
+     */
     function cleanText(val, maxLen = 256) {
         if (typeof val !== 'string') return ''
         return val.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, maxLen)
-    }
-
-    /**
-     * Validate an AuthChain identity identifier in hexadecimal form.
-          * @param {*} id - Candidate identity identifier.
-     * @returns {boolean} True when the value matches the supported hexadecimal identity format.
-*/
-    function isValidPeerKey(id) {
-        return typeof id === 'string' && HEX_ID_RE.test(id.trim())
     }
 
     /**
@@ -633,14 +623,16 @@ function broadcastSessionState(type, identityId) {
      */
     function normalizeIdentity(rawId) {
         if (!rawId || typeof rawId !== 'object' || Array.isArray(rawId)) return null
-        const id = typeof rawId.id === 'string' ? rawId.id.trim() : ''
-        const block = Number(rawId.block)
         const x = typeof rawId.x === 'string' ? rawId.x.trim() : ''
         const y = typeof rawId.y === 'string' ? rawId.y.trim() : ''
-        if (!HEX_ID_RE.test(id)) return null
+        const block = Number(rawId.block)
+        if (!PEER_COORD_RE.test(x) || !PEER_COORD_RE.test(y)) return null
         if (!Number.isInteger(block) || block < 0) return null
-        if (!B64U_COORD_RE.test(x) || !B64U_COORD_RE.test(y)) return null
-        return { id, block, x, y }
+        const canonicalId = `${x}.${y}`
+        const id = typeof rawId.id === 'string' ? rawId.id.trim() : ''
+        if (!isValidPeerKey(canonicalId)) return null
+        if (id && id !== canonicalId) return null
+        return { id: canonicalId, block, x, y }
     }
 
     /**
@@ -678,10 +670,13 @@ function broadcastSessionState(type, identityId) {
         for (const item of rawContacts) {
             if (!item || typeof item !== 'object' || Array.isArray(item)) continue
             const id = typeof item.id === 'string' ? item.id.trim() : ''
-            if (!HEX_ID_RE.test(id) || seen.has(id)) continue
+            if (!isValidPeerKey(id) || seen.has(id)) continue
             seen.add(id)
-            const x = B64U_COORD_RE.test(String(item.x || '')) ? String(item.x) : ''
-            const y = B64U_COORD_RE.test(String(item.y || '')) ? String(item.y) : ''
+            const [coordX, coordY] = id.split('.')
+            const rawX = typeof item.x === 'string' ? item.x.trim() : ''
+            const rawY = typeof item.y === 'string' ? item.y.trim() : ''
+            const x = PEER_COORD_RE.test(rawX) && rawX === coordX ? rawX : coordX
+            const y = PEER_COORD_RE.test(rawY) && rawY === coordY ? rawY : coordY
             const status = item.status === 'blocked' ? 'blocked' : 'accepted'
             const rawLinks = item.links && typeof item.links === 'object' && !Array.isArray(item.links) ? item.links : {}
             const pinned = item.pinned === true
@@ -944,7 +939,7 @@ function broadcastSessionState(type, identityId) {
     /**
      * Load unexpired Cloudflare TURN credentials for the specified wallet identity.
      * Stored in the existing IndexedDB session store under a dedicated key prefix so no schema upgrade is required.
-     * @param {string} identityId - Hex wallet identity ID.
+     * @param {string} identityId - Canonical `x.y` wallet identity ID.
      * @returns {Promise<object|null>} Cached TURN credential record, or null when absent, invalid, or within the expiry buffer.
      */
     async function loadTurnCredentials(identityId) {
@@ -975,7 +970,7 @@ function broadcastSessionState(type, identityId) {
 
     /**
      * Save temporary TURN credentials in the existing IndexedDB session store separately from wallet backups.
-     * @param {string} identityId - Hex wallet identity ID.
+     * @param {string} identityId - Canonical `x.y` wallet identity ID.
      * @param {object} record - Credential payload containing expiresAt and iceServers.
      * @returns {Promise<boolean>} True when persisted successfully, false otherwise.
      */
@@ -1102,11 +1097,10 @@ function broadcastSessionState(type, identityId) {
      * Existing URLs are preserved without duplication; concurrent calls for the same URL share one request.
      * @param {string} rawNodeUrl - Connected backbone base URL.
      * @param {object} [options] - Optional discovery parameters.
-     * @param {object|null} [options.health] - Optional `/health` payload from the connected node.
-     * @param {number} [options.timeoutMs=8000] - Request timeout for `/api/peers`.
+     * @param {string} [options.nodeId] - Optional node identifier for the connected backbone.
      * @returns {Promise<{sourceUrl: string, added: number, total: number}>} Sync summary.
      */
-    function syncBackbonesFromNode(rawNodeUrl, { health = null, timeoutMs = 8000 } = {}) {
+    function syncBackbonesFromNode(rawNodeUrl, { nodeId = '', health = null } = {}) {
         const sourceUrl = sanitizeNodeUrl(rawNodeUrl)
         if (!sourceUrl) {
             return Promise.reject(new Error('Invalid AuthChainJS backbone URL.'))
@@ -1117,28 +1111,14 @@ function broadcastSessionState(type, identityId) {
         }
 
         const syncPromise = (async () => {
-            if (health && health.ready) {
-                await saveBackbone({
-                    nodeId: String(health.nodeId || sourceUrl),
-                    url: sourceUrl,
-                    lastSeenAt: Date.now()
-                })
-            }
+            const resolvedNodeId = String(nodeId || (health && health.nodeId) || sourceUrl).trim() || sourceUrl
+            await saveBackbone({
+                nodeId: resolvedNodeId,
+                url: sourceUrl,
+                lastSeenAt: Date.now()
+            })
 
-            const controller = timeoutMs > 0 && typeof AbortController !== 'undefined'
-                ? new AbortController()
-                : null
-            const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
-            let response
-            try {
-                response = await fetch(
-                    `${sourceUrl}/api/peers`,
-                    controller ? { signal: controller.signal } : undefined
-                )
-            } finally {
-                if (timer) clearTimeout(timer)
-            }
-
+            const response = await fetch(`${sourceUrl}/api/peers`)
             if (!response.ok) {
                 throw new Error(`Could not retrieve the peer list (HTTP ${response.status}).`)
             }
@@ -1180,59 +1160,88 @@ function broadcastSessionState(type, identityId) {
         return syncPromise
     }
 
-    function scheduleBackboneSync(nodeUrl, health = null) {
-        syncBackbonesFromNode(nodeUrl, { health }).catch(() => {})
-    }
-
     /**
-     * Probe one node health endpoint and return both its base URL and health payload.
-     * @param {string} base - Normalized node base URL.
-     * @param {number} [timeoutMs=8000] - Timeout in milliseconds; zero disables it.
-     * @returns {Promise<{url: string, health: object}>} Verified URL and health payload.
-     */
-    async function probeNodeHealthInfo(base, timeoutMs = 8000) {
-        const controller = timeoutMs > 0 && typeof AbortController !== 'undefined'
-            ? new AbortController()
-            : null
-        const timer = controller
-            ? setTimeout(() => controller.abort(), timeoutMs)
-            : null
-        try {
-            const res = await fetch(
-                `${base}/health`,
-                controller ? { signal: controller.signal } : undefined
-            )
-            if (!res.ok) throw new Error(`health_http_${res.status}`)
-            const data = await res.json()
-            if (data && data.ready) return { url: base, health: data }
-            throw new Error('not_ready')
-        } finally {
-            if (timer) clearTimeout(timer)
-        }
-    }
-
-    /**
-     * Probe one node health endpoint.
-     * @param {string} base - Node base URL.
-     * @param {number} [timeoutMs=8000] - Optional timeout in milliseconds; zero disables it.
-     * @returns {Promise<string>} Verified node base URL.
-     */
-    async function probeNodeHealth(base, timeoutMs = 8000) {
-        const info = await probeNodeHealthInfo(base, timeoutMs)
-        return info.url
-    }
-
-    /**
-     * Resolve a healthy AuthChainJS backbone without persisting selection in localStorage.
-     * On a fresh load, shuffles backbones stored in IndexedDB (falling back to the default
-     * bootstrap node when empty or unreachable), probes each sequentially until one is ready,
-     * syncs its federation peers into IndexedDB, and broadcasts the active URL to other tabs.
+     * Build ordered backbone candidates from IndexedDB without performing `/health` pre-checks.
+     * - Empty IndexedDB store -> `[DEFAULT_BACKBONE_URL]`
+     * - Exactly 1 stored backbone -> that backbone first (default appended as fallback)
+     * - Multiple stored backbones -> one randomly selected first, remaining candidates after
      * @param {string|object} [preferredOrOptions=''] - Optional preferred URL string or options object.
-     * @param {string} [preferredOrOptions.preferredUrl] - Preferred node URL to probe first.
-     * @param {string} [preferredOrOptions.excludeUrl] - Unhealthy node URL to skip before falling back.
-     * @param {boolean} [preferredOrOptions.verifyActive=false] - Re-verify the current in-memory node before returning it.
-     * @param {boolean} [preferredOrOptions.forceRotate=false] - Ignore the current in-memory node and draw a new one.
-     * @returns {Promise<string>} Active healthy node base URL.
+     * @returns {Promise<string[]>} Ordered candidate backbone URLs.
+     */
+    async function getBackboneCandidates(preferredOrOptions = '') {
+        const options = (preferredOrOptions && typeof preferredOrOptions === 'object')
+            ? preferredOrOptions
+            : { preferredUrl: preferredOrOptions }
+        const cleanPreferred = options.preferredUrl ? sanitizeNodeUrl(options.preferredUrl) : ''
+        const cleanExclude = options.excludeUrl ? sanitizeNodeUrl(options.excludeUrl) : ''
+        const defaultUrl = sanitizeNodeUrl(DEFAULT_BACKBONE_URL)
+        const storedBackbones = await listBackbones().catch(() => [])
+        const storedUrls = storedBackbones.map(record => record.url).filter(Boolean)
+
+        const candidates = []
+        const addCandidate = (url) => {
+            const clean = sanitizeNodeUrl(url)
+            if (clean && !candidates.includes(clean)) candidates.push(clean)
+        }
+
+        if (cleanPreferred && cleanPreferred !== cleanExclude) {
+            addCandidate(cleanPreferred)
+        }
+
+        if (storedUrls.length === 0) {
+            if (defaultUrl && defaultUrl !== cleanExclude) {
+                addCandidate(defaultUrl)
+            }
+        } else if (storedUrls.length === 1) {
+            if (storedUrls[0] !== cleanExclude) {
+                addCandidate(storedUrls[0])
+            }
+            if (defaultUrl && defaultUrl !== cleanExclude) {
+                addCandidate(defaultUrl)
+            }
+        } else {
+            const shuffled = shuffleArray(storedUrls)
+            for (const url of shuffled) {
+                if (url !== cleanExclude) addCandidate(url)
+            }
+            if (defaultUrl && defaultUrl !== cleanExclude) {
+                addCandidate(defaultUrl)
+            }
+        }
+
+        if (cleanExclude) {
+            addCandidate(cleanExclude)
+        }
+        return candidates
+    }
+
+    /**
+     * Record a successfully connected backbone in IndexedDB, update in-memory active state,
+     * and synchronize its `/api/peers` federation list without blocking the caller.
+     * @param {string} rawNodeUrl - Connected backbone URL.
+     * @param {object} [options] - Optional confirmation parameters.
+     * @returns {Promise<string>} Normalized connected backbone URL.
+     */
+    async function confirmConnectedBackbone(rawNodeUrl, { nodeId = '', broadcast = true } = {}) {
+        const cleanUrl = sanitizeNodeUrl(rawNodeUrl)
+        if (!cleanUrl) {
+            throw new Error('The selected AuthChainJS node URL is invalid.')
+        }
+        applyActiveNode(cleanUrl, { broadcast, source: 'local' })
+        await saveBackbone({
+            nodeId: String(nodeId || cleanUrl).trim() || cleanUrl,
+            url: cleanUrl,
+            lastSeenAt: Date.now()
+        }).catch(() => {})
+        syncBackbonesFromNode(cleanUrl, { nodeId }).catch(() => {})
+        return cleanUrl
+    }
+
+    /**
+     * Resolve a candidate AuthChainJS backbone URL from IndexedDB without `/health` pre-checks
+     * and without persisting backbone selection in localStorage or sessionStorage.
+     * @param {string|object} [preferredOrOptions=''] - Optional preferred URL string or options object.
+     * @returns {Promise<string>} Selected backbone base URL.
      */
     async function resolveNodeUrl(preferredOrOptions = '') {
         const options = (preferredOrOptions && typeof preferredOrOptions === 'object')
@@ -1240,70 +1249,33 @@ function broadcastSessionState(type, identityId) {
             : { preferredUrl: preferredOrOptions }
         const cleanPreferred = options.preferredUrl ? sanitizeNodeUrl(options.preferredUrl) : ''
         const cleanExclude = options.excludeUrl ? sanitizeNodeUrl(options.excludeUrl) : ''
-        const verifyActive = Boolean(options.verifyActive)
         const forceRotate = Boolean(options.forceRotate)
-        let failedActiveUrl = ''
 
         if (!forceRotate && !cleanPreferred && activeNodeUrl && activeNodeUrl !== cleanExclude) {
-            if (!verifyActive) {
-                return activeNodeUrl
-            }
-            try {
-                const info = await probeNodeHealthInfo(activeNodeUrl, 8000)
-                scheduleBackboneSync(info.url, info.health)
-                return info.url
-            } catch (_) {
-                failedActiveUrl = activeNodeUrl
-            }
+            return activeNodeUrl
         }
 
-        const useSharedResolution = !forceRotate && !cleanPreferred && !cleanExclude && !failedActiveUrl
+        const useSharedResolution = !forceRotate && !cleanPreferred && !cleanExclude
         if (useSharedResolution && pendingNodeResolution) {
             return pendingNodeResolution
         }
 
         const resolutionPromise = (async () => {
             const startTs = lastNodeEventTs
-            const storedBackbones = await listBackbones()
-            const shuffled = shuffleArray(storedBackbones.map(record => record.url))
-            const defaultUrl = sanitizeNodeUrl(DEFAULT_BACKBONE_URL)
-            const skipUrl = cleanExclude || failedActiveUrl
-            const candidates = []
-            const addCandidate = (url) => {
-                const clean = sanitizeNodeUrl(url)
-                if (clean && !candidates.includes(clean)) candidates.push(clean)
-            }
-
-            if (cleanPreferred) addCandidate(cleanPreferred)
-            for (const url of shuffled) {
-                if (url !== skipUrl) addCandidate(url)
-            }
-            if (defaultUrl && defaultUrl !== skipUrl) {
-                addCandidate(defaultUrl)
-            }
-            if (cleanExclude && cleanExclude !== failedActiveUrl) {
-                addCandidate(cleanExclude)
-            }
-
+            const candidates = await getBackboneCandidates({
+                preferredUrl: cleanPreferred,
+                excludeUrl: cleanExclude
+            })
             if (!candidates.length) {
                 applyActiveNode('', { broadcast: false, source: 'local' })
                 throw new Error('No AuthChainJS backbone is currently available.')
             }
-
-            for (const candidate of candidates) {
-                try {
-                    const info = await probeNodeHealthInfo(candidate, 8000)
-                    if (!cleanPreferred && !forceRotate && !failedActiveUrl && activeNodeUrl && lastNodeEventTs > startTs) {
-                        return activeNodeUrl
-                    }
-                    applyActiveNode(info.url, { broadcast: true, source: 'local' })
-                    scheduleBackboneSync(info.url, info.health)
-                    return info.url
-                } catch (_) {}
+            if (!cleanPreferred && !forceRotate && activeNodeUrl && activeNodeUrl !== cleanExclude && lastNodeEventTs > startTs) {
+                return activeNodeUrl
             }
-
-            applyActiveNode('', { broadcast: false, source: 'local' })
-            throw new Error('No AuthChainJS backbone is currently available.')
+            const selected = candidates[0]
+            applyActiveNode(selected, { broadcast: true, source: 'local' })
+            return selected
         })()
 
         if (useSharedResolution) {
@@ -1320,10 +1292,58 @@ function broadcastSessionState(type, identityId) {
     }
 
     /**
-     * Switch the active in-memory backend to the exact node selected by the user.
-     * Health and optional signaling verification run before updating memory or notifying other tabs.
+     * Attempt a direct connection function across IndexedDB-resolved backbone candidates sequentially
+     * without `/health` pre-checks or artificial timeouts. On success, persists the connected backbone
+     * and synchronizes `/api/peers` into IndexedDB.
+     * @param {(nodeUrl: string) => Promise<*>} attemptConnection - Direct connection attempt callback.
+     * @param {string|object} [preferredOrOptions=''] - Candidate selection options.
+     * @returns {Promise<{url: string, result: *}>} Connected URL and callback result.
+     */
+    async function connectWithFallback(attemptConnection, preferredOrOptions = '') {
+        if (typeof attemptConnection !== 'function') {
+            throw new TypeError('A connection callback is required.')
+        }
+        const options = (preferredOrOptions && typeof preferredOrOptions === 'object')
+            ? preferredOrOptions
+            : { preferredUrl: preferredOrOptions }
+        const cleanPreferred = options.preferredUrl ? sanitizeNodeUrl(options.preferredUrl) : ''
+        const cleanExclude = options.excludeUrl ? sanitizeNodeUrl(options.excludeUrl) : ''
+        const forceRotate = Boolean(options.forceRotate)
+
+        const candidates = await getBackboneCandidates({
+            preferredUrl: cleanPreferred,
+            excludeUrl: cleanExclude
+        })
+        if (!forceRotate && !cleanPreferred && activeNodeUrl && activeNodeUrl !== cleanExclude) {
+            const idx = candidates.indexOf(activeNodeUrl)
+            if (idx > 0) candidates.splice(idx, 1)
+            if (idx !== 0) candidates.unshift(activeNodeUrl)
+        }
+        if (!candidates.length) {
+            applyActiveNode('', { broadcast: false, source: 'local' })
+            throw new Error('No AuthChainJS backbone is currently available.')
+        }
+
+        let lastError = null
+        for (const candidate of candidates) {
+            try {
+                const result = await attemptConnection(candidate)
+                await confirmConnectedBackbone(candidate)
+                return { url: candidate, result }
+            } catch (error) {
+                lastError = error
+            }
+        }
+
+        applyActiveNode('', { broadcast: false, source: 'local' })
+        throw lastError || new Error('No AuthChainJS backbone is currently available.')
+    }
+
+    /**
+     * Switch the active in-memory backend directly to the exact node selected by the user.
+     * Performs no `/health` pre-check and preserves existing IndexedDB peer records on failure.
      * @param {string} rawUrl - Selected node URL.
-     * @param {Function|null} [verifyConnection=null] - Optional signaling verification callback.
+     * @param {Function|null} [verifyConnection=null] - Direct signaling verification callback.
      * @returns {Promise<string>} The selected node URL after successful verification.
      */
     async function connectNode(rawUrl, verifyConnection = null) {
@@ -1332,14 +1352,11 @@ function broadcastSessionState(type, identityId) {
             throw new Error('The selected AuthChainJS node URL is invalid.')
         }
 
-        const info = await probeNodeHealthInfo(candidate, 10000)
         if (typeof verifyConnection === 'function') {
-            await verifyConnection(info.url)
+            await verifyConnection(candidate)
         }
 
-        applyActiveNode(info.url, { broadcast: true, source: 'local' })
-        scheduleBackboneSync(info.url, info.health)
-        return info.url
+        return confirmConnectedBackbone(candidate)
     }
 
     /**
@@ -1443,9 +1460,9 @@ const has = (name) => allowAll || scopes.includes(name)
                 return
             }
             const reader = new FileReader()
-            reader.onload = () => {
+            reader.addEventListener('load', () => {
                 const img = new Image()
-                img.onload = () => {
+                img.addEventListener('load', () => {
                     const canvas = document.createElement('canvas')
                     const scale = Math.min(maxSize / img.width, maxSize / img.height, 1)
                     const w = Math.max(1, Math.round(img.width * scale))
@@ -1459,11 +1476,11 @@ const has = (name) => allowAll || scopes.includes(name)
                         out = canvas.toDataURL('image/jpeg', 0.82)
                     }
                     resolve(out)
-                }
-                img.onerror = () => reject(new Error('Invalid image file'))
+                })
+                img.addEventListener('error', () => reject(new Error('Invalid image file')))
                 img.src = reader.result
-            }
-            reader.onerror = () => reject(new Error('Failed to read image'))
+            })
+            reader.addEventListener('error', () => reject(new Error('Failed to read image')))
             reader.readAsDataURL(file)
         })
     }
@@ -1511,8 +1528,8 @@ const has = (name) => allowAll || scopes.includes(name)
                 objectUrl = URL.createObjectURL(file)
                 imgEl = await new Promise((resolve, reject) => {
                     const img = new Image()
-                    img.onload = () => resolve(img)
-                    img.onerror = () => reject(new Error('Invalid image file'))
+                    img.addEventListener('load', () => resolve(img))
+                    img.addEventListener('error', () => reject(new Error('Invalid image file')))
                     img.src = objectUrl
                 })
                 srcWidth = imgEl.naturalWidth || imgEl.width
@@ -1601,7 +1618,7 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
                 return
             }
             const req = idb.open(DB_NAME, DB_VERSION)
-            req.onupgradeneeded = (ev) => {
+            req.addEventListener('upgradeneeded', (ev) => {
                 const db = ev.target.result
 
                 const outbox = db.createObjectStore('outbox', { keyPath: 'msgId' })
@@ -1619,20 +1636,20 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
                 mediaChunks.createIndex('peerId', 'peerId', { unique: false })
 
                 db.createObjectStore('backbones', { keyPath: 'nodeId' })
-            }
-            req.onsuccess = () => {
+            })
+            req.addEventListener('success', () => {
                 const db = req.result
-                db.onclose = () => { cachedDbPromise = null }
-                db.onversionchange = () => {
+                db.addEventListener('close', () => { cachedDbPromise = null })
+                db.addEventListener('versionchange', () => {
                     try { db.close() } catch (_) {}
                     cachedDbPromise = null
-                }
+                })
                 resolve(db)
-            }
-            req.onerror = () => {
+            })
+            req.addEventListener('error', () => {
                 cachedDbPromise = null
                 reject(req.error)
-            }
+            })
         })
         return cachedDbPromise
     }
@@ -1645,8 +1662,8 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
         return new Promise((resolve, reject) => {
             const tx = db.transaction(storeName, 'readwrite')
             tx.objectStore(storeName).put(value)
-            tx.oncomplete = () => resolve(value)
-            tx.onerror = () => reject(tx.error)
+            tx.addEventListener('complete', () => resolve(value))
+            tx.addEventListener('error', () => reject(tx.error))
         })
     }
 
@@ -1659,9 +1676,9 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
             const tx = db.transaction(['messages', 'outbox'], 'readwrite')
             tx.objectStore('messages').put(message)
             tx.objectStore('outbox').put(outboxItem)
-            tx.oncomplete = () => resolve(message)
-            tx.onerror = () => reject(tx.error)
-            tx.onabort = () => reject(tx.error || new Error('Message queue transaction aborted.'))
+            tx.addEventListener('complete', () => resolve(message))
+            tx.addEventListener('error', () => reject(tx.error))
+            tx.addEventListener('abort', () => reject(tx.error || new Error('Message queue transaction aborted.')))
         })
     }
 
@@ -1673,8 +1690,8 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
         return new Promise((resolve, reject) => {
             const tx = db.transaction(storeName, 'readwrite')
             tx.objectStore(storeName).delete(key)
-            tx.oncomplete = () => resolve()
-            tx.onerror = () => reject(tx.error)
+            tx.addEventListener('complete', () => resolve())
+            tx.addEventListener('error', () => reject(tx.error))
         })
     }
 
@@ -1686,8 +1703,8 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
         return new Promise((resolve, reject) => {
             const tx = db.transaction(storeName, 'readonly')
             const req = tx.objectStore(storeName).getAll()
-            req.onsuccess = () => resolve(req.result || [])
-            req.onerror = () => reject(req.error)
+            req.addEventListener('success', () => resolve(req.result || []))
+            req.addEventListener('error', () => reject(req.error))
         })
     }
 
@@ -1699,8 +1716,8 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
         return new Promise((resolve, reject) => {
             const tx = db.transaction(storeName, 'readonly')
             const req = tx.objectStore(storeName).index(indexName).getAll(key)
-            req.onsuccess = () => resolve(req.result || [])
-            req.onerror = () => reject(req.error)
+            req.addEventListener('success', () => resolve(req.result || []))
+            req.addEventListener('error', () => reject(req.error))
         })
     }
 
@@ -1712,8 +1729,8 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
         return new Promise((resolve, reject) => {
             const tx = db.transaction(storeName, 'readonly')
             const req = tx.objectStore(storeName).index(indexName).count(key)
-            req.onsuccess = () => resolve(req.result || 0)
-            req.onerror = () => reject(req.error)
+            req.addEventListener('success', () => resolve(req.result || 0))
+            req.addEventListener('error', () => reject(req.error))
         })
     }
 
@@ -1726,12 +1743,12 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
             const tx = db.transaction(storeName, 'readwrite')
             const store = tx.objectStore(storeName)
             const req = store.index(indexName).getAllKeys(key)
-            req.onsuccess = () => {
+            req.addEventListener('success', () => {
                 const keys = req.result || []
                 for (const k of keys) store.delete(k)
-            }
-            tx.oncomplete = () => resolve()
-            tx.onerror = () => reject(tx.error)
+            })
+            tx.addEventListener('complete', () => resolve())
+            tx.addEventListener('error', () => reject(tx.error))
         })
     }
 
@@ -1743,8 +1760,8 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
         return new Promise((resolve, reject) => {
             const tx = db.transaction(storeName, 'readonly')
             const req = tx.objectStore(storeName).get(key)
-            req.onsuccess = () => resolve(req.result || null)
-            req.onerror = () => reject(req.error)
+            req.addEventListener('success', () => resolve(req.result || null))
+            req.addEventListener('error', () => reject(req.error))
         })
     }
 
@@ -1788,7 +1805,7 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
             const store = tx.objectStore('messages')
             if (!store.indexNames.contains('peerCreated')) {
                 const req = store.index('peerId').getAll(peerId)
-                req.onsuccess = () => {
+                req.addEventListener('success', () => {
                     let all = (req.result || []).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
                     if (beforeCreatedAt !== null && Number.isFinite(beforeCreatedAt)) {
                         all = all.filter(m => (m.createdAt || 0) <= beforeCreatedAt && (!skipSet || !skipSet.has(m.msgId)))
@@ -1796,8 +1813,8 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
                     const hasMore = all.length > safeLimit
                     const items = hasMore ? all.slice(all.length - safeLimit) : all
                     resolve({ items, hasMore })
-                }
-                req.onerror = () => reject(req.error)
+                })
+                req.addEventListener('error', () => reject(req.error))
                 return
             }
 
@@ -1808,7 +1825,7 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
             const collected = []
             let hasMore = false
             const req = store.index('peerCreated').openCursor(range, 'prev')
-            req.onsuccess = (ev) => {
+            req.addEventListener('success', (ev) => {
                 const cursor = ev.target.result
                 if (!cursor) {
                     resolve({ items: collected.reverse(), hasMore })
@@ -1826,8 +1843,8 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
                     hasMore = true
                     resolve({ items: collected.reverse(), hasMore })
                 }
-            }
-            req.onerror = () => reject(req.error)
+            })
+            req.addEventListener('error', () => reject(req.error))
         })
     }
 
@@ -1841,13 +1858,13 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
             const store = tx.objectStore('messages')
             if (!store.indexNames.contains('peerCreated')) {
                 const req = store.index('peerId').getAll(peerId)
-                req.onsuccess = () => {
+                req.addEventListener('success', () => {
                     const all = (req.result || []).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
                     const lastMsg = all.length ? projectMessageSummary(all[all.length - 1]) : null
                     const unreadCount = all.reduce((acc, m) => acc + (m.direction === 'in' && !m.read ? 1 : 0), 0)
                     resolve({ lastMsg, unreadCount })
-                }
-                req.onerror = () => reject(req.error)
+                })
+                req.addEventListener('error', () => reject(req.error))
                 return
             }
 
@@ -1856,7 +1873,7 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
             let unreadCount = 0
             let steps = 0
             const req = store.index('peerCreated').openCursor(range, 'prev')
-            req.onsuccess = (ev) => {
+            req.addEventListener('success', (ev) => {
                 const cursor = ev.target.result
                 if (!cursor || steps >= 200) {
                     resolve({ lastMsg, unreadCount })
@@ -1875,8 +1892,8 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
                     unreadCount++
                 }
                 cursor.continue()
-            }
-            req.onerror = () => reject(req.error)
+            })
+            req.addEventListener('error', () => reject(req.error))
         })
     }
 
@@ -1935,21 +1952,21 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
             const items = []
             if (!store.indexNames.contains('peerCreated')) {
                 const req = store.index('peerId').getAll(peerId)
-                req.onsuccess = () => {
+                req.addEventListener('success', () => {
                     const all = (req.result || []).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
                     for (const val of all) {
                         const meta = projectMediaMetadata(val, includeText)
                         if (meta) items.push(meta)
                     }
                     resolve(items)
-                }
-                req.onerror = () => reject(req.error)
+                })
+                req.addEventListener('error', () => reject(req.error))
                 return
             }
 
             const range = IDBKeyRange.bound([peerId, 0], [peerId, Number.MAX_SAFE_INTEGER], false, false)
             const req = store.index('peerCreated').openCursor(range, 'prev')
-            req.onsuccess = (ev) => {
+            req.addEventListener('success', (ev) => {
                 const cursor = ev.target.result
                 if (!cursor) {
                     resolve(items)
@@ -1958,8 +1975,8 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
                 const meta = projectMediaMetadata(cursor.value, includeText)
                 if (meta) items.push(meta)
                 cursor.continue()
-            }
-            req.onerror = () => reject(req.error)
+            })
+            req.addEventListener('error', () => reject(req.error))
         })
     }
 
@@ -1978,7 +1995,7 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
                 : IDBKeyRange.only(peerId)
             const items = []
             const req = idx.openCursor(range)
-            req.onsuccess = (ev) => {
+            req.addEventListener('success', (ev) => {
                 const cursor = ev.target.result
                 if (!cursor) {
                     resolve(items)
@@ -1990,8 +2007,8 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
                 delete header.dataUrl
                 items.push(header)
                 cursor.continue()
-            }
-            req.onerror = () => reject(req.error)
+            })
+            req.addEventListener('error', () => reject(req.error))
         })
     }
 
@@ -2010,7 +2027,7 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
                 ? IDBKeyRange.bound([peerId, 0], [peerId, Number.MAX_SAFE_INTEGER], false, false)
                 : IDBKeyRange.only(peerId)
             const req = idx.openCursor(range, 'prev')
-            req.onsuccess = (ev) => {
+            req.addEventListener('success', (ev) => {
                 const cursor = ev.target.result
                 if (!cursor) return
                 const val = cursor.value
@@ -2023,9 +2040,9 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
                     if (rawId) markedRawIds.push(rawId)
                 }
                 cursor.continue()
-            }
-            tx.oncomplete = () => resolve(markedRawIds)
-            tx.onerror = () => reject(tx.error)
+            })
+            tx.addEventListener('complete', () => resolve(markedRawIds))
+            tx.addEventListener('error', () => reject(tx.error))
         })
     }
 
@@ -2744,8 +2761,8 @@ const drawFinder = (r0, c0) => {
             await new Promise((resolve, reject) => {
                 const tx = db.transaction('wallet_qr', 'readwrite')
                 tx.objectStore('wallet_qr').clear()
-                tx.oncomplete = () => resolve()
-                tx.onerror = () => reject(tx.error)
+                tx.addEventListener('complete', () => resolve())
+                tx.addEventListener('error', () => reject(tx.error))
             })
         } catch (_) {}
     }
@@ -2801,6 +2818,9 @@ const drawFinder = (r0, c0) => {
         getActiveHostAuthorization,
         saveHostAuthorization,
         revokeHostAuthorization,
+        getBackboneCandidates,
+        confirmConnectedBackbone,
+        connectWithFallback,
         resolveNodeUrl,
         connectNode,
         getActiveNodeUrl,
@@ -2809,7 +2829,6 @@ const drawFinder = (r0, c0) => {
         buildSignedProfilePackage,
         resizeImageToDataUrl,
         compressImageBlob,
-        isValidHexId,
         isValidPeerKey,
         sanitizeNodeUrl,
         sanitizeHttpUrl,

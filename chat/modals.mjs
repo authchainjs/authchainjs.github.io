@@ -22,6 +22,7 @@ import {
   openConfirmDialog,
   openOverlay,
   resolvePeerPublicKey,
+  setSvgContent,
   setToast,
   state
 } from './state.mjs';
@@ -49,7 +50,7 @@ export function parsePeerInput(raw) {
   } catch (_) {}
   const match = clean.match(/(?:[?&#]to=|^)([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})(?:[&#\s]|$)/);
   if (match && WalletStore.isValidPeerKey(match[1])) {
-    return match[1].toLowerCase();
+    return match[1];
   }
   return '';
 }
@@ -119,7 +120,7 @@ export function openNewConversationModal(initialMode = 'choice') {
   close.className = 'wa-modal-close';
   close.textContent = '✕';
   close.setAttribute('aria-label', 'Close');
-  close.onclick = closeOverlay;
+  close.addEventListener('click', closeOverlay);
   card.appendChild(close);
 
   const head = document.createElement('div');
@@ -147,8 +148,7 @@ export function openNewConversationModal(initialMode = 'choice') {
     shareBtns.className = 'wa-share-btns';
 
     const shareFeedback = document.createElement('div');
-    shareFeedback.className = 'wa-newchat-status ok';
-    shareFeedback.style.minHeight = '0';
+    shareFeedback.className = 'wa-newchat-status ok wa-share-feedback-compact';
     let shareTimer = null;
     /**
  * Display temporary feedback for the outcome of a conversation invitation share action.
@@ -156,7 +156,9 @@ export function openNewConversationModal(initialMode = 'choice') {
  * @param {*} msg - msg value.
  */
 const flashShare = (ok, msg) => {
-      shareFeedback.className = ok ? 'wa-newchat-status ok' : 'wa-newchat-status error';
+      shareFeedback.className = ok
+        ? 'wa-newchat-status ok wa-share-feedback-compact'
+        : 'wa-newchat-status error wa-share-feedback-compact';
       shareFeedback.textContent = msg;
       clearTimeout(shareTimer);
       shareTimer = setTimeout(() => { shareFeedback.textContent = ''; }, 2000);
@@ -166,27 +168,27 @@ const flashShare = (ok, msg) => {
     copyLinkBtn.type = 'button';
     copyLinkBtn.className = 'wa-share-btn';
     copyLinkBtn.textContent = 'Copy my link';
-    copyLinkBtn.onclick = async () => {
+    copyLinkBtn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(buildOwnInviteLink());
         flashShare(true, 'Invite link copied');
       } catch (_) {
         flashShare(false, 'Could not copy link.');
       }
-    };
+    });
 
     const copyIdBtn = document.createElement('button');
     copyIdBtn.type = 'button';
     copyIdBtn.className = 'wa-share-btn';
     copyIdBtn.textContent = 'Copy my ID';
-    copyIdBtn.onclick = async () => {
+    copyIdBtn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(state.wallet.identity.id);
         flashShare(true, 'ID copied');
       } catch (_) {
         flashShare(false, 'Could not copy ID.');
       }
-    };
+    });
 
     shareBtns.appendChild(copyLinkBtn);
     shareBtns.appendChild(copyIdBtn);
@@ -273,26 +275,34 @@ function renderChoiceView() {
     const manualBtn = document.createElement('button');
     manualBtn.type = 'button';
     manualBtn.className = 'wa-choice-btn';
-    manualBtn.innerHTML = `
-      <span class="wa-choice-icon" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-      </span>
-      <span class="wa-choice-label">Link or ID</span>
-      <span class="wa-choice-desc">Paste invite link or ID manually</span>
-    `;
-    manualBtn.onclick = () => renderManualView();
+    const manualIcon = document.createElement('span');
+    manualIcon.className = 'wa-choice-icon';
+    manualIcon.setAttribute('aria-hidden', 'true');
+    setSvgContent(manualIcon, '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>');
+    const manualLabel = document.createElement('span');
+    manualLabel.className = 'wa-choice-label';
+    manualLabel.textContent = 'Link or ID';
+    const manualDesc = document.createElement('span');
+    manualDesc.className = 'wa-choice-desc';
+    manualDesc.textContent = 'Paste invite link or ID manually';
+    manualBtn.append(manualIcon, manualLabel, manualDesc);
+    manualBtn.addEventListener('click', () => renderManualView());
 
     const qrBtn = document.createElement('button');
     qrBtn.type = 'button';
     qrBtn.className = 'wa-choice-btn';
-    qrBtn.innerHTML = `
-      <span class="wa-choice-icon" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h1M20 14h1"></path></svg>
-      </span>
-      <span class="wa-choice-label">Scan QR Code</span>
-      <span class="wa-choice-desc">Use camera to scan wallet card</span>
-    `;
-    qrBtn.onclick = () => renderQrView();
+    const qrIcon = document.createElement('span');
+    qrIcon.className = 'wa-choice-icon';
+    qrIcon.setAttribute('aria-hidden', 'true');
+    setSvgContent(qrIcon, '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h1M20 14h1"></path></svg>');
+    const qrLabel = document.createElement('span');
+    qrLabel.className = 'wa-choice-label';
+    qrLabel.textContent = 'Scan QR Code';
+    const qrDesc = document.createElement('span');
+    qrDesc.className = 'wa-choice-desc';
+    qrDesc.textContent = 'Use camera to scan wallet card';
+    qrBtn.append(qrIcon, qrLabel, qrDesc);
+    qrBtn.addEventListener('click', () => renderQrView());
 
     grid.appendChild(manualBtn);
     grid.appendChild(qrBtn);
@@ -311,7 +321,7 @@ function renderManualView() {
     backBtn.type = 'button';
     backBtn.className = 'wa-newchat-back';
     backBtn.textContent = '← Back';
-    backBtn.onclick = renderChoiceView;
+    backBtn.addEventListener('click', renderChoiceView);
     bodySlot.appendChild(backBtn);
 
     const form = document.createElement('form');
@@ -320,7 +330,7 @@ function renderManualView() {
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'wa-newchat-input';
-    input.placeholder = 'Paste invite link or 64-character ID';
+    input.placeholder = 'Paste invite link or identity ID';
     input.setAttribute('aria-label', 'Invite link or contact ID');
     input.autocomplete = 'off';
     input.spellcheck = false;
@@ -334,9 +344,7 @@ function renderManualView() {
 
     const submitBtn = document.createElement('button');
     submitBtn.type = 'submit';
-    submitBtn.className = 'btn btn-primary';
-    submitBtn.style.background = 'var(--wa-accent-dark)';
-    submitBtn.style.borderColor = 'var(--wa-accent-dark)';
+    submitBtn.className = 'btn btn-primary wa-btn-accent';
     submitBtn.textContent = 'Open conversation';
 
     form.addEventListener('submit', async (ev) => {
@@ -369,7 +377,7 @@ async function renderQrView() {
     backBtn.type = 'button';
     backBtn.className = 'wa-newchat-back';
     backBtn.textContent = '← Back';
-    backBtn.onclick = renderChoiceView;
+    backBtn.addEventListener('click', renderChoiceView);
     bodySlot.appendChild(backBtn);
 
     const scannerBox = document.createElement('div');
@@ -400,7 +408,7 @@ async function renderQrView() {
     uploadBtn.type = 'button';
     uploadBtn.className = 'wa-modal-btn';
     uploadBtn.textContent = 'Or select a QR image';
-    uploadBtn.onclick = () => imageInput.click();
+    uploadBtn.addEventListener('click', () => imageInput.click());
     bodySlot.appendChild(imageInput);
     bodySlot.appendChild(uploadBtn);
 
@@ -454,8 +462,8 @@ async function decodeFrameWithFallback(source, width, height, attemptBoth = fals
       try {
         const img = await new Promise((resolve, reject) => {
           const el = new Image();
-          el.onload = () => resolve(el);
-          el.onerror = () => reject(new Error('Invalid image file.'));
+          el.addEventListener('load', () => resolve(el), { once: true });
+          el.addEventListener('error', () => reject(new Error('Invalid image file.')), { once: true });
           el.src = objUrl;
         });
         const raw = await decodeFrameWithFallback(img, img.naturalWidth || img.width, img.naturalHeight || img.height, true);
@@ -639,7 +647,7 @@ async function downloadConversationFileLazy(peerId, item, downloadBtn) {
     link.href = href;
     link.download = fileName;
     link.rel = 'noopener noreferrer';
-    link.style.display = 'none';
+    link.className = 'wa-hidden';
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -857,8 +865,8 @@ export function openConversationMediaModal(peerId, contactName = '') {
   backBtn.className = 'wa-mg-icon-btn';
   backBtn.setAttribute('aria-label', 'Back to contact profile');
   backBtn.title = 'Back';
-  backBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>';
-  backBtn.onclick = () => openContactInfo();
+  setSvgContent(backBtn, '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>');
+  backBtn.addEventListener('click', () => openContactInfo());
 
   const headerText = document.createElement('div');
   headerText.className = 'wa-mg-header-text';
@@ -875,9 +883,9 @@ export function openConversationMediaModal(peerId, contactName = '') {
   selectToggleBtn.type = 'button';
   selectToggleBtn.className = 'wa-mg-header-text-btn hidden';
   selectToggleBtn.textContent = 'Select';
-  selectToggleBtn.onclick = () => {
+  selectToggleBtn.addEventListener('click', () => {
     enterSelectionMode();
-  };
+  });
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
@@ -885,7 +893,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   closeBtn.setAttribute('aria-label', 'Close gallery');
   closeBtn.title = 'Close';
   closeBtn.textContent = '✕';
-  closeBtn.onclick = closeOverlay;
+  closeBtn.addEventListener('click', closeOverlay);
 
   // Selection-mode contextual bar controls
   const exitSelectBtn = document.createElement('button');
@@ -894,7 +902,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   exitSelectBtn.setAttribute('aria-label', 'Exit selection');
   exitSelectBtn.title = 'Cancel selection';
   exitSelectBtn.textContent = '✕';
-  exitSelectBtn.onclick = () => exitSelectionMode();
+  exitSelectBtn.addEventListener('click', () => exitSelectionMode());
 
   const selectCountEl = document.createElement('div');
   selectCountEl.className = 'wa-mg-select-count hidden';
@@ -904,7 +912,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   selectAllBtn.type = 'button';
   selectAllBtn.className = 'wa-mg-header-text-btn hidden';
   selectAllBtn.textContent = 'Select all';
-  selectAllBtn.onclick = () => {
+  selectAllBtn.addEventListener('click', () => {
     const list = buckets[activeTab] || [];
     if (!list.length) return;
     const allSelected = list.every(entry => selectedKeys.has(entry.key));
@@ -915,17 +923,17 @@ export function openConversationMediaModal(peerId, contactName = '') {
     }
     syncHeaderSelectionUI();
     syncVisibleSelectionCheckmarks();
-  };
+  });
 
   const deleteSelectedBtn = document.createElement('button');
   deleteSelectedBtn.type = 'button';
   deleteSelectedBtn.className = 'wa-mg-header-text-btn danger hidden';
   deleteSelectedBtn.textContent = 'Delete';
-  deleteSelectedBtn.onclick = () => {
+  deleteSelectedBtn.addEventListener('click', () => {
     const entries = getSelectedEntries();
     if (!entries.length) return;
     openDeleteConfirmSheet(entries);
-  };
+  });
 
   header.appendChild(backBtn);
   header.appendChild(headerText);
@@ -951,7 +959,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
     btn.setAttribute('aria-selected', cat.id === activeTab ? 'true' : 'false');
     btn.dataset.tab = cat.id;
     btn.textContent = cat.label;
-    btn.onclick = () => {
+    btn.addEventListener('click', () => {
       userPickedTab = true;
       if (activeTab !== cat.id) {
         activeTab = cat.id;
@@ -959,7 +967,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
         syncHeaderSelectionUI();
         renderActiveTab();
       }
-    };
+    });
     tabButtons.set(cat.id, btn);
     tabBar.appendChild(btn);
   });
@@ -982,7 +990,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   audioBarPlayBtn.type = 'button';
   audioBarPlayBtn.className = 'wa-mg-audio-bar-btn';
   audioBarPlayBtn.setAttribute('aria-label', 'Play or pause audio');
-  audioBarPlayBtn.innerHTML = AUDIO_PLAY_ICON_SVG;
+  setSvgContent(audioBarPlayBtn, AUDIO_PLAY_ICON_SVG);
 
   const audioBarMain = document.createElement('div');
   audioBarMain.className = 'wa-mg-audio-bar-main';
@@ -1103,7 +1111,7 @@ function syncAudioUiState() {
     if (hasTrack) {
       audioBarTitle.textContent = activeAudioEntry.fileName || 'Audio';
       const playing = isRealAudioLoaded() && !galleryAudioEl.paused && !galleryAudioEl.ended;
-      audioBarPlayBtn.innerHTML = playing ? AUDIO_PAUSE_ICON_SVG : AUDIO_PLAY_ICON_SVG;
+      setSvgContent(audioBarPlayBtn, playing ? AUDIO_PAUSE_ICON_SVG : AUDIO_PLAY_ICON_SVG);
       audioBarPlayBtn.setAttribute('aria-label', playing ? 'Pause audio' : 'Play audio');
       const dur = Number.isFinite(galleryAudioEl.duration) && galleryAudioEl.duration > 0 ? galleryAudioEl.duration : 0;
       const cur = Number.isFinite(galleryAudioEl.currentTime) ? galleryAudioEl.currentTime : 0;
@@ -1122,7 +1130,7 @@ function syncAudioUiState() {
       tile.classList.toggle('active-audio', isActive);
       const iconBox = tile.querySelector('.wa-mg-audio-tile-icon');
       if (iconBox) {
-        iconBox.innerHTML = isPlaying ? AUDIO_PAUSE_ICON_SVG : AUDIO_PLAY_ICON_SVG;
+        setSvgContent(iconBox, isPlaying ? AUDIO_PAUSE_ICON_SVG : AUDIO_PLAY_ICON_SVG);
       }
       const corner = tile.querySelector('.wa-mg-square-corner.audio');
       if (corner) {
@@ -1555,15 +1563,15 @@ function openDeleteConfirmSheet(entries) {
       cancelBtn.type = 'button';
       cancelBtn.className = 'wa-mg-sheet-btn';
       cancelBtn.textContent = 'Cancel';
-      cancelBtn.onclick = dismiss;
+      cancelBtn.addEventListener('click', dismiss);
 
       const confirmBtn = document.createElement('button');
       confirmBtn.type = 'button';
       confirmBtn.className = 'wa-mg-sheet-btn danger-solid';
       confirmBtn.textContent = 'Delete';
-      confirmBtn.onclick = async () => {
+      confirmBtn.addEventListener('click', async () => {
         confirmBtn.disabled = true;
-        confirmBtn.textContent = 'Excluindo…';
+        confirmBtn.textContent = 'Deleting…';
         try {
           await executeDeleteEntries(entries);
           dismiss();
@@ -1573,7 +1581,7 @@ function openDeleteConfirmSheet(entries) {
           setToast('Could not delete the selected items.');
           setTimeout(() => setToast(''), 2200);
         }
-      };
+      });
 
       actionsRow.appendChild(cancelBtn);
       actionsRow.appendChild(confirmBtn);
@@ -1641,7 +1649,7 @@ const addInfoRow = (label, value) => {
       closeInfoBtn.type = 'button';
       closeInfoBtn.className = 'wa-mg-sheet-btn';
       closeInfoBtn.textContent = 'Close';
-      closeInfoBtn.onclick = dismiss;
+      closeInfoBtn.addEventListener('click', dismiss);
 
       sheet.appendChild(title);
       sheet.appendChild(infoList);
@@ -1678,7 +1686,7 @@ const addBtn = (label, onClick, extraClass = '') => {
         b.type = 'button';
         b.className = `wa-mg-sheet-item ${extraClass}`.trim();
         b.textContent = label;
-        b.onclick = () => onClick(b);
+        b.addEventListener('click', () => onClick(b));
         sheet.appendChild(b);
         return b;
       };
@@ -1863,14 +1871,14 @@ function renderActiveTab() {
             try {
               const res = await getCachedMediaUrl(entry.item);
               if (!res || isClosed || !img.isConnected) return;
-              img.onload = () => {
+              img.addEventListener('load', () => {
                 if (!img.isConnected) return;
                 img.classList.remove('hidden');
                 fallback.classList.add('hidden');
-              };
-              img.onerror = () => {
+              }, { once: true });
+              img.addEventListener('error', () => {
                 if (fallback.isConnected) fallback.textContent = 'Unavailable';
-              };
+              }, { once: true });
               img.src = res.href;
             } catch (_) {
               if (fallback.isConnected) fallback.textContent = 'Unavailable';
@@ -1901,7 +1909,7 @@ function renderActiveTab() {
           const playBadge = document.createElement('span');
           playBadge.className = 'wa-mg-square-play';
           playBadge.setAttribute('aria-hidden', 'true');
-          playBadge.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>';
+          setSvgContent(playBadge, '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>');
 
           const corner = document.createElement('div');
           corner.className = 'wa-mg-square-corner';
@@ -1949,7 +1957,7 @@ function renderActiveTab() {
           const centerIcon = document.createElement('div');
           centerIcon.className = 'wa-mg-audio-tile-icon';
           centerIcon.setAttribute('aria-hidden', 'true');
-          centerIcon.innerHTML = AUDIO_PLAY_ICON_SVG;
+          setSvgContent(centerIcon, AUDIO_PLAY_ICON_SVG);
 
           const audioLabel = document.createElement('div');
           audioLabel.className = 'wa-mg-audio-tile-name';
@@ -2031,7 +2039,7 @@ function renderActiveTab() {
             const iconBox = document.createElement('div');
             iconBox.className = 'wa-mg-doc-ext is-link wa-mg-link-fallback';
             iconBox.setAttribute('aria-hidden', 'true');
-            iconBox.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>';
+            setSvgContent(iconBox, '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>');
             row.appendChild(iconBox);
           }
 
@@ -2258,7 +2266,7 @@ export function openContactInfo() {
     close.className = 'wa-modal-close';
     close.setAttribute('aria-label', 'Close');
     close.textContent = '✕';
-    close.onclick = closeOverlay;
+    close.addEventListener('click', closeOverlay);
     card.appendChild(close);
 
     const avatar = document.createElement('div');
@@ -2269,8 +2277,8 @@ export function openContactInfo() {
       img.src = avatarSrc;
       img.alt = name + ' avatar';
       img.title = 'Open full-size avatar';
-      img.style.cursor = 'zoom-in';
-      avatar.style.cursor = 'zoom-in';
+      img.classList.add('wa-zoomable');
+      avatar.classList.add('wa-zoomable');
       avatar.setAttribute('role', 'button');
       avatar.setAttribute('tabindex', '0');
       avatar.setAttribute('aria-label', 'Open full-size avatar');
@@ -2312,17 +2320,17 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
     mediaBtnArrow.textContent = '›';
     mediaBtn.appendChild(mediaBtnLabel);
     mediaBtn.appendChild(mediaBtnArrow);
-    mediaBtn.onclick = () => openConversationMediaModal(peerId, name);
+    mediaBtn.addEventListener('click', () => openConversationMediaModal(peerId, name));
     card.appendChild(mediaBtn);
 
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
     clearBtn.className = 'wa-modal-btn danger';
     clearBtn.textContent = 'Clear conversation';
-    clearBtn.onclick = async () => {
+    clearBtn.addEventListener('click', async () => {
       closeOverlay();
       await clearConversation(peerId);
-    };
+    });
     card.appendChild(clearBtn);
 
     openOverlay(card);
@@ -2361,7 +2369,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   close.className = 'wa-modal-close';
   close.setAttribute('aria-label', 'Close');
   close.textContent = '✕';
-  close.onclick = closeOverlay;
+  close.addEventListener('click', closeOverlay);
   card.appendChild(close);
 
   const avatar = document.createElement('div');
@@ -2372,8 +2380,8 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
     img.src = avatarSrc;
     img.alt = name + ' avatar';
     img.title = 'Open full-size avatar';
-    img.style.cursor = 'zoom-in';
-    avatar.style.cursor = 'zoom-in';
+    img.classList.add('wa-zoomable');
+    avatar.classList.add('wa-zoomable');
     avatar.setAttribute('role', 'button');
     avatar.setAttribute('tabindex', '0');
     avatar.setAttribute('aria-label', 'Open full-size avatar');
@@ -2415,11 +2423,11 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   audioBtn.title = 'Voice call';
   audioBtn.setAttribute('aria-label', 'Start voice call');
   audioBtn.disabled = callsDisabled;
-  audioBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg>';
-  audioBtn.onclick = () => {
+  setSvgContent(audioBtn, '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg>');
+  audioBtn.addEventListener('click', () => {
     closeOverlay();
     actions.startVoiceCall(peerId, 'audio').catch(() => {});
-  };
+  });
 
   const videoBtn = document.createElement('button');
   videoBtn.type = 'button';
@@ -2427,25 +2435,25 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   videoBtn.title = 'Video call';
   videoBtn.setAttribute('aria-label', 'Start video call');
   videoBtn.disabled = callsDisabled;
-  videoBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="m16 10 5-3v10l-5-3z"></path></svg>';
-  videoBtn.onclick = () => {
+  setSvgContent(videoBtn, '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="m16 10 5-3v10l-5-3z"></path></svg>');
+  videoBtn.addEventListener('click', () => {
     closeOverlay();
     actions.startVoiceCall(peerId, 'video').catch(() => {});
-  };
+  });
 
   const shareBtn = document.createElement('button');
   shareBtn.type = 'button';
   shareBtn.className = 'wa-icon-btn';
   shareBtn.title = 'Share contact';
   shareBtn.setAttribute('aria-label', 'Share contact');
-  shareBtn.innerHTML = SHARE_ICON_SVG;
-  shareBtn.onclick = () => {
+  setSvgContent(shareBtn, SHARE_ICON_SVG);
+  shareBtn.addEventListener('click', () => {
     if (navigator.share) {
       navigator.share({ title: name, text: `${name}\n${peerId}` }).catch(() => {});
     } else {
       copyText(peerId, 'Copied ID');
     }
-  };
+  });
   iconRow.appendChild(audioBtn);
   iconRow.appendChild(videoBtn);
   iconRow.appendChild(shareBtn);
@@ -2473,7 +2481,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
       emailVal.textContent = publicEmail;
       emailBtn.appendChild(emailTag);
       emailBtn.appendChild(emailVal);
-      emailBtn.onclick = () => copyText(publicEmail, 'Email copied');
+      emailBtn.addEventListener('click', () => copyText(publicEmail, 'Email copied'));
       publicCard.appendChild(emailBtn);
     }
 
@@ -2505,7 +2513,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   const idEl = document.createElement('div');
   idEl.className = 'wa-info-id';
   idEl.textContent = peerId;
-  idEl.onclick = () => copyText(peerId, 'Copied ID');
+  idEl.addEventListener('click', () => copyText(peerId, 'Copied ID'));
   card.appendChild(idEl);
 
   const safetyLabel = document.createElement('div');
@@ -2520,7 +2528,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   computeSafetyCode(peerId).then(code => {
     if (!safetyEl.isConnected) return;
     safetyEl.textContent = code || 'Unavailable';
-    if (code) safetyEl.onclick = () => copyText(code, 'Safety number copied');
+    if (code) safetyEl.addEventListener('click', () => copyText(code, 'Safety number copied'));
   });
 
   const pinBtn = document.createElement('button');
@@ -2529,7 +2537,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   const pinLabelSpan = document.createElement('span');
   const pinBadgeIcon = document.createElement('span');
   pinBadgeIcon.setAttribute('aria-hidden', 'true');
-  pinBadgeIcon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>';
+  setSvgContent(pinBadgeIcon, '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>');
   let isPinned = Boolean(contact && contact.pinned);
   /**
  * Synchronize the contact conversation's pin control with its current pinned state.
@@ -2542,7 +2550,7 @@ const syncPinBtn = () => {
   syncPinBtn();
   pinBtn.appendChild(pinBadgeIcon);
   pinBtn.appendChild(pinLabelSpan);
-  pinBtn.onclick = () => {
+  pinBtn.addEventListener('click', () => {
     ensureContactInWallet(peerId);
     state.wallet = WalletStore.loadWallet();
     const target = state.wallet.contacts.find(c => c.id === peerId);
@@ -2555,7 +2563,7 @@ const syncPinBtn = () => {
     renderContactsSidebar();
     setToast(isPinned ? 'Conversation pinned to top' : 'Conversation unpinned');
     setTimeout(() => setToast(''), 2000);
-  };
+  });
   card.appendChild(pinBtn);
 
   const notesLabel = document.createElement('label');
@@ -2629,17 +2637,17 @@ const persistPrivateNote = () => {
   mediaBtnArrow.textContent = '›';
   mediaBtn.appendChild(mediaBtnLabel);
   mediaBtn.appendChild(mediaBtnArrow);
-  mediaBtn.onclick = () => openConversationMediaModal(peerId, name);
+  mediaBtn.addEventListener('click', () => openConversationMediaModal(peerId, name));
   card.appendChild(mediaBtn);
 
   const shareChatBtn = document.createElement('button');
   shareChatBtn.type = 'button';
   shareChatBtn.className = 'wa-modal-btn';
   shareChatBtn.textContent = 'Share contact in conversation';
-  shareChatBtn.onclick = () => {
+  shareChatBtn.addEventListener('click', () => {
     closeOverlay();
     openShareContactPicker(peerId);
-  };
+  });
   card.appendChild(shareChatBtn);
 
   const contactDangerActions = document.createElement('div');
@@ -2649,17 +2657,17 @@ const persistPrivateNote = () => {
   blockBtn.type = 'button';
   blockBtn.className = 'wa-modal-btn danger';
   blockBtn.textContent = blocked ? 'Unblock' : 'Block';
-  blockBtn.onclick = () => {
+  blockBtn.addEventListener('click', () => {
     setContactBlocked(peerId, !blocked);
     closeOverlay();
-  };
+  });
   contactDangerActions.appendChild(blockBtn);
 
   const deleteBtn = document.createElement('button');
   deleteBtn.type = 'button';
   deleteBtn.className = 'wa-modal-btn danger';
   deleteBtn.textContent = 'Delete';
-  deleteBtn.onclick = async () => {
+  deleteBtn.addEventListener('click', async () => {
     const confirmed = await openConfirmDialog({
       title: 'Delete contact?',
       message: 'Delete this contact and permanently remove its conversation, messages, call history, and related local data from this device?',
@@ -2681,7 +2689,7 @@ const persistPrivateNote = () => {
       setToast(error && error.message ? error.message : 'Could not delete this contact.');
       setTimeout(() => setToast(''), 3000);
     }
-  };
+  });
   contactDangerActions.appendChild(deleteBtn);
   card.appendChild(contactDangerActions);
 
@@ -2689,10 +2697,10 @@ const persistPrivateNote = () => {
   clearBtn.type = 'button';
   clearBtn.className = 'wa-modal-btn danger';
   clearBtn.textContent = 'Clear conversation';
-  clearBtn.onclick = async () => {
+  clearBtn.addEventListener('click', async () => {
     closeOverlay();
     await clearConversation(peerId);
-  };
+  });
   card.appendChild(clearBtn);
 
   openOverlay(card, {
@@ -2724,7 +2732,7 @@ export function openShareContactPicker(sharedPeerId) {
   close.className = 'wa-modal-close';
   close.setAttribute('aria-label', 'Close');
   close.textContent = '✕';
-  close.onclick = closeOverlay;
+  close.addEventListener('click', closeOverlay);
   card.appendChild(close);
 
   const title = document.createElement('h3');
@@ -2755,10 +2763,10 @@ export function openShareContactPicker(sharedPeerId) {
       image.src = recipientAvatar;
       image.alt = '';
       image.referrerPolicy = 'no-referrer';
-      image.onerror = () => {
+      image.addEventListener('error', () => {
         image.remove();
         avatar.textContent = recipientName.trim().charAt(0).toUpperCase() || '?';
-      };
+      }, { once: true });
       avatar.appendChild(image);
     } else {
       avatar.textContent = recipientName.trim().charAt(0).toUpperCase() || '?';
@@ -2770,7 +2778,7 @@ export function openShareContactPicker(sharedPeerId) {
 
     button.appendChild(avatar);
     button.appendChild(name);
-    button.onclick = async () => {
+    button.addEventListener('click', async () => {
       closeOverlay();
       selectPeer(recipient.id);
       await actions.queueAndSendMessage('contact', {
@@ -2778,7 +2786,7 @@ export function openShareContactPicker(sharedPeerId) {
         contactName: sharedName,
         contactAvatar: sharedAvatar
       });
-    };
+    });
     card.appendChild(button);
   });
 
@@ -2786,7 +2794,7 @@ export function openShareContactPicker(sharedPeerId) {
   cancel.type = 'button';
   cancel.className = 'wa-modal-btn';
   cancel.textContent = 'Cancel';
-  cancel.onclick = closeOverlay;
+  cancel.addEventListener('click', closeOverlay);
   card.appendChild(cancel);
   openOverlay(card);
 }
@@ -2854,7 +2862,7 @@ export function openForwardMessagePicker(message) {
     button.type = 'button';
     button.className = 'wa-modal-btn';
     button.textContent = contact.nickname || ('Contact ' + contact.id.slice(0, 6));
-    button.onclick = async () => {
+    button.addEventListener('click', async () => {
       button.disabled = true;
       try {
         await forwardMessageToPeer(message, contact.id);
@@ -2863,7 +2871,7 @@ export function openForwardMessagePicker(message) {
         setToast(error && error.message ? error.message : 'Could not forward this message.');
         setTimeout(() => setToast(''), 3000);
       }
-    };
+    });
     card.appendChild(button);
   });
 
@@ -2871,7 +2879,7 @@ export function openForwardMessagePicker(message) {
   cancel.type = 'button';
   cancel.className = 'wa-modal-btn';
   cancel.textContent = 'Cancel';
-  cancel.onclick = closeOverlay;
+  cancel.addEventListener('click', closeOverlay);
   card.appendChild(cancel);
   openOverlay(card);
 }

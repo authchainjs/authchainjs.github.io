@@ -379,8 +379,8 @@ Importing a backup requires its passphrase. The wallet first decrypts the encryp
 
 1. The wallet tries the currently active node (or the built-in bootstrap node when there is no active node).
 2. If that node cannot complete challenge-response authentication, the wallet tries the saved backbone URLs from IndexedDB one at a time.
-3. Each attempt uses the backup identity ID, block number, public-key coordinates, and decrypted signing key. The returned authentication result must match the backup identity.
-4. The process stops at the first successful match. If no node verifies the identity, import is rejected with the generic message `Falha ao verificar a carteira.`
+3. Each attempt uses the backup identity public-key coordinates and decrypted signing key. The returned authentication result must match the backup identity.
+4. The process stops at the first successful match. If no node verifies the identity, import is rejected with the generic message `Failed to verify wallet.`
 
 A failed verification does not replace the existing wallet or clear its stored data. Only after successful verification does the wallet clear the previous QR/session cache, save the imported wallet, and cache its unlocked signing keys for the active session.
 

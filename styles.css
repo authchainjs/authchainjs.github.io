@@ -454,6 +454,10 @@ body {
   height: 18px;
   display: block;
 }
+.password-eye-btn svg[hidden],
+.password-eye-btn svg.hidden {
+  display: none;
+}
 
 .field input:focus,
 .field textarea:focus,
@@ -1786,8 +1790,10 @@ body {
       flex-direction: column;
       gap: 10px;
     }
-    .wa-jump-btn { position: absolute; right: 16px; width: 42px; height: 42px; border-radius: 50%; border: 0; background: #ffffff; color: #54656f; box-shadow: 0 1px 4px rgba(0,0,0,0.35); font-size: 20px; cursor: pointer; align-items: center; justify-content: center; z-index: 5; padding: 0; }
-    .wa-jump-count { position: absolute; top: -6px; right: -4px; min-width: 20px; height: 20px; border-radius: 10px; padding: 0 5px; background: #00a884; color: #ffffff; font-size: 11px; line-height: 20px; text-align: center; align-items: center; justify-content: center; }
+    .wa-jump-btn { display: none; position: absolute; right: 16px; width: 42px; height: 42px; border-radius: 50%; border: 0; background: #ffffff; color: #54656f; box-shadow: 0 1px 4px rgba(0,0,0,0.35); font-size: 20px; cursor: pointer; align-items: center; justify-content: center; z-index: 5; padding: 0; }
+    .wa-jump-btn.is-visible { display: flex; }
+    .wa-jump-count { display: none; position: absolute; top: -6px; right: -4px; min-width: 20px; height: 20px; border-radius: 10px; padding: 0 5px; background: #00a884; color: #ffffff; font-size: 11px; line-height: 20px; text-align: center; align-items: center; justify-content: center; }
+    .wa-jump-count.is-visible { display: inline-flex; }
     .wa-bubble.wa-bubble-audio { padding: 6px 8px 4px; min-width: 240px; }
     .wa-audio-card { display: flex; flex-direction: column; gap: 2px; min-width: 220px; }
     .wa-audio-top { display: flex; align-items: center; gap: 8px; }
@@ -4066,6 +4072,7 @@ body {
   border: 1px solid #d8e1e7; border-radius: 12px; background: #fff;
   box-shadow: 0 8px 24px rgba(15, 23, 42, .18);
 }
+.wa-selection-emoji.is-floating { position: fixed; right: auto; }
 .wa-selection-emoji.hidden { display: none; }
 .wa-selection-emoji button {
   width: 38px; height: 38px; border: 0; border-radius: 8px;
@@ -4489,4 +4496,82 @@ body {
 }
 @media (min-width: 700px) {
   .wa-modal.wa-capture-modal { width: min(100%, 760px); height: 100dvh; margin: 0 auto; }
+}
+
+/* Externalized UI state classes replacing inline styles */
+.plugin-share-list.is-disabled { opacity: 0.5; }
+.scope-checkbox { width: 16px; height: 16px; }
+.wa-hidden { display: none !important; }
+.wa-message-link {
+  color: var(--wa-accent-dark);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+.wa-sidebar-empty {
+  padding: 28px 18px;
+  text-align: center;
+  font-size: 13px;
+  color: #667781;
+}
+.wa-empty-thread-copy { margin: 0 0 12px; }
+.wa-btn-accent {
+  background: var(--wa-accent-dark);
+  border-color: var(--wa-accent-dark);
+}
+.wa-btn-compact {
+  margin-top: 0;
+  width: auto;
+}
+.wa-self-status-clickable,
+.wa-avatar-clickable { cursor: pointer; }
+.wa-avatar-static { cursor: default; }
+.wa-blocked-media-notice {
+  font-size: 12px;
+  color: #64748b;
+}
+.wa-video-msg {
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 0;
+  display: block;
+  cursor: pointer;
+}
+.wa-emoji-empty {
+  padding: 24px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: #667781;
+}
+.wa-zoomable { cursor: zoom-in; }
+.wa-share-feedback-compact { min-height: 0; }
+.wa-lightbox-stage--audio {
+  flex-direction: column;
+  gap: 16px;
+  text-align: center;
+}
+.wa-audio-artwork { font-size: 56px; }
+.wa-lightbox-status {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.85);
+}
+@keyframes waAudioViewerSpin {
+  to { transform: rotate(360deg); }
+}
+.wa-audio-spinner {
+  width: 34px;
+  height: 34px;
+  border: 3px solid rgba(148, 163, 184, 0.28);
+  border-top-color: var(--wa-accent, #38bdf8);
+  border-radius: 50%;
+  animation: waAudioViewerSpin 0.8s linear infinite;
+}
+.wa-audio-player {
+  width: min(min(88vw, 560px), 100%);
+  display: none;
+}
+.wa-audio-player.is-ready { display: block; }
+.wa-preview-title { margin: 0; }
+.wa-preview-audio {
+  width: 100%;
+  margin-top: 8px;
 }

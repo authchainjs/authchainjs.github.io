@@ -107,7 +107,7 @@ export const pendingReadReceipts = new Map();
 export const renderedBubbles = new Map();
 
 /**
- * Cross-module action registry populated by main.js to avoid circular ES module imports.
+ * Cross-module action registry populated by main.mjs to avoid circular ES module imports.
  */
 export const actions = {
   renderContactsSidebar: async () => {},
@@ -278,6 +278,44 @@ export function setToast(msg) {
  * @param {*} fallbackText - fallbackText value.
  * @returns {*} The operation result, when applicable.
  */
+const dynamicRuleSheets = new Map();
+
+/**
+ * Apply dynamic CSS rules safely via Constructable Stylesheets without inserting <style> tags or element.style.
+ * @param {string} key - Logical rule slot key.
+ * @param {string} cssText - CSS rule text to apply.
+ */
+export function setDynamicCssRule(key, cssText) {
+  if (typeof document === 'undefined' || typeof CSSStyleSheet === 'undefined' || !('adoptedStyleSheets' in document)) {
+    return;
+  }
+  let sheet = dynamicRuleSheets.get(key);
+  if (!sheet) {
+    sheet = new CSSStyleSheet();
+    dynamicRuleSheets.set(key, sheet);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }
+  sheet.replaceSync(cssText || '');
+}
+
+/**
+ * Parse trusted SVG markup and attach it to a target element without using innerHTML.
+ * @param {HTMLElement} el - Container element.
+ * @param {string} svgMarkup - SVG string.
+ */
+export function setSvgContent(el, svgMarkup) {
+  el.textContent = '';
+  const trimmed = String(svgMarkup || '').trim();
+  if (!trimmed || typeof DOMParser === 'undefined') return;
+  const withNs = /^<svg\b[^>]*xmlns=/i.test(trimmed)
+    ? trimmed
+    : trimmed.replace(/^<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  const doc = new DOMParser().parseFromString(withNs, 'image/svg+xml');
+  if (doc.documentElement && doc.documentElement.nodeName === 'svg') {
+    el.appendChild(document.importNode(doc.documentElement, true));
+  }
+}
+
 export function setAvatarContent(boxEl, avatarUrl, fallbackText) {
   boxEl.textContent = '';
   const safe = WalletStore.sanitizeAvatarUrl(avatarUrl || '');
@@ -286,9 +324,9 @@ export function setAvatarContent(boxEl, avatarUrl, fallbackText) {
     img.src = safe;
     img.alt = fallbackText || 'Avatar';
     img.referrerPolicy = 'no-referrer';
-    img.onerror = () => {
+    img.addEventListener('error', () => {
       boxEl.textContent = (fallbackText || 'AC').slice(0, 2).toUpperCase();
-    };
+    }, { once: true });
     boxEl.appendChild(img);
   } else {
     boxEl.textContent = (fallbackText || 'AC').slice(0, 2).toUpperCase();
@@ -551,11 +589,11 @@ export function syncSelfStatusUI() {
   if (state.sessionSupersededByOtherTab) {
     el.textContent = 'Active in another tab';
     el.classList.remove('online');
-    el.style.cursor = 'pointer';
+    el.classList.add('wa-self-status-clickable');
     el.title = 'Click to resume the connection in this tab';
     return;
   }
-  el.style.cursor = '';
+  el.classList.remove('wa-self-status-clickable');
   el.title = '';
   const visible = Boolean(state.wallet.settings && state.wallet.settings.announcePresence);
   const connected = Boolean(state.client && typeof state.client.isConnected === 'function' && state.client.isConnected());
@@ -642,7 +680,7 @@ function outboxPeerIds_has(peerId) {
 export function setTickState(tickEl, acked, read = false) {
   if (!acked) {
     tickEl.className = 'wa-tick pending';
-    tickEl.innerHTML = CLOCK_ICON_SVG;
+    setSvgContent(tickEl, CLOCK_ICON_SVG);
     tickEl.title = 'Sending...';
   } else if (read) {
     tickEl.className = 'wa-tick read';
@@ -796,8 +834,7 @@ export function clearReplyTo() {
  */
 export function appendBlockedMediaNotice(container, label) {
   const warn = document.createElement('div');
-  warn.style.fontSize = '12px';
-  warn.style.color = '#64748b';
+  warn.className = 'wa-blocked-media-notice';
   warn.textContent = `${label} (media blocked for security)`;
   container.appendChild(warn);
 }

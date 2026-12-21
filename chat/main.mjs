@@ -501,9 +501,9 @@ async function lockMessengerSession({ clearStoredSession = false } = {}) {
   document.getElementById('unlockGate').classList.remove('hidden');
 }
 
-document.getElementById('btnLockChat').onclick = async () => {
+document.getElementById('btnLockChat').addEventListener('click', async () => {
   await lockMessengerSession({ clearStoredSession: true });
-};
+});
 
 document.getElementById('selfStatusLine').addEventListener('click', () => {
   if (state.sessionSupersededByOtherTab) {
@@ -607,7 +607,7 @@ if (syncChannel) {
   });
 }
 
-document.getElementById('btnPresenceToggle').onclick = () => {
+document.getElementById('btnPresenceToggle').addEventListener('click', () => {
   const nextVisible = !(state.wallet.settings && state.wallet.settings.announcePresence);
   state.wallet.settings.announcePresence = nextVisible;
   state.wallet.settings.hidePresence = !nextVisible;
@@ -618,7 +618,7 @@ document.getElementById('btnPresenceToggle').onclick = () => {
   }
   setToast(nextVisible ? 'Online status visible' : 'Stealth mode (invisible)');
   setTimeout(() => setToast(''), 2000);
-};
+});
 
 /**
  * Refresh messenger state when the document returns to the foreground.
@@ -696,13 +696,13 @@ window.addEventListener('storage', async (ev) => {
 wireCallControls();
 wireMediaAndRecorderHandlers();
 
-document.getElementById('btnToggleNewChat').onclick = () => {
+document.getElementById('btnToggleNewChat').addEventListener('click', () => {
   openNewConversationModal();
-};
+});
 
-document.getElementById('btnCancelReply').onclick = () => {
+document.getElementById('btnCancelReply').addEventListener('click', () => {
   clearReplyTo();
-};
+});
 
 document.getElementById('contactFilterInput').addEventListener('input', (e) => {
   state.filterQuery = e.target.value || '';
@@ -744,11 +744,11 @@ document.getElementById('btnCloseMessageSearch').addEventListener('click', () =>
   document.getElementById('messageSearchStatus').textContent = '';
 });
 
-document.getElementById('btnBackToList').onclick = () => {
+document.getElementById('btnBackToList').addEventListener('click', () => {
   leaveActiveConversation();
-};
+});
 
-document.getElementById('btnAcceptAdd').onclick = async () => {
+document.getElementById('btnAcceptAdd').addEventListener('click', async () => {
   if (!state.pendingIncomingCall) return;
   const c = state.pendingIncomingCall;
   state.pendingIncomingCall = null;
@@ -765,9 +765,9 @@ document.getElementById('btnAcceptAdd').onclick = async () => {
     scheduleReconnect(true);
   }
   selectPeer(c.id);
-};
+});
 
-document.getElementById('btnRejectBlock').onclick = () => {
+document.getElementById('btnRejectBlock').addEventListener('click', () => {
   if (!state.pendingIncomingCall) return;
   const c = state.pendingIncomingCall;
   state.pendingIncomingCall = null;
@@ -782,7 +782,7 @@ document.getElementById('btnRejectBlock').onclick = () => {
     state.client.rejectCall(c.id, 'blocked');
   }
   renderContactsSidebar();
-};
+});
 
 document.getElementById('emojiPickerPopup').addEventListener('click', (e) => {
   e.stopPropagation();
@@ -825,7 +825,7 @@ document.getElementById('msgInput').addEventListener('blur', () => {
   stopLocalTyping();
 });
 
-document.getElementById('btnSendText').onclick = async () => {
+document.getElementById('btnSendText').addEventListener('click', async () => {
   const input = document.getElementById('msgInput');
   const text = input.value.trim();
   if (!text) return;
@@ -835,7 +835,7 @@ document.getElementById('btnSendText').onclick = async () => {
   syncComposerActionButtons();
   setEmojiPopupOpen(false);
   await queueAndSendMessage('text', { text });
-};
+});
 
 document.getElementById('msgInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
