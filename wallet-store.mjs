@@ -7,7 +7,7 @@
 import { AuthChainClient } from './sdk/authchain.mjs'
 const WalletStore = (function () {
     // Default bootstrap node for the AuthChainJS network.
-    const DEFAULT_BACKBONE_URL = 'https://dptrulazr7rr-production-t3m1ce63.us-central1.suga.run'
+    const DEFAULT_BACKBONE_URL = 'https://tfo6f8oi9abi-production-t3m1ce63.us-central1.suga.run'
     const WALLET_KEY = 'authchain_wallet_v1'
     const TURN_CREDENTIALS_PREFIX = 'authchain_turn_credentials_v1:'
     const TURN_EXPIRY_BUFFER_MS = 60 * 1000
