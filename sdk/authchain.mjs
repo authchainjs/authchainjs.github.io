@@ -2588,6 +2588,7 @@ _pruneIncomingChunks(remoteId = null) {
                             typeof sdk.uninstallPlugin !== 'function' ||
                             typeof sdk.getUninstalledPluginKeys !== 'function' ||
                             typeof sdk.restorePlugin !== 'function' ||
+                            typeof sdk.eraseAll !== 'function' ||
                             typeof sdk.closePluginPanel !== 'function' ||
                             typeof sdk.editPluginPermissions !== 'function') {
                             throw new Error('The Pluggeding SDK does not expose the required functions.')
@@ -2846,6 +2847,218 @@ const onKeydown = event => {
                 dialog.append(title, message, actions)
                 overlay.appendChild(dialog)
                 container.append(overlay)
+                cancel.focus()
+            })
+        }
+
+        /**
+         * Display the host plugin-storage confirmation dialog inside an isolated Shadow DOM.
+         * @param {object} [options={}] - Confirmation dialog options.
+         * @param {object} [options.translations] - Optional dialog translations.
+         * @returns {Promise<boolean>} True when confirmed; false when cancelled.
+         */
+        function showPluginStorageClearConfirm(options = {}) {
+            if (typeof document === 'undefined' || !document.body) {
+                return Promise.reject(new Error('A browser document is required to clear plugin storage.'))
+            }
+
+            const defaults = {
+                title: 'Clear plugin storage?',
+                description: 'This will permanently delete all plugin data and remove all authorized plugins from this website.',
+                cancel: 'Cancel',
+                confirm: 'Clear storage'
+            }
+            const supplied = options && typeof options === 'object' &&
+                options.translations && typeof options.translations === 'object' &&
+                !Array.isArray(options.translations)
+                ? options.translations
+                : {}
+            const translations = {}
+            for (const key of Object.keys(defaults)) {
+                const value = supplied[key]
+                translations[key] = typeof value === 'string' && value.trim()
+                    ? value.trim()
+                    : defaults[key]
+            }
+
+            const host = document.createElement('div')
+            host.setAttribute('data-authchain-plugin-storage-dialog', 'true')
+            const shadow = host.attachShadow({ mode: 'open' })
+
+            adoptStyles(shadow, 'plugin-storage-clear-confirm', `
+                :host {
+                    position: fixed;
+                    inset: 0;
+                    z-index: 2147483647;
+                    color-scheme: light;
+                    font-family: system-ui, sans-serif;
+                }
+                *, *::before, *::after {
+                    box-sizing: border-box;
+                }
+                .backdrop {
+                    position: fixed;
+                    inset: 0;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    padding: 16px;
+                    background: rgba(15, 23, 42, .48);
+                    backdrop-filter: blur(2px);
+                }
+                .dialog {
+                    width: min(440px, calc(100vw - 32px));
+                    max-width: 440px;
+                    padding: 26px;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 18px;
+                    background: #ffffff;
+                    color: #0f172a;
+                    box-shadow: 0 24px 70px rgba(15, 23, 42, .24);
+                    outline: none;
+                }
+                .icon {
+                    display: grid;
+                    place-items: center;
+                    width: 44px;
+                    height: 44px;
+                    margin-bottom: 16px;
+                    border-radius: 13px;
+                    background: #fff0ef;
+                    color: #c94b45;
+                }
+                .icon svg {
+                    width: 22px;
+                    height: 22px;
+                }
+                h2 {
+                    margin: 0 0 9px;
+                    font-size: 19px;
+                    font-weight: 650;
+                    line-height: 1.3;
+                }
+                p {
+                    margin: 0;
+                    color: #64748b;
+                    font-size: 14px;
+                    line-height: 1.55;
+                    overflow-wrap: anywhere;
+                }
+                .actions {
+                    display: flex;
+                    justify-content: flex-end;
+                    gap: 10px;
+                    margin-top: 24px;
+                }
+                button {
+                    min-height: 36px;
+                    padding: 7px 13px;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 8px;
+                    background: #ffffff;
+                    color: #334155;
+                    font: 600 13px system-ui, sans-serif;
+                    cursor: pointer;
+                }
+                button:focus-visible {
+                    outline: 2px solid #64748b;
+                    outline-offset: 2px;
+                }
+                .confirm {
+                    border-color: #f0c7c4;
+                    background: #fff4f3;
+                    color: #b83b35;
+                }
+                .confirm:hover {
+                    border-color: #c94b45;
+                    background: #fee9e7;
+                }
+                @media (max-width: 420px) {
+                    .dialog {
+                        padding: 22px;
+                    }
+                    .actions {
+                        flex-direction: column-reverse;
+                    }
+                    .actions button {
+                        width: 100%;
+                    }
+                }
+            `)
+
+            return new Promise(resolve => {
+                const backdrop = document.createElement('div')
+                backdrop.className = 'backdrop'
+
+                const dialog = document.createElement('section')
+                dialog.className = 'dialog'
+                dialog.setAttribute('role', 'dialog')
+                dialog.setAttribute('aria-modal', 'true')
+                dialog.setAttribute('aria-labelledby', 'authchain-plugin-storage-title')
+                dialog.setAttribute('tabindex', '-1')
+
+                const icon = document.createElement('div')
+                icon.className = 'icon'
+                icon.setAttribute('aria-hidden', 'true')
+                const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+                svg.setAttribute('viewBox', '0 0 24 24')
+                svg.setAttribute('fill', 'none')
+                svg.setAttribute('stroke', 'currentColor')
+                svg.setAttribute('stroke-width', '1.8')
+                svg.setAttribute('stroke-linecap', 'round')
+                svg.setAttribute('stroke-linejoin', 'round')
+                for (const pathData of [
+                    'M3 6h18',
+                    'M8 6V4h8v2',
+                    'm19 6-1 14H6L5 6',
+                    'M10 11v5M14 11v5'
+                ]) {
+                    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+                    path.setAttribute('d', pathData)
+                    svg.appendChild(path)
+                }
+                icon.appendChild(svg)
+
+                const title = document.createElement('h2')
+                title.id = 'authchain-plugin-storage-title'
+                title.textContent = translations.title
+
+                const description = document.createElement('p')
+                description.textContent = translations.description
+
+                const actions = document.createElement('div')
+                actions.className = 'actions'
+
+                const cancel = document.createElement('button')
+                cancel.type = 'button'
+                cancel.textContent = translations.cancel
+
+                const confirm = document.createElement('button')
+                confirm.type = 'button'
+                confirm.className = 'confirm'
+                confirm.textContent = translations.confirm
+
+                const finish = value => {
+                    document.removeEventListener('keydown', onKeydown)
+                    host.remove()
+                    resolve(value)
+                }
+                const onKeydown = event => {
+                    if (event.key === 'Escape') finish(false)
+                }
+
+                cancel.addEventListener('click', () => finish(false))
+                confirm.addEventListener('click', () => finish(true))
+                backdrop.addEventListener('click', event => {
+                    if (event.target === backdrop) finish(false)
+                })
+                document.addEventListener('keydown', onKeydown)
+
+                actions.append(cancel, confirm)
+                dialog.append(icon, title, description, actions)
+                backdrop.appendChild(dialog)
+                shadow.appendChild(backdrop)
+                document.body.appendChild(host)
                 cancel.focus()
             })
         }
@@ -4266,6 +4479,35 @@ const onChatMsg = (event) => {
             login(opts = {}) {
                 const scopes = Array.isArray(opts.scopes) ? opts.scopes : state.scopes
                 return openPopupHandshake({ mode: 'login', scopes })
+            },
+
+            /**
+             * Confirm and permanently clear this website's Pluggeding storage and authorized plugin list.
+             *
+             * @param {object} [options={}] - Confirmation dialog options.
+             * @param {object} [options.translations] - Optional title, description, cancel, and confirm translations.
+             * @returns {Promise<boolean>} False when cancelled; true after deletion completes and reload is requested.
+             * @throws {Error} If the Pluggeding SDK cannot be loaded or its database cannot be deleted.
+             */
+            async clearPluginStorage(options = {}) {
+                const confirmed = await showPluginStorageClearConfirm(options)
+                if (!confirmed) return false
+
+                const pluginSdk = await getPluggedingSdk()
+                closePopover()
+
+                const session = state.session || loadSession()
+                if (session) {
+                    saveSession({
+                        ...session,
+                        plugins: []
+                    })
+                }
+                hostUninstalledPluginKeys = []
+
+                await pluginSdk.eraseAll()
+                window.location.reload()
+                return true
             },
 
             /**
