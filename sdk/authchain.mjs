@@ -3193,6 +3193,9 @@ const onKeydown = event => {
                 .plugin-remove:hover { background: #fef2f2; }
                 .plugin-manage { border-color: #cbd5e1; color: #334155; }
                 .plugin-manage:hover { background: #f1f5f9; }
+                .plugin-storage-clear { display: block; width: 100%; margin-top: 10px; padding: 9px 0 0; border: 0; border-top: 1px solid #e2e8f0; background: transparent; color: #b91c1c; text-align: left; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+                .plugin-storage-clear:hover { color: #991b1b; }
+                .plugin-storage-clear:disabled { opacity: .55; cursor: wait; }
                 .plugin-empty { padding: 8px; color: #64748b; font-size: 11px; }
                 .plugin-confirm-backdrop {
                   position: fixed; inset: 0; z-index: 2147483647; display: flex;
@@ -3491,7 +3494,23 @@ const onKeydown = event => {
                     }
                 })
 
-                pluginsSection.append(pluginsHeading, pluginList, pluginFeedbackEl)
+                const clearStorageBtn = document.createElement('button')
+                clearStorageBtn.type = 'button'
+                clearStorageBtn.className = 'plugin-storage-clear'
+                clearStorageBtn.textContent = 'Clear plugin storage'
+                clearStorageBtn.addEventListener('click', async () => {
+                    clearStorageBtn.disabled = true
+                    pluginFeedbackEl.textContent = ''
+                    try {
+                        await AuthChain.clearPluginStorage()
+                        clearStorageBtn.disabled = false
+                    } catch (error) {
+                        pluginFeedbackEl.textContent = error?.message || 'Could not clear plugin storage.'
+                        clearStorageBtn.disabled = false
+                    }
+                })
+
+                pluginsSection.append(pluginsHeading, pluginList, pluginFeedbackEl, clearStorageBtn)
                 card.appendChild(pluginsSection)
             }
 
