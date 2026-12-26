@@ -14,6 +14,7 @@ import {
     getInstalledPlugins,
     openPlugin,
     uninstallPlugin,
+    eraseAll,
     editPluginPermissions,
     onPluginsChanged
   } from 'https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs';
@@ -2195,6 +2196,56 @@ const pluginsNav = document.getElementById('navPlugins');
       return '';
     }
   }
+
+  const pluginEraseDialog = document.getElementById('pluginEraseDialog');
+  const pluginEraseCancel = document.getElementById('pluginEraseCancel');
+  const pluginEraseConfirm = document.getElementById('pluginEraseConfirm');
+  const btnErasePluginStorage = document.getElementById('btnErasePluginStorage');
+
+  function finishPluginStorageErasure(confirmed) {
+    if (!pluginEraseDialog.open) return;
+    pluginEraseDialog.close();
+    const resolve = resolvePluginStorageErasure;
+    resolvePluginStorageErasure = null;
+    resolve?.(confirmed);
+  }
+
+  let resolvePluginStorageErasure = null;
+
+  function confirmPluginStorageErasure() {
+    pluginEraseDialog.showModal();
+    return new Promise(resolve => {
+      resolvePluginStorageErasure = resolve;
+    });
+  }
+
+  pluginEraseCancel.addEventListener('click', () => finishPluginStorageErasure(false));
+  pluginEraseConfirm.addEventListener('click', () => finishPluginStorageErasure(true));
+  pluginEraseDialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    finishPluginStorageErasure(false);
+  });
+  pluginEraseDialog.addEventListener('click', event => {
+    if (event.target === pluginEraseDialog) finishPluginStorageErasure(false);
+  });
+
+  btnErasePluginStorage.addEventListener('click', async () => {
+    const confirmed = await confirmPluginStorageErasure();
+    if (!confirmed) return;
+
+    btnErasePluginStorage.disabled = true;
+    pluginEraseConfirm.disabled = true;
+    try {
+      await eraseAll();
+      await refreshInstalledPlugins();
+      setPluginsNotice('Pluggeding storage was cleared.', 'ok');
+    } catch (error) {
+      setPluginsNotice(error.message || 'Could not clear Pluggeding storage.', 'error');
+    } finally {
+      btnErasePluginStorage.disabled = false;
+      pluginEraseConfirm.disabled = false;
+    }
+  });
 
   const pluginRemoveDialog = document.getElementById('pluginRemoveDialog');
   const pluginRemoveName = document.getElementById('pluginRemoveName');
