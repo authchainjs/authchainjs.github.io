@@ -2377,6 +2377,7 @@ _pruneIncomingChunks(remoteId = null) {
             storageKey: 'authchain_site_session_v1',
             session: null,
             targetEl: null,
+            targetPicture: null,
             popoverHost: null,
             popoverOpen: false,
             chatWidgetHost: null,
@@ -2485,10 +2486,43 @@ _pruneIncomingChunks(remoteId = null) {
          * Reflect the current authenticated state and unread count on the configured trigger element.
          */
         function syncTargetState() {
-            if (!state.targetEl) return
-            state.targetEl.dataset.authchainState = state.session ? 'authenticated' : 'guest'
-            state.targetEl.dataset.authchainUnread = String(state.unreadCount)
-            state.targetEl.dataset.authchainHasUnread = state.unreadCount > 0 ? 'true' : 'false'
+            const target = state.targetEl
+            if (!target) return
+
+            let picture = state.targetPicture
+            if (state.session) {
+                if (!picture || picture.parentElement !== target) {
+                    picture = document.createElement('picture')
+                    picture.className = 'authchain-wallet-picture'
+
+                    const image = document.createElement('img')
+                    image.src = 'https://authchainjs.github.io/assets/authchainjs.webp'
+                    image.alt = 'AuthChainJS wallet'
+                    image.width = 24
+                    image.height = 24
+                    image.style.width = '24px'
+                    image.style.height = '24px'
+                    image.style.objectFit = 'contain'
+                    image.style.verticalAlign = 'middle'
+
+                    picture.appendChild(image)
+                    target.replaceChildren(picture)
+                    state.targetPicture = picture
+                }
+
+                const image = picture.querySelector('img')
+                if (image) image.style.filter = 'none'
+            } else {
+                // Leave an unauthenticated target untouched unless this SDK rendered its wallet icon.
+                if (!picture || picture.parentElement !== target) return
+
+                const image = picture.querySelector('img')
+                if (image) image.style.filter = 'grayscale(1) opacity(0.55)'
+            }
+
+            target.dataset.authchainState = state.session ? 'authenticated' : 'guest'
+            target.dataset.authchainUnread = String(state.unreadCount)
+            target.dataset.authchainHasUnread = state.unreadCount > 0 ? 'true' : 'false'
         }
 
         /**
