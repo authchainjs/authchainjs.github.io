@@ -1068,11 +1068,7 @@ const promise = (async () => {
             if (this.ws) {
                 const prev = this.ws
                 this.ws = null
-                if (prev.readyState === WebSocket.CLOSED) {
-                    this._detachWsListeners(prev)
-                } else {
-                    try { prev.close() } catch (_) { this._detachWsListeners(prev) }
-                }
+                try { prev.close() } catch (_) { this._detachWsListeners(prev) }
             }
             return new Promise((resolve, reject) => {
                 const ws = new WebSocket(this.wsUrl)
@@ -2376,11 +2372,7 @@ _pruneIncomingChunks(remoteId = null) {
             if (this.ws) {
                 const ws = this.ws
                 this.ws = null
-                if (ws.readyState === WebSocket.CLOSED) {
-                    this._detachWsListeners(ws)
-                } else {
-                    try { ws.close() } catch (_) { this._detachWsListeners(ws) }
-                }
+                try { ws.close() } catch (_) { this._detachWsListeners(ws) }
             }
         }
     }
