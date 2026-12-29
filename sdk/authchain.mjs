@@ -125,9 +125,7 @@ const exported = (function () {
         keys.add(key)
     }
 
-    /**
-     * Derive an AES-256-GCM key from a passphrase using PBKDF2 and SHA-256.
-     */
+    /** Match one canonical 43-character base64url P-256 coordinate. */
     const CANONICAL_COORD_RE = /^[A-Za-z0-9_-]{43}$/
 
     /**
@@ -989,15 +987,14 @@ const promise = (async () => {
         }
 
         /**
-     * Authenticate an identity against the node by signing and submitting its one-time challenge.
-          * @param {object} identity - Identity metadata and private signing key.
-     * @param {string} identity.id - Identity ID.
-     * @param {number} identity.block - Identity registration block.
-     * @param {string} identity.x - Public key x coordinate.
-     * @param {string} identity.y - Public key y coordinate.
-     * @param {CryptoKey} identity.privateKey - Private key used to sign the node challenge.
-     * @returns {Promise<object>} Authenticated identity and node-issued session token.
-*/
+         * Authenticate an identity by signing the node's one-time challenge.
+         * @param {object} identity - Canonical public-key coordinates and private signing key.
+         * @param {string} [identity.id] - Canonical `x.y` identity ID; used when coordinates are omitted.
+         * @param {string} [identity.x] - Public key x coordinate.
+         * @param {string} [identity.y] - Public key y coordinate.
+         * @param {CryptoKey} identity.privateKey - Private key used to sign the node challenge.
+         * @returns {Promise<object>} Server authentication result and session token.
+         */
         async loginWithBlockchain({ id, x, y, privateKey }) {
             const coords = extractCanonicalCoords({ id, x, y })
             if (!coords) {
@@ -1095,32 +1092,40 @@ const promise = (async () => {
                     this.onError(err)
                 }
 
+                const abortHandshake = (err) => {
+                    if (settled) return
+                    clearConnectTimer()
+                    if (this.ws === ws) this.ws = null
+                    this._detachWsListeners(ws)
+                    try { ws.close() } catch (_) {}
+                    fail(err)
+                }
+
                 connectTimer = setTimeout(() => {
-                    if (!settled) {
-                        try { ws.close() } catch (_) {}
-                        fail(new Error('Signaling connection timed out.'))
-                    }
+                    abortHandshake(new Error('Signaling connection timed out.'))
                 }, 15000)
 
                 const onOpen = () => {
-                    if (authOptions.privateKey) {
-                        const coords = extractCanonicalCoords(authOptions)
-                        if (!coords) {
-                            this._detachWsListeners(ws)
-                            try { ws.close() } catch (_) {}
-                            fail(new Error('Canonical P-256 public key coordinates (x, y) are required for signaling authentication.'))
-                            return
+                    try {
+                        if (authOptions.privateKey) {
+                            const coords = extractCanonicalCoords(authOptions)
+                            if (!coords) {
+                                abortHandshake(new Error('Canonical P-256 public key coordinates (x, y) are required for signaling authentication.'))
+                                return
+                            }
+                            ws.send(JSON.stringify({
+                                action: 'challenge',
+                                x: coords.x,
+                                y: coords.y
+                            }))
+                        } else {
+                            ws.send(JSON.stringify({
+                                setupconn: true,
+                                targetpool: authOptions.targetpool || null
+                            }))
                         }
-                        ws.send(JSON.stringify({
-                            action: 'challenge',
-                            x: coords.x,
-                            y: coords.y
-                        }))
-                    } else {
-                        ws.send(JSON.stringify({
-                            setupconn: true,
-                            targetpool: authOptions.targetpool || null
-                        }))
+                    } catch (err) {
+                        abortHandshake(err instanceof Error ? err : new Error('Failed to initialize signaling connection.'))
                     }
                 }
 
@@ -1142,32 +1147,34 @@ const promise = (async () => {
                                 announcePresence: Boolean(authOptions.announcePresence)
                             }))
                         } catch (err) {
-                            fail(err)
+                            abortHandshake(err)
                         }
                         return
                     }
 
                     if (msg.action === 'challengeError') {
-                        fail(new Error(msg.error || 'Identity not found.'))
+                        abortHandshake(new Error(msg.error || 'Identity not found.'))
                         return
                     }
 
                     if (msg.action === 'authError') {
-                        if (this.ws === ws) this.ws = null
-                        this._detachWsListeners(ws)
-                        try { ws.close() } catch (_) {}
-                        fail(new Error(msg.error || 'Signaling authentication failed.'))
+                        abortHandshake(new Error(msg.error || 'Signaling authentication failed.'))
                         return
                     }
 
                     if (msg.action === 'verifyResult') {
                         if (!msg.authenticated) {
-                            fail(new Error(msg.error || 'Cryptographic verification failed.'))
+                            abortHandshake(new Error(msg.error || 'Cryptographic verification failed.'))
                             return
                         }
-                        const verifiedX = msg.publicKey && msg.publicKey.x ? msg.publicKey.x : authOptions.x
-                        const verifiedY = msg.publicKey && msg.publicKey.y ? msg.publicKey.y : authOptions.y
-                        const canonicalId = (verifiedX && verifiedY) ? `${verifiedX}.${verifiedY}` : msg.id
+                        const requestedCoords = extractCanonicalCoords(authOptions)
+                        const verifiedX = msg.publicKey && msg.publicKey.x
+                        const verifiedY = msg.publicKey && msg.publicKey.y
+                        if (!requestedCoords || verifiedX !== requestedCoords.x || verifiedY !== requestedCoords.y) {
+                            abortHandshake(new Error('The authenticated public key does not match the requested wallet identity.'))
+                            return
+                        }
+                        const canonicalId = `${verifiedX}.${verifiedY}`
                         this.identity = {
                             id: canonicalId,
                             block: msg.block,
@@ -1276,18 +1283,21 @@ const promise = (async () => {
                     }
                 }
 
-                const onError = () => fail(new Error('WebSocket connection error.'))
+                const onError = () => {
+                    const error = new Error('WebSocket connection error.')
+                    if (!settled) abortHandshake(error)
+                    else this.onError(error)
+                }
                 const onClose = (event) => {
                     clearConnectTimer()
+                    if (this.ws === ws) this.ws = null
+                    this._detachWsListeners(ws)
                     if (!settled) {
                         fail(new Error('WebSocket closed before authentication completed.'))
                         return
                     }
-                    if (this.ws === ws) {
-                        this.ws = null
-                        if (!this._manualDisconnect) {
-                            this.onDisconnect(event)
-                        }
+                    if (!this._manualDisconnect) {
+                        this.onDisconnect(event)
                     }
                 }
 
@@ -2348,8 +2358,10 @@ _pruneIncomingChunks(remoteId = null) {
                 this._cleanupPeer(remoteId)
             }
             if (this.ws) {
-                try { this.ws.close() } catch (_) {}
+                const ws = this.ws
                 this.ws = null
+                this._detachWsListeners(ws)
+                try { ws.close() } catch (_) {}
             }
         }
     }
