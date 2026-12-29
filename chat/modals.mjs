@@ -51,7 +51,7 @@ export function parsePeerInput(raw) {
   } catch (_) {}
   const match = clean.match(/(?:[?&#]to=|^)([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})(?:[&#\s]|$)/);
   if (match && WalletStore.isValidPeerKey(match[1])) {
-    return match[1].toLowerCase();
+    return match[1];
   }
   return '';
 }
