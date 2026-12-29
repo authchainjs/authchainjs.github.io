@@ -3632,8 +3632,6 @@ const onMsg = async (event) => {
                         if (mode !== 'sign' || settled) return
                         try {
                             if (
-                                typeof msg.id !== 'string' ||
-                                !msg.id ||
                                 typeof msg.nodeUrl !== 'string' ||
                                 !msg.nodeUrl ||
                                 !msg.publicKey ||
@@ -3643,17 +3641,26 @@ const onMsg = async (event) => {
                                 throw new Error('The wallet returned an invalid identity context.')
                             }
 
+                            const coords = extractCanonicalCoords({
+                                id: msg.id,
+                                x: msg.publicKey.x,
+                                y: msg.publicKey.y
+                            })
+                            if (!coords || (msg.id && msg.id !== coords.id)) {
+                                throw new Error('The wallet returned inconsistent public-key coordinates.')
+                            }
+
                             const previous = state.session || {}
-                            const identityChanged = previous.id !== msg.id
+                            const identityChanged = previous.id !== coords.id
                             const session = {
                                 ...previous,
-                                id: msg.id,
+                                id: coords.id,
                                 block: msg.block,
                                 publicKey: {
                                     kty: 'EC',
                                     crv: 'P-256',
-                                    x: msg.publicKey.x,
-                                    y: msg.publicKey.y
+                                    x: coords.x,
+                                    y: coords.y
                                 },
                                 serverUrl: msg.nodeUrl.replace(/\/+$/, ''),
                                 profile: msg.profile && typeof msg.profile === 'object' ? msg.profile : {},
@@ -3711,17 +3718,30 @@ const onMsg = async (event) => {
 
                     if (msg.type === 'AUTHCHAIN_IDENTITY_READY' && (mode === 'login' || mode === 'plugins')) {
                         try {
+                            const coords = extractCanonicalCoords({
+                                id: msg.id,
+                                x: msg.x,
+                                y: msg.y
+                            })
+                            if (!coords || (msg.id && msg.id !== coords.id)) {
+                                throw new Error('The wallet returned invalid public-key coordinates.')
+                            }
                             const nodeUrl = await resolveHealthyNode(msg.nodeUrl)
                             const chalRes = await fetch(`${nodeUrl}/api/auth/challenge`, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify(msg.x && msg.y ? { x: msg.x, y: msg.y } : { id: msg.id })
+                                body: JSON.stringify({ x: coords.x, y: coords.y })
                             })
                             const chalData = await chalRes.json()
                             if (!chalRes.ok) {
                                 throw new Error(chalData.error || 'Identity not found on the blockchain')
                             }
-                            pendingChallenge = { ...chalData, nodeUrl }
+                            pendingChallenge = {
+                                ...chalData,
+                                nodeUrl,
+                                identityId: coords.id,
+                                publicKey: { x: coords.x, y: coords.y }
+                            }
                             popup.postMessage({
                                 type: 'AUTHCHAIN_SIGN_CHALLENGE',
                                 challengeId: chalData.challengeId,
@@ -3754,6 +3774,18 @@ const onMsg = async (event) => {
                             const verifyData = await verifyRes.json()
                             if (!verifyRes.ok || !verifyData.authenticated) {
                                 throw new Error(verifyData.error || 'Cryptographic verification failed')
+                            }
+                            const verifiedX = verifyData.publicKey && verifyData.publicKey.x
+                            const verifiedY = verifyData.publicKey && verifyData.publicKey.y
+                            if (
+                                verifiedX !== pendingChallenge.publicKey.x ||
+                                verifiedY !== pendingChallenge.publicKey.y
+                            ) {
+                                throw new Error('The authenticated public key does not match the requested wallet identity.')
+                            }
+                            const canonicalId = `${verifiedX}.${verifiedY}`
+                            if (canonicalId !== pendingChallenge.identityId) {
+                                throw new Error('The authenticated identity does not match the requested wallet.')
                             }
 
                             let verifiedProfile = {}
@@ -3808,7 +3840,7 @@ const onMsg = async (event) => {
                             } catch (_) {}
 
                             const session = {
-                                id: `${verifyData.publicKey.x}.${verifyData.publicKey.y}`,
+                                id: canonicalId,
                                 block: verifyData.block,
                                 publicKey: verifyData.publicKey,
                                 token: verifyData.token,
