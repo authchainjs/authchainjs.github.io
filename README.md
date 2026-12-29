@@ -368,7 +368,7 @@ The wallet record itself is stored separately in localStorage. Temporary TURN cr
 The wallet uses this built-in bootstrap node when no other active node is available:
 
 ```text
-https://fycj44ditpyr-production-t3m1ce63.us-central1.suga.run
+https://97s4dzv5yo59-production-t3m1ce63.us-central1.suga.run
 ```
 
 The wallet stores discovered federation backbone URLs in the `backbones` object store in its IndexedDB database. The active node is tried first; saved backbone URLs are available as sequential alternatives when a node cannot complete the required operation. The connected node's health and federation peer information are used to discover and save additional backbone records.
