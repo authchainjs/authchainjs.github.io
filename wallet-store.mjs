@@ -161,6 +161,7 @@ function broadcastSessionState(type, identityId) {
         if (backends && backends.indexedDB && backends.indexedDB !== customIndexedDB) {
             customIndexedDB = backends.indexedDB
             closeMessengerDb('storage-backend-changed')
+            messengerDb = null
         }
     }
 
