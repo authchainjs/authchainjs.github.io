@@ -852,6 +852,15 @@
 .wallet-app .plugins-add-link {
   text-decoration: none;
 }
+.wallet-app .plugins-add-actions > .plugin-erase-btn {
+  border-color: #f0c7c4;
+  background: #fff4f3;
+  color: var(--w-danger);
+}
+.wallet-app .plugins-add-actions > .plugin-erase-btn:hover {
+  border-color: var(--w-danger);
+  background: #fee9e7;
+}
 
 /* ----- Confirmação de exclusão de plugins ----- */
 .wallet-app .plugin-remove-dialog {
