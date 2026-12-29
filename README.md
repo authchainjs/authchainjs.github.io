@@ -107,6 +107,7 @@ All methods below are properties of the `AuthChain` object exported by the SDK m
 | `signAction(payload, {reason})` | `Promise<object>` | Ask the wallet owner to approve and sign application-defined data. |
 | `requestPluginInstall(descriptor)` | `Promise<object>` | Ask the wallet to approve and store a plugin descriptor. |
 | `openPlugin(pluginId)` | `Promise<object>` | Open an authorized plugin through the Pluggeding SDK. |
+| `clearPluginStorage(options)` | `Promise<boolean>` | Ask for confirmation, then permanently delete this website's Pluggeding database and authorized plugin list. Resolves to `false` if cancelled, or `true` after deletion and a page reload is requested. |
 | `openChat(targetId, options)` | `Promise<HTMLIFrameElement\|Window>` | Open the messenger as an embedded widget or separate window, optionally targeting a conversation. |
 | `closeChat(options)` | `void` | Hide or destroy the embedded messenger. |
 | `getUnreadCount()` | `number` | Return the current unread-message count. |
@@ -212,6 +213,23 @@ The host can request an installation with `AuthChain.requestPluginInstall(plugin
 `pluginMode: 'embedded'` lets the SDK render the plugin list in its identity popover. `pluginMode: 'headless'` leaves plugin presentation to the host application while retaining the SDK's authorization and plugin-opening integration.
 
 Removing a plugin from a host-side view does not remove it from the global catalog or silently change another website's authorization. Plugin availability and permissions remain subject to wallet approval.
+
+### Clearing plugin storage
+
+`AuthChain.clearPluginStorage(options)` displays a confirmation dialog before deleting the Pluggeding database used by this website and clearing its authorized plugin list. The optional `options` object accepts a `translations` object to customize the dialog text. Supported string properties are `title`, `description`, `cancel`, and `confirm`. Each property can be supplied independently; missing, blank, or non-string values use the default English text.
+
+```js
+await AuthChain.clearPluginStorage({
+    translations: {
+        title: "Clear plugin storage?",
+        description: "This will permanently delete all plugin data and remove all authorized plugins from this website.",
+        cancel: "Cancel",
+        confirm: "Clear storage"
+    }
+});
+```
+
+The method returns `false` when the user cancels. After confirmation, it clears the host session's authorized plugin list, deletes the Pluggeding database, requests a page reload, and resolves to `true` when the deletion completes. If the Pluggeding SDK cannot be loaded or the database deletion fails, the promise rejects.
 
 ## Messenger integration
 
