@@ -864,7 +864,7 @@ export async function connectSignalingClient() {
 
 let nodeSwitchSeq = 0;
 
-function clearTransientSignalingState()function clearTransientSignalingState() {
+function clearTransientSignalingState() {
   if (state.reconnectTimer) {
     clearTimeout(state.reconnectTimer);
     state.reconnectTimer = null;
