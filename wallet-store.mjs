@@ -1167,6 +1167,110 @@ function broadcastSessionState(type, identityId) {
         return syncPromise
     }
 
+    /**
+     * Build ordered backbone candidates without probing health endpoints.
+     * @param {string|object} [preferredOrOptions=''] - Optional preferred URL and exclusion options.
+     * @returns {Promise<string[]>} Ordered candidate backbone URLs.
+     */
+    async function getBackboneCandidates(preferredOrOptions = '') {
+        const options = (preferredOrOptions && typeof preferredOrOptions === 'object')
+            ? preferredOrOptions
+            : { preferredUrl: preferredOrOptions };
+        const cleanPreferred = options.preferredUrl ? sanitizeNodeUrl(options.preferredUrl) : '';
+        const cleanExclude = options.excludeUrl ? sanitizeNodeUrl(options.excludeUrl) : '';
+        const defaultUrl = sanitizeNodeUrl(DEFAULT_BACKBONE_URL);
+        const storedBackbones = await listBackbones().catch(() => []);
+        const storedUrls = storedBackbones.map(record => record.url).filter(Boolean);
+        const candidates = [];
+        const addCandidate = (url) => {
+            const clean = sanitizeNodeUrl(url);
+            if (clean && !candidates.includes(clean)) candidates.push(clean);
+        };
+
+        if (cleanPreferred && cleanPreferred !== cleanExclude) addCandidate(cleanPreferred);
+
+        if (storedUrls.length === 0) {
+            if (defaultUrl && defaultUrl !== cleanExclude) addCandidate(defaultUrl);
+        } else if (storedUrls.length === 1) {
+            if (storedUrls[0] !== cleanExclude) addCandidate(storedUrls[0]);
+            if (defaultUrl && defaultUrl !== cleanExclude) addCandidate(defaultUrl);
+        } else {
+            for (const url of shuffleArray(storedUrls)) {
+                if (url !== cleanExclude) addCandidate(url);
+            }
+            if (defaultUrl && defaultUrl !== cleanExclude) addCandidate(defaultUrl);
+        }
+
+        if (cleanExclude) addCandidate(cleanExclude);
+        return candidates;
+    }
+
+    /**
+     * Confirm a successfully connected backbone and synchronize its federation peers.
+     * @param {string} rawNodeUrl - Successfully connected node URL.
+     * @param {object} [options] - Confirmation options.
+     * @param {string} [options.nodeId] - Optional node identifier.
+     * @param {boolean} [options.broadcast=true] - Whether to notify other tabs.
+     * @returns {Promise<string>} Normalized connected node URL.
+     */
+    async function confirmConnectedBackbone(rawNodeUrl, { nodeId = '', broadcast = true } = {}) {
+        const cleanUrl = sanitizeNodeUrl(rawNodeUrl);
+        if (!cleanUrl) throw new Error('The selected AuthChainJS node URL is invalid.');
+
+        applyActiveNode(cleanUrl, { broadcast, source: 'local' });
+        await saveBackbone({
+            nodeId: String(nodeId || cleanUrl).trim() || cleanUrl,
+            url: cleanUrl,
+            lastSeenAt: Date.now()
+        }).catch(() => {});
+        syncBackbonesFromNode(cleanUrl, { nodeId }).catch(() => {});
+        return cleanUrl;
+    }
+
+    /**
+     * Attempt a real connection against ordered backbones, confirming only the successful node.
+     * @param {(nodeUrl: string) => Promise<*>} attemptConnection - Direct connection callback.
+     * @param {string|object} [preferredOrOptions=''] - Candidate selection options.
+     * @returns {Promise<{url: string, result: *}>} Connected URL and callback result.
+     */
+    async function connectWithFallback(attemptConnection, preferredOrOptions = '') {
+        if (typeof attemptConnection !== 'function') {
+            throw new TypeError('A connection callback is required.');
+        }
+        const options = (preferredOrOptions && typeof preferredOrOptions === 'object')
+            ? preferredOrOptions
+            : { preferredUrl: preferredOrOptions };
+        const cleanPreferred = options.preferredUrl ? sanitizeNodeUrl(options.preferredUrl) : '';
+        const cleanExclude = options.excludeUrl ? sanitizeNodeUrl(options.excludeUrl) : '';
+        const candidates = await getBackboneCandidates({
+            preferredUrl: cleanPreferred,
+            excludeUrl: cleanExclude
+        });
+
+        if (!options.forceRotate && !cleanPreferred && activeNodeUrl && activeNodeUrl !== cleanExclude) {
+            const index = candidates.indexOf(activeNodeUrl);
+            if (index > 0) candidates.splice(index, 1);
+            if (index !== 0) candidates.unshift(activeNodeUrl);
+        }
+        if (!candidates.length) {
+            applyActiveNode('', { broadcast: false, source: 'local' });
+            throw new Error('No AuthChainJS backbone is currently available.');
+        }
+
+        let lastError = null;
+        for (const candidate of candidates) {
+            try {
+                const result = await attemptConnection(candidate);
+                await confirmConnectedBackbone(candidate);
+                return { url: candidate, result };
+            } catch (error) {
+                lastError = error;
+            }
+        }
+        applyActiveNode('', { broadcast: false, source: 'local' });
+        throw lastError || new Error('No AuthChainJS backbone is currently available.');
+    }
+
     function scheduleBackboneSync(nodeUrl, health = null) {
         syncBackbonesFromNode(nodeUrl, { health }).catch(() => {})
     }
@@ -1224,86 +1328,45 @@ function broadcastSessionState(type, identityId) {
     async function resolveNodeUrl(preferredOrOptions = '') {
         const options = (preferredOrOptions && typeof preferredOrOptions === 'object')
             ? preferredOrOptions
-            : { preferredUrl: preferredOrOptions }
-        const cleanPreferred = options.preferredUrl ? sanitizeNodeUrl(options.preferredUrl) : ''
-        const cleanExclude = options.excludeUrl ? sanitizeNodeUrl(options.excludeUrl) : ''
-        const verifyActive = Boolean(options.verifyActive)
-        const forceRotate = Boolean(options.forceRotate)
-        let failedActiveUrl = ''
+            : { preferredUrl: preferredOrOptions };
+        const cleanPreferred = options.preferredUrl ? sanitizeNodeUrl(options.preferredUrl) : '';
+        const cleanExclude = options.excludeUrl ? sanitizeNodeUrl(options.excludeUrl) : '';
+        const forceRotate = Boolean(options.forceRotate);
 
         if (!forceRotate && !cleanPreferred && activeNodeUrl && activeNodeUrl !== cleanExclude) {
-            if (!verifyActive) {
-                return activeNodeUrl
-            }
-            try {
-                const info = await probeNodeHealthInfo(activeNodeUrl, 8000)
-                scheduleBackboneSync(info.url, info.health)
-                return info.url
-            } catch (_) {
-                failedActiveUrl = activeNodeUrl
-            }
+            return activeNodeUrl;
         }
 
-        const useSharedResolution = !forceRotate && !cleanPreferred && !cleanExclude && !failedActiveUrl
-        if (useSharedResolution && pendingNodeResolution) {
-            return pendingNodeResolution
-        }
+        const useSharedResolution = !forceRotate && !cleanPreferred && !cleanExclude;
+        if (useSharedResolution && pendingNodeResolution) return pendingNodeResolution;
 
         const resolutionPromise = (async () => {
-            const startTs = lastNodeEventTs
-            const storedBackbones = await listBackbones()
-            const shuffled = shuffleArray(storedBackbones.map(record => record.url))
-            const defaultUrl = sanitizeNodeUrl(DEFAULT_BACKBONE_URL)
-            const skipUrl = cleanExclude || failedActiveUrl
-            const candidates = []
-            const addCandidate = (url) => {
-                const clean = sanitizeNodeUrl(url)
-                if (clean && !candidates.includes(clean)) candidates.push(clean)
-            }
-
-            if (cleanPreferred) addCandidate(cleanPreferred)
-            for (const url of shuffled) {
-                if (url !== skipUrl) addCandidate(url)
-            }
-            if (defaultUrl && defaultUrl !== skipUrl) {
-                addCandidate(defaultUrl)
-            }
-            if (cleanExclude && cleanExclude !== failedActiveUrl) {
-                addCandidate(cleanExclude)
-            }
-
+            const startTs = lastNodeEventTs;
+            const candidates = await getBackboneCandidates({
+                preferredUrl: cleanPreferred,
+                excludeUrl: cleanExclude
+            });
             if (!candidates.length) {
-                applyActiveNode('', { broadcast: false, source: 'local' })
-                throw new Error('No AuthChainJS backbone is currently available.')
+                applyActiveNode('', { broadcast: false, source: 'local' });
+                throw new Error('No AuthChainJS backbone is currently available.');
             }
-
-            for (const candidate of candidates) {
-                try {
-                    const info = await probeNodeHealthInfo(candidate, 8000)
-                    if (!cleanPreferred && !forceRotate && !failedActiveUrl && activeNodeUrl && lastNodeEventTs > startTs) {
-                        return activeNodeUrl
-                    }
-                    applyActiveNode(info.url, { broadcast: true, source: 'local' })
-                    scheduleBackboneSync(info.url, info.health)
-                    return info.url
-                } catch (_) {}
+            if (!cleanPreferred && !forceRotate && activeNodeUrl && activeNodeUrl !== cleanExclude && lastNodeEventTs > startTs) {
+                return activeNodeUrl;
             }
-
-            applyActiveNode('', { broadcast: false, source: 'local' })
-            throw new Error('No AuthChainJS backbone is currently available.')
-        })()
+            const selected = candidates[0];
+            applyActiveNode(selected, { broadcast: true, source: 'local' });
+            return selected;
+        })();
 
         if (useSharedResolution) {
-            pendingNodeResolution = resolutionPromise
+            pendingNodeResolution = resolutionPromise;
             try {
-                return await resolutionPromise
+                return await resolutionPromise;
             } finally {
-                if (pendingNodeResolution === resolutionPromise) {
-                    pendingNodeResolution = null
-                }
+                if (pendingNodeResolution === resolutionPromise) pendingNodeResolution = null;
             }
         }
-        return resolutionPromise
+        return resolutionPromise;
     }
 
     /**
@@ -1314,19 +1377,10 @@ function broadcastSessionState(type, identityId) {
      * @returns {Promise<string>} The selected node URL after successful verification.
      */
     async function connectNode(rawUrl, verifyConnection = null) {
-        const candidate = sanitizeNodeUrl(rawUrl)
-        if (!candidate) {
-            throw new Error('The selected AuthChainJS node URL is invalid.')
-        }
-
-        const info = await probeNodeHealthInfo(candidate, 10000)
-        if (typeof verifyConnection === 'function') {
-            await verifyConnection(info.url)
-        }
-
-        applyActiveNode(info.url, { broadcast: true, source: 'local' })
-        scheduleBackboneSync(info.url, info.health)
-        return info.url
+        const candidate = sanitizeNodeUrl(rawUrl);
+        if (!candidate) throw new Error('The selected AuthChainJS node URL is invalid.');
+        if (typeof verifyConnection === 'function') await verifyConnection(candidate);
+        return confirmConnectedBackbone(candidate);
     }
 
     /**
@@ -2718,6 +2772,9 @@ const drawFinder = (r0, c0) => {
         saveHostAuthorization,
         revokeHostAuthorization,
         resolveNodeUrl,
+        getBackboneCandidates,
+        connectWithFallback,
+        confirmConnectedBackbone,
         connectNode,
         getActiveNodeUrl,
         onActiveNodeChange,
