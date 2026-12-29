@@ -309,8 +309,8 @@ setTurnCredentialStore(WalletStore)
   function loadImage(src) {
     return new Promise((resolve, reject) => {
       const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('Invalid image.'));
+      img.addEventListener('load', () => resolve(img), { once: true });
+      img.addEventListener('error', () => reject(new Error('Invalid image.')), { once: true });
       img.src = src;
     });
   }
@@ -1154,8 +1154,8 @@ setTurnCredentialStore(WalletStore)
         if (typeof image.decode === 'function') return image.decode().catch(() => {});
         if (image.complete) return Promise.resolve();
         return new Promise((resolve) => {
-          image.onload = resolve;
-          image.onerror = resolve;
+          image.addEventListener('load', resolve, { once: true });
+          image.addEventListener('error', resolve, { once: true });
         });
       }));
       const printStylesheet = printWindow.document.querySelector('link[rel="stylesheet"]');
@@ -1807,9 +1807,9 @@ setTurnCredentialStore(WalletStore)
         finish(new Error('Signaling WebSocket connection failed.'));
         return;
       }
-      ws.onopen = () => finish();
-      ws.onerror = () => finish(new Error('Signaling WebSocket connection failed.'));
-      ws.onclose = () => finish(new Error('Signaling WebSocket closed before opening.'));
+      ws.addEventListener('open', () => finish());
+      ws.addEventListener('error', () => finish(new Error('Signaling WebSocket connection failed.')), { once: true });
+      ws.addEventListener('close', () => finish(new Error('Signaling WebSocket closed before opening.')));
     });
   }
 
@@ -2321,10 +2321,10 @@ const pluginsNav = document.getElementById('navPlugins');
         image.src = iconUrl;
         image.alt = '';
         image.loading = 'lazy';
-        image.onerror = () => {
+        image.addEventListener('error', () => {
           image.remove();
           icon.textContent = '▧';
-        };
+        }, { once: true });
         icon.appendChild(image);
       } else {
         icon.textContent = '▧';
