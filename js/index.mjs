@@ -1756,24 +1756,34 @@ setTurnCredentialStore(WalletStore)
    */
   let networkSwitchInProgress = false;
   let networkRefreshSeq = 0;
+  let activeSignalingVerifier = null;
+  let activeSignalingSocket = null;
 
-  async function fetchWithTimeout(url, timeoutMs = 8000) {
-    const controller = timeoutMs > 0 && typeof AbortController !== 'undefined'
-      ? new AbortController()
-      : null;
-    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
-    try {
-      return await fetch(url, controller ? { signal: controller.signal } : undefined);
-    } finally {
-      if (timer) clearTimeout(timer);
+  /**
+   * Close any in-progress signaling verification or authenticated verifier.
+   * @returns {void}
+   */
+  function closeActiveSignalingVerifier() {
+    if (activeSignalingSocket) {
+      const socket = activeSignalingSocket;
+      activeSignalingSocket = null;
+      try {
+        socket.close();
+      } catch (_) {}
     }
+    if (!activeSignalingVerifier) return;
+    try {
+      activeSignalingVerifier.disconnect();
+    } catch (_) {}
+    activeSignalingVerifier = null;
   }
 
-  async function discoverAndSaveFederationBackbones(nodeUrl, health = null) {
-    return WalletStore.backbones.syncFromNode(nodeUrl, { health });
-  }
-
-  function probeSignalingWebSocket(wsUrl, timeoutMs = 10000) {
+  /**
+   * Verify that a node accepts a WebSocket connection, then close the probe socket.
+   * @param {string} wsUrl - Signaling WebSocket URL.
+   * @returns {Promise<void>} Resolves after the WebSocket opens.
+   */
+  function verifySignalingWebSocket(wsUrl) {
     return new Promise((resolve, reject) => {
       if (typeof WebSocket !== 'function') {
         resolve();
@@ -1781,15 +1791,16 @@ setTurnCredentialStore(WalletStore)
       }
       let settled = false;
       let ws = null;
-      let timer = null;
       const onOpen = () => finish();
       const onError = () => finish(new Error('Signaling WebSocket connection failed.'));
       const onClose = () => finish(new Error('Signaling WebSocket closed before opening.'));
       const finish = (err) => {
         if (settled) return;
         settled = true;
-        if (timer) clearTimeout(timer);
         if (ws) {
+          if (activeSignalingSocket === ws) {
+            activeSignalingSocket = null;
+          }
           ws.removeEventListener('open', onOpen);
           ws.removeEventListener('error', onError);
           ws.removeEventListener('close', onClose);
@@ -1804,9 +1815,9 @@ setTurnCredentialStore(WalletStore)
         if (err) reject(err);
         else resolve();
       };
-      timer = setTimeout(() => finish(new Error('Signaling connection timed out.')), timeoutMs);
       try {
         ws = new WebSocket(wsUrl);
+        activeSignalingSocket = ws;
       } catch (_) {
         finish(new Error('Signaling WebSocket connection failed.'));
         return;
@@ -1817,6 +1828,52 @@ setTurnCredentialStore(WalletStore)
     });
   }
 
+  /**
+   * Fetch the chain status from a node after signaling connectivity is verified.
+   * @param {string} nodeUrl - Normalized node base URL.
+   * @returns {Promise<object>} Chain status response.
+   */
+  async function fetchChainStatus(nodeUrl) {
+    const res = await fetch(`${nodeUrl}/api/chain`);
+    if (!res.ok) throw new Error('Node unavailable');
+    return res.json();
+  }
+
+  /**
+   * Verify signaling connectivity and retrieve chain status for one candidate node.
+   * @param {string} nodeUrl - Candidate node base URL.
+   * @param {number} [expectedSeq] - Refresh sequence used to reject stale checks.
+   * @returns {Promise<object>} Chain status response.
+   */
+  async function verifyNetworkNode(nodeUrl, expectedSeq) {
+    if (typeof expectedSeq === 'number' && expectedSeq !== networkRefreshSeq) {
+      throw new Error('Network check superseded.');
+    }
+    const cleanUrl = WalletStore.sanitizeNodeUrl(nodeUrl);
+    if (!cleanUrl) {
+      throw new Error('The selected AuthChainJS node URL is invalid.');
+    }
+    closeActiveSignalingVerifier();
+    const verifier = new AuthChainClient({ serverUrl: cleanUrl, onError: () => {} });
+    activeSignalingVerifier = verifier;
+    try {
+      await verifySignalingWebSocket(verifier.wsUrl);
+    } finally {
+      if (activeSignalingVerifier === verifier) {
+        activeSignalingVerifier = null;
+      }
+    }
+    if (typeof expectedSeq === 'number' && expectedSeq !== networkRefreshSeq) {
+      throw new Error('Network check superseded.');
+    }
+    return fetchChainStatus(cleanUrl);
+  }
+
+  /**
+   * Switch to a user-selected node after signaling connectivity or wallet authentication succeeds.
+   * @param {string} url - Selected node base URL.
+   * @returns {Promise<void>} Resolves after the selected node is refreshed.
+   */
   async function connectToBackbone(url) {
     if (networkSwitchInProgress) return;
 
@@ -1839,6 +1896,7 @@ setTurnCredentialStore(WalletStore)
 
     networkSwitchInProgress = true;
     networkRefreshSeq += 1;
+    closeActiveSignalingVerifier();
 
     statusEl.textContent = 'Connecting to selected node...';
     nodeEl.textContent = '—';
@@ -1853,20 +1911,31 @@ setTurnCredentialStore(WalletStore)
           : null;
 
         const verifier = new AuthChainClient({ serverUrl: selectedUrl, onError: () => {} });
-        if (identityId && keyBundle && keyBundle.signingKey) {
+        activeSignalingVerifier = verifier;
+        if (identityId && wallet.identity && wallet.identity.x && wallet.identity.y && keyBundle && keyBundle.signingKey) {
           try {
             await verifier.connect({
-              id: identityId,
+              x: wallet.identity.x,
+              y: wallet.identity.y,
               privateKey: keyBundle.signingKey,
               announcePresence: false
             });
           } finally {
+            if (activeSignalingVerifier === verifier) {
+              activeSignalingVerifier = null;
+            }
             verifier.disconnect();
           }
           return;
         }
 
-        await probeSignalingWebSocket(verifier.wsUrl, 10000);
+        try {
+          await verifySignalingWebSocket(verifier.wsUrl);
+        } finally {
+          if (activeSignalingVerifier === verifier) {
+            activeSignalingVerifier = null;
+          }
+        }
       });
       statusEl.textContent = 'Connected — updating network information...';
       nodeEl.textContent = selected;
@@ -1876,7 +1945,7 @@ setTurnCredentialStore(WalletStore)
         ? error.message
         : 'The selected node could not be reached.';
       const previousNode = WalletStore.getActiveNodeUrl();
-      if (previousNode) {
+      if (previousNode && previousNode !== targetUrl) {
         await refreshNetworkInfo({ nodeUrl: previousNode });
         statusEl.textContent = 'Connection failed: ' + failure + ' Previous backend selection was retained.';
         nodeEl.textContent = previousNode;
@@ -1885,11 +1954,15 @@ setTurnCredentialStore(WalletStore)
         nodeEl.textContent = '—';
         lenEl.textContent = '—';
         lastEl.textContent = '—';
-        peersListEl.querySelectorAll('li').forEach(li => {
-          li.classList.remove('is-connected');
-          const state = li.querySelector('[data-node-status]');
-          if (state) state.textContent = 'Disconnected';
-        });
+        try {
+          renderBackboneList('', await WalletStore.backbones.list());
+        } catch (_) {
+          peersListEl.querySelectorAll('li').forEach(li => {
+            li.classList.remove('is-busy', 'is-connected');
+            const peerStatus = li.querySelector('[data-node-status]');
+            if (peerStatus) peerStatus.textContent = 'Disconnected';
+          });
+        }
       }
     } finally {
       peersListEl.querySelectorAll('li').forEach(li => li.classList.remove('is-busy'));
@@ -1956,66 +2029,58 @@ setTurnCredentialStore(WalletStore)
     });
   }
 
+  /**
+   * Verify a node through signaling, update the active backbone, and render its chain status.
+   * @param {object} [options={}] - Network refresh options.
+   * @param {string} [options.nodeUrl] - Optional explicit node URL.
+   * @returns {Promise<void>} Resolves when the network status display is refreshed.
+   */
   async function refreshNetworkInfo(options = {}) {
     const statusEl = document.getElementById('netStatusText');
     const nodeEl = document.getElementById('netNodeText');
     const lenEl = document.getElementById('netChainLength');
     const lastEl = document.getElementById('netLastBlock');
     const seq = ++networkRefreshSeq;
+    closeActiveSignalingVerifier();
     const explicitUrl = options && typeof options.nodeUrl === 'string'
       ? WalletStore.sanitizeNodeUrl(options.nodeUrl)
       : '';
 
     statusEl.textContent = 'Checking network...';
     try {
-      const nodeUrl = explicitUrl || await WalletStore.resolveNodeUrl({ verifyActive: true });
+      const cachedBackbones = await WalletStore.backbones.list().catch(() => []);
       if (seq !== networkRefreshSeq) return;
+      renderBackboneList('', cachedBackbones);
 
-      const [healthRes, chainRes] = await Promise.all([
-        fetchWithTimeout(`${nodeUrl}/health`, 8000),
-        fetchWithTimeout(`${nodeUrl}/api/chain`, 8000).catch(() => ({ ok: false }))
-      ]);
-      if (seq !== networkRefreshSeq) return;
-      if (!healthRes.ok) throw new Error('Node unavailable');
-
-      const health = await healthRes.json();
-      const chainData = chainRes.ok ? await chainRes.json() : { length: 0, lastBlockHash: '' };
-      if (seq !== networkRefreshSeq) return;
-
-      if (health && health.ready) {
-        await WalletStore.backbones.save({
-          nodeId: String(health.nodeId || nodeUrl),
-          url: nodeUrl,
-          lastSeenAt: Date.now()
-        });
+      let nodeUrl = explicitUrl;
+      let chainData;
+      if (explicitUrl) {
+        chainData = await verifyNetworkNode(explicitUrl, seq);
         if (seq !== networkRefreshSeq) return;
+        await WalletStore.confirmConnectedBackbone(explicitUrl).catch(() => {});
+      } else {
+        const connected = await WalletStore.connectWithFallback(candidateUrl => verifyNetworkNode(candidateUrl, seq));
+        if (seq !== networkRefreshSeq) return;
+        nodeUrl = connected.url;
+        chainData = connected.result;
       }
 
-      statusEl.textContent = health && health.ready ? 'Network online' : 'Initializing';
+      statusEl.textContent = 'Network online';
       nodeEl.textContent = nodeUrl;
-      lenEl.textContent = String(typeof chainData.length === 'number' ? chainData.length : 0);
-      lastEl.textContent = chainData.lastBlockHash ? `${String(chainData.lastBlockHash).slice(0, 16)}...` : '—';
+      lenEl.textContent = String(typeof chainData?.length === 'number' ? chainData.length : 0);
+      lastEl.textContent = chainData?.lastBlockHash ? `${String(chainData.lastBlockHash).slice(0, 16)}...` : '—';
 
-      // Show IndexedDB records immediately; peer discovery must not block Network rendering.
-      renderBackboneList(nodeUrl, await WalletStore.backbones.list());
-
-      if (health && health.ready) {
-        discoverAndSaveFederationBackbones(nodeUrl, health).then(async () => {
-          if (seq !== networkRefreshSeq) return;
-          renderBackboneList(WalletStore.getActiveNodeUrl() || nodeUrl, await WalletStore.backbones.list());
-        }).catch(() => {
-          // Keep the records already rendered from IndexedDB.
-        });
-      }
+      const updatedBackbones = await WalletStore.backbones.list().catch(() => cachedBackbones);
+      if (seq !== networkRefreshSeq) return;
+      renderBackboneList(nodeUrl, updatedBackbones);
     } catch (_) {
       if (seq !== networkRefreshSeq) return;
       statusEl.textContent = 'Network unavailable';
       nodeEl.textContent = '—';
       lenEl.textContent = '—';
       lastEl.textContent = '—';
-      // Preserve previously stored peers if the node status request fails.
       try {
-        renderBackboneList(WalletStore.getActiveNodeUrl(), await WalletStore.backbones.list());
+        renderBackboneList('', await WalletStore.backbones.list());
       } catch (_) {}
     }
   }
