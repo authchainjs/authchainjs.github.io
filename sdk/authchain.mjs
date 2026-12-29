@@ -1200,7 +1200,6 @@ remove handshake timeout                const onOpen = () => {
                         this.socketId = msg.socketId || this.socketId
                         this.broadcasterId = canonicalId
                         if (!settled) {
-                            clearConnectTimer()
                             settled = true
                             resolve({ authenticated: true, id: canonicalId, block: msg.block, socketId: this.socketId, token: msg.token })
                         }
@@ -1223,7 +1222,6 @@ remove handshake timeout                const onOpen = () => {
                         this.socketId = msg.socketId || this.socketId
                         ws.send(JSON.stringify({ open: true, auth: msg.auth }))
                         if (!settled) {
-                            clearConnectTimer()
                             settled = true
                             resolve({ authenticated: true, pool: msg.pool, backbones: this.backbones, socketId: this.socketId })
                         }
