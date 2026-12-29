@@ -998,7 +998,7 @@ const promise = (async () => {
      * @param {CryptoKey} identity.privateKey - Private key used to sign the node challenge.
      * @returns {Promise<object>} Authenticated identity and node-issued session token.
 */
-    async loginWithBlockchain({ id, x, y, privateKey }) {
+        async loginWithBlockchain({ id, x, y, privateKey }) {
             const coords = extractCanonicalCoords({ id, x, y })
             if (!coords) {
                 throw new Error('Canonical P-256 public key coordinates (x, y) are required for authentication.')
@@ -1076,7 +1076,8 @@ const promise = (async () => {
                 let connectTimer = null
 
                 /**
-                 * Clear the timeout associated with the pending signaling connection.
+                 * Handle a connection setup failure and reject the pending connection operation.
+                 * @param {*} err - err value.
                  */
                 const clearConnectTimer = () => {
                     if (connectTimer) {
@@ -1085,10 +1086,6 @@ const promise = (async () => {
                     }
                 }
 
-                /**
-                 * Handle a connection setup failure and reject the pending connection operation.
-                 * @param {*} err - Connection failure.
-                 */
                 const fail = (err) => {
                     clearConnectTimer()
                     if (!settled) {
@@ -1958,7 +1955,7 @@ const mergeIceServers = (turnServers) => {
             }, 12000)
             this.peerConnectTimers.set(remoteId, stallTimer)
 
-            pc.addEventListener('icecandidate', (event) => {
+            pc.onicecandidate = (event) => {
                 if (event.candidate && this.ws && this.ws.readyState === WebSocket.OPEN) {
                     this.ws.send(JSON.stringify({
                         data: {
@@ -1968,9 +1965,13 @@ const mergeIceServers = (turnServers) => {
                         }
                     }))
                 }
-            });pc.addEventListener('datachannel', (event) => {
+            }
+
+            pc.ondatachannel = (event) => {
                 this._wireDataChannel(remoteId, event.channel)
-            });/**
+            }
+
+            /**
  * Clear the peer-disconnection grace timer for the current connection.
 
  */
@@ -2004,7 +2005,7 @@ const scheduleDisconnectGrace = () => {
                 this.iceDisconnectTimers.set(remoteId, timer)
             }
 
-            pc.addEventListener('connectionstatechange', () => {
+            pc.onconnectionstatechange = () => {
                 if (this.peers.get(remoteId) !== pc) return
                 const conn = pc.connectionState
                 const ice = pc.iceConnectionState
@@ -2043,7 +2044,9 @@ const scheduleDisconnectGrace = () => {
                     this._cleanupPeer(remoteId)
                     this.onDataChannelClose(remoteId)
                 }
-            });pc.addEventListener('iceconnectionstatechange', () => {
+            }
+
+            pc.oniceconnectionstatechange = () => {
                 if (this.peers.get(remoteId) !== pc) return
                 const conn = pc.connectionState
                 const ice = pc.iceConnectionState
@@ -2075,7 +2078,9 @@ const scheduleDisconnectGrace = () => {
                         this.onDataChannelClose(remoteId)
                     }
                 }
-            });return pc
+            }
+
+            return pc
         }
 
         /**
@@ -2086,12 +2091,13 @@ const scheduleDisconnectGrace = () => {
             channel.binaryType = 'arraybuffer'
             try { channel.bufferedAmountLowThreshold = 256 * 1024 } catch (_) {}
             this.dataChannels.set(remoteId, channel)
-            channel.addEventListener('open', () => {
+            channel.onopen = () => {
                 if (this.dataChannels.get(remoteId) !== channel) return
                 const t = this.peerConnectTimers.get(remoteId)
                 if (t) { clearTimeout(t); this.peerConnectTimers.delete(remoteId) }
                 this.onDataChannelOpen(remoteId, channel)
-            });channel.addEventListener('message', async (event) => {
+            }
+            channel.onmessage = async (event) => {
                 if (typeof event.data !== 'string') {
                     let rawBytes = null
                     if (event.data instanceof ArrayBuffer) {
@@ -2181,12 +2187,14 @@ const scheduleDisconnectGrace = () => {
                     return
                 }
                 this.onDataMessage(remoteId, parsed, event.data)
-            });channel.addEventListener('close', () => {
+            }
+            channel.onclose = () => {
                 if (this.dataChannels.get(remoteId) === channel) {
                     this.dataChannels.delete(remoteId)
                     this.onDataChannelClose(remoteId)
                 }
-            });}
+            }
+        }
 
         /**
      * Add an ICE candidate immediately or queue it until the remote description is ready.
@@ -3388,9 +3396,10 @@ const onKeydown = event => {
 
             const avatarImg = shadow.querySelector('#avatarSlot img')
             if (avatarImg) {
-                avatarImg.addEventListener('error', () => {
+                avatarImg.onerror = () => {
                     shadow.getElementById('avatarSlot').textContent = initials
-                }, { once: true });}
+                }
+            }
 
             shadow.querySelectorAll('[data-plugin-index]').forEach(button => {
                 button.addEventListener('click', async () => {
@@ -4151,16 +4160,18 @@ const onChatMsg = (event) => {
             popoutBtn.title = 'Open in a new tab'
             popoutBtn.setAttribute('aria-label', 'Open in a new tab')
             popoutBtn.textContent = '↗'
-            popoutBtn.addEventListener('click', () => {
+            popoutBtn.onclick = () => {
                 const popup = openChatPopoutWindow(state.chatWidgetTargetId)
                 if (popup) closeChatWidget()
-            });const closeBtn = document.createElement('button')
+            }
+
+            const closeBtn = document.createElement('button')
             closeBtn.type = 'button'
             closeBtn.className = 'icon-btn'
             closeBtn.title = 'Close chat'
             closeBtn.setAttribute('aria-label', 'Close chat')
             closeBtn.textContent = '✕'
-            closeBtn.addEventListener('click', () => closeChatWidget()
+            closeBtn.onclick = () => closeChatWidget()
 
             actions.appendChild(popoutBtn)
             actions.appendChild(closeBtn)
@@ -4170,7 +4181,7 @@ const onChatMsg = (event) => {
             const iframe = document.createElement('iframe')
             iframe.className = 'frame'
             iframe.title = 'AuthChainJS Messenger'
-            iframe.setAttribute('allow', 'microphone); camera; storage-access')
+            iframe.setAttribute('allow', 'microphone; camera; storage-access')
             iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
             iframe.src = `${state.portalUrl}/chat.html?${query.toString()}`
 
