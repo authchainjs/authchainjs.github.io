@@ -301,7 +301,7 @@ function renderInstalledPlugins(savedKeys = []) {
 function updatePluginSelectionState() {
   const scopeCheckbox = document.querySelector('#scopesChecklist input[value="plugins"]');
   const enabled = mode === 'plugins' || Boolean(scopeCheckbox && scopeCheckbox.checked);
-  document.getElementById('pluginsChecklist').style.opacity = enabled ? '1' : '0.5';
+  document.getElementById('pluginsChecklist').classList.toggle('is-disabled', !enabled);
   document.querySelectorAll('.shared-plugin-checkbox').forEach(checkbox => {
     checkbox.disabled = !enabled;
   });
@@ -325,7 +325,7 @@ async function showModeView() {
   }
 
   if (!hasWallet) {
-    const fallbackNode = safeNodeParam || WalletStore.sanitizeNodeUrl(w.nodes[0] || window.location.origin);
+    const fallbackNode = safeNodeParam || WalletStore.DEFAULT_BACKBONE_URL;
     document.getElementById('obNode').value = fallbackNode;
     document.getElementById('viewOnboard').classList.remove('hidden');
     return;
@@ -361,8 +361,7 @@ async function showModeView() {
       cb.checked = previousAuthorization
         ? previousAuthorization.scopes.includes(sc)
         : true;
-      cb.style.width = '16px';
-      cb.style.height = '16px';
+      cb.className = 'scope-checkbox';
       const span = document.createElement('span');
       span.textContent = SCOPE_LABELS[sc] || sc;
       label.appendChild(cb);
