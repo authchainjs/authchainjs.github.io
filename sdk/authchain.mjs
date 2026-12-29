@@ -3607,10 +3607,11 @@ const cleanup = () => {
                 }, 300)
 
                 /**
- * Validate and process messages received from the authorization popup.
- * @param {*} event - event value.
- */
-const onMsg = async (event) => {
+                 * Validate and process messages received from the authorization popup.
+                 * @param {MessageEvent} event - Message event from the authorization popup.
+                 * @returns {Promise<void>} Resolves after the message has been processed.
+                 */
+                const onMsg = async (event) => {
                     if (event.origin !== portalOrigin || event.source !== popup) {
                         return
                     }
@@ -4527,7 +4528,7 @@ const onChatMsg = (event) => {
             /**
              * Open the P2P messenger as an embedded widget or a separate popup window.
              *
-             * @param {string} [targetId] - Optional hexadecimal identity ID to open directly.
+             * @param {string} [targetId] - Optional canonical `x.y` identity ID to open directly.
              * @param {object} [opts] - Messenger display options.
              * @param {boolean} [opts.popup=false] - Open a separate window instead of the embedded widget.
              * @returns {Promise<HTMLIFrameElement|Window>} Resolves when the messenger surface is opened. Embedded authorization is checked inside the messenger after storage access.
