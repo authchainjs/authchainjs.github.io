@@ -440,12 +440,12 @@ async function showModeView() {
 
 let pendingObAvatar = '';
 const obAvatarFileInput = document.getElementById('obAvatarFileInput');
-document.getElementById('btnPickObAvatar').onclick = () => obAvatarFileInput.click();
+document.getElementById('btnPickObAvatar').addEventListener('click', () => obAvatarFileInput.click());
 document.getElementById('obNickname').addEventListener('input', (e) => {
   const clean = WalletStore.cleanText(e.target.value, 80);
   document.getElementById('obBannerTitle').textContent = clean || 'New Identity';
 });
-obAvatarFileInput.onchange = async (e) => {
+obAvatarFileInput.addEventListener('change', async (e) => {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
   try {
@@ -465,10 +465,10 @@ obAvatarFileInput.onchange = async (e) => {
   } finally {
     e.target.value = '';
   }
-};
+});
 
 // First-time wallet creation right inside popup
-document.getElementById('btnOnboardCreate').onclick = async () => {
+document.getElementById('btnOnboardCreate').addEventListener('click', async () => {
   if (!hasTrustedOpener()) return;
   const btn = document.getElementById('btnOnboardCreate');
   const nickname = WalletStore.cleanText(document.getElementById('obNickname').value, 80);
@@ -524,9 +524,9 @@ document.getElementById('btnOnboardCreate').onclick = async () => {
   } finally {
     btn.disabled = false;
   }
-};
+});
 
-document.getElementById('obImportFile').onchange = async (e) => {
+document.getElementById('obImportFile').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   try {
@@ -543,7 +543,7 @@ document.getElementById('obImportFile').onchange = async (e) => {
   } finally {
     e.target.value = '';
   }
-};
+});
 
 /**
  * Unlock the wallet if needed, persist the selected grants, and send the identity and node details to the host for challenge verification.
@@ -597,7 +597,7 @@ async function startLoginHandshake(passOverride) {
   });
 }
 
-document.getElementById('btnApproveLogin').onclick = async () => {
+document.getElementById('btnApproveLogin').addEventListener('click', async () => {
   const btn = document.getElementById('btnApproveLogin');
   btn.disabled = true;
   try {
@@ -606,18 +606,18 @@ document.getElementById('btnApproveLogin').onclick = async () => {
     btn.disabled = false;
     showMsg('Incorrect passphrase or failed to unlock key.', 'error');
   }
-};
+});
 
-document.getElementById('btnCancelLogin').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Sign-in declined by user' });
-document.getElementById('btnCancelSign').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Signing cancelled' });
-document.getElementById('btnCancelPlugin').onclick = () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Plugin declined' });
+document.getElementById('btnCancelLogin').addEventListener('click', () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Sign-in declined by user' }));
+document.getElementById('btnCancelSign').addEventListener('click', () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Signing cancelled' }));
+document.getElementById('btnCancelPlugin').addEventListener('click', () => replyToOpener({ type: 'AUTHCHAIN_CANCELLED', error: 'Plugin declined' }));
 
-document.getElementById('btnCancelPreference').onclick = () => {
+document.getElementById('btnCancelPreference').addEventListener('click', () => {
   replyToOpener({ type: 'AUTHCHAIN_PREFERENCE_RESULT', enabled: null });
   try { window.close(); } catch (_) {}
-};
+});
 
-document.getElementById('btnApprovePreference').onclick = () => {
+document.getElementById('btnApprovePreference').addEventListener('click', () => {
   if (!hasTrustedOpener()) return;
   const btn = document.getElementById('btnApprovePreference');
   btn.disabled = true;
@@ -636,9 +636,9 @@ document.getElementById('btnApprovePreference').onclick = () => {
     if (error && error.code) replyAuthorizationError(error);
     else showMsg(error.message || 'Could not save the wallet preference.', 'error');
   }
-};
+});
 
-document.getElementById('btnApproveSign').onclick = async () => {
+document.getElementById('btnApproveSign').addEventListener('click', async () => {
   if (!hasTrustedOpener()) return;
   const btn = document.getElementById('btnApproveSign');
   const passEl = document.getElementById('signPassphrase');
@@ -679,9 +679,9 @@ document.getElementById('btnApproveSign').onclick = async () => {
     if (error && error.code) replyAuthorizationError(error);
     else showMsg('Incorrect passphrase or signing failed.', 'error');
   }
-};
+});
 
-document.getElementById('btnApprovePlugin').onclick = () => {
+document.getElementById('btnApprovePlugin').addEventListener('click', () => {
   if (!hasTrustedOpener()) return;
   try {
     requireActiveHostAuthorization();
@@ -718,7 +718,7 @@ document.getElementById('btnApprovePlugin').onclick = () => {
   else w.plugins.push(entry);
   WalletStore.saveWallet(w);
   replyToOpener({ type: 'AUTHCHAIN_PLUGIN_RESULT', result: { installed: true, plugin: entry } });
-};
+});
 
 window.addEventListener('message', async (event) => {
   if (!validatedTargetOrigin || event.source !== window.opener || event.origin !== validatedTargetOrigin) return;
