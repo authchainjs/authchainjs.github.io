@@ -1866,7 +1866,11 @@ setTurnCredentialStore(WalletStore)
     if (typeof expectedSeq === 'number' && expectedSeq !== networkRefreshSeq) {
       throw new Error('Network check superseded.');
     }
-    return fetchChainStatus(cleanUrl);
+    const chainStatus = await fetchChainStatus(cleanUrl);
+    if (typeof expectedSeq === 'number' && expectedSeq !== networkRefreshSeq) {
+      throw new Error('Network check superseded.');
+    }
+    return chainStatus;
   }
 
   /**
