@@ -1212,7 +1212,8 @@ setTurnCredentialStore(WalletStore)
       });
 
       const wallet = WalletStore.loadWallet();
-      wallet.identity = { id: reg.id, block: reg.block, x: reg.x, y: reg.y };
+      const canonicalId = `${reg.x}.${reg.y}`;
+      wallet.identity = { id: canonicalId, block: reg.block, x: reg.x, y: reg.y };
       wallet.encryptedPrivateKey = gen.encryptedPrivateKey;
       wallet.profile.nickname = nickname;
       if (pendingAvatarDataUrl) {
@@ -1220,7 +1221,7 @@ setTurnCredentialStore(WalletStore)
       }
       WalletStore.saveWallet(wallet);
       if (typeof WalletStore.saveSessionKeys === 'function') {
-        await WalletStore.saveSessionKeys(reg.id, {
+        await WalletStore.saveSessionKeys(canonicalId, {
           signingKey: gen.keyPair.privateKey,
           privateKeyJwk: gen.privateKeyJwk,
           x: gen.x,
@@ -1228,7 +1229,7 @@ setTurnCredentialStore(WalletStore)
         }).catch(() => {});
       }
       if (typeof WalletStore.getOrCreateWalletQrCode === 'function') {
-        await WalletStore.getOrCreateWalletQrCode(reg.id, buildChatInviteUrl(reg.id)).catch(() => {});
+        await WalletStore.getOrCreateWalletQrCode(canonicalId, buildChatInviteUrl(canonicalId)).catch(() => {});
       }
 
       passInput.value = '';
