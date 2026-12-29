@@ -45,6 +45,11 @@ function audioWaveSeed(str) {
  * @param {*} seedId - seedId value.
  */
 let audioWaveStylesReady = false;
+
+/**
+ * Register the fixed audio waveform height classes once.
+ * @returns {void}
+ */
 function ensureAudioWaveStyles() {
   if (audioWaveStylesReady) return;
   audioWaveStylesReady = true;
