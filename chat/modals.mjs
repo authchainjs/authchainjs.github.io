@@ -120,7 +120,7 @@ export function openNewConversationModal(initialMode = 'choice') {
   close.className = 'wa-modal-close';
   close.textContent = '✕';
   close.setAttribute('aria-label', 'Close');
-  close.onclick = closeOverlay;
+  close.addEventListener('click', closeOverlay);
   card.appendChild(close);
 
   const head = document.createElement('div');
@@ -167,27 +167,27 @@ const flashShare = (ok, msg) => {
     copyLinkBtn.type = 'button';
     copyLinkBtn.className = 'wa-share-btn';
     copyLinkBtn.textContent = 'Copy my link';
-    copyLinkBtn.onclick = async () => {
+    copyLinkBtn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(buildOwnInviteLink());
         flashShare(true, 'Invite link copied');
       } catch (_) {
         flashShare(false, 'Could not copy link.');
       }
-    };
+    });
 
     const copyIdBtn = document.createElement('button');
     copyIdBtn.type = 'button';
     copyIdBtn.className = 'wa-share-btn';
     copyIdBtn.textContent = 'Copy my ID';
-    copyIdBtn.onclick = async () => {
+    copyIdBtn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(state.wallet.identity.id);
         flashShare(true, 'ID copied');
       } catch (_) {
         flashShare(false, 'Could not copy ID.');
       }
-    };
+    });
 
     shareBtns.appendChild(copyLinkBtn);
     shareBtns.appendChild(copyIdBtn);
@@ -281,7 +281,7 @@ function renderChoiceView() {
       <span class="wa-choice-label">Link or ID</span>
       <span class="wa-choice-desc">Paste invite link or ID manually</span>
     `;
-    manualBtn.onclick = () => renderManualView();
+    manualBtn.addEventListener('click', () => renderManualView());
 
     const qrBtn = document.createElement('button');
     qrBtn.type = 'button';
@@ -293,7 +293,7 @@ function renderChoiceView() {
       <span class="wa-choice-label">Scan QR Code</span>
       <span class="wa-choice-desc">Use camera to scan wallet card</span>
     `;
-    qrBtn.onclick = () => renderQrView();
+    qrBtn.addEventListener('click', () => renderQrView());
 
     grid.appendChild(manualBtn);
     grid.appendChild(qrBtn);
@@ -312,7 +312,7 @@ function renderManualView() {
     backBtn.type = 'button';
     backBtn.className = 'wa-newchat-back';
     backBtn.textContent = '← Back';
-    backBtn.onclick = renderChoiceView;
+    backBtn.addEventListener('click', renderChoiceView);
     bodySlot.appendChild(backBtn);
 
     const form = document.createElement('form');
@@ -370,7 +370,7 @@ async function renderQrView() {
     backBtn.type = 'button';
     backBtn.className = 'wa-newchat-back';
     backBtn.textContent = '← Back';
-    backBtn.onclick = renderChoiceView;
+    backBtn.addEventListener('click', renderChoiceView);
     bodySlot.appendChild(backBtn);
 
     const scannerBox = document.createElement('div');
@@ -401,7 +401,7 @@ async function renderQrView() {
     uploadBtn.type = 'button';
     uploadBtn.className = 'wa-modal-btn';
     uploadBtn.textContent = 'Or select a QR image';
-    uploadBtn.onclick = () => imageInput.click();
+    uploadBtn.addEventListener('click', () => imageInput.click());
     bodySlot.appendChild(imageInput);
     bodySlot.appendChild(uploadBtn);
 
@@ -455,8 +455,8 @@ async function decodeFrameWithFallback(source, width, height, attemptBoth = fals
       try {
         const img = await new Promise((resolve, reject) => {
           const el = new Image();
-          el.onload = () => resolve(el);
-          el.onerror = () => reject(new Error('Invalid image file.'));
+          el.addEventListener('load', () => resolve(el), { once: true });
+          el.addEventListener('error', () => reject(new Error('Invalid image file.')), { once: true });
           el.src = objUrl;
         });
         const raw = await decodeFrameWithFallback(img, img.naturalWidth || img.width, img.naturalHeight || img.height, true);
@@ -859,7 +859,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   backBtn.setAttribute('aria-label', 'Back to contact profile');
   backBtn.title = 'Back';
   backBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>';
-  backBtn.onclick = () => openContactInfo();
+  backBtn.addEventListener('click', () => openContactInfo());
 
   const headerText = document.createElement('div');
   headerText.className = 'wa-mg-header-text';
@@ -876,9 +876,9 @@ export function openConversationMediaModal(peerId, contactName = '') {
   selectToggleBtn.type = 'button';
   selectToggleBtn.className = 'wa-mg-header-text-btn hidden';
   selectToggleBtn.textContent = 'Select';
-  selectToggleBtn.onclick = () => {
+  selectToggleBtn.addEventListener('click', () => {
     enterSelectionMode();
-  };
+  });
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
@@ -886,7 +886,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   closeBtn.setAttribute('aria-label', 'Close gallery');
   closeBtn.title = 'Close';
   closeBtn.textContent = '✕';
-  closeBtn.onclick = closeOverlay;
+  closeBtn.addEventListener('click', closeOverlay);
 
   // Selection-mode contextual bar controls
   const exitSelectBtn = document.createElement('button');
@@ -895,7 +895,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   exitSelectBtn.setAttribute('aria-label', 'Exit selection');
   exitSelectBtn.title = 'Cancel selection';
   exitSelectBtn.textContent = '✕';
-  exitSelectBtn.onclick = () => exitSelectionMode();
+  exitSelectBtn.addEventListener('click', () => exitSelectionMode());
 
   const selectCountEl = document.createElement('div');
   selectCountEl.className = 'wa-mg-select-count hidden';
@@ -905,7 +905,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   selectAllBtn.type = 'button';
   selectAllBtn.className = 'wa-mg-header-text-btn hidden';
   selectAllBtn.textContent = 'Select all';
-  selectAllBtn.onclick = () => {
+  selectAllBtn.addEventListener('click', () => {
     const list = buckets[activeTab] || [];
     if (!list.length) return;
     const allSelected = list.every(entry => selectedKeys.has(entry.key));
@@ -916,17 +916,17 @@ export function openConversationMediaModal(peerId, contactName = '') {
     }
     syncHeaderSelectionUI();
     syncVisibleSelectionCheckmarks();
-  };
+  });
 
   const deleteSelectedBtn = document.createElement('button');
   deleteSelectedBtn.type = 'button';
   deleteSelectedBtn.className = 'wa-mg-header-text-btn danger hidden';
   deleteSelectedBtn.textContent = 'Delete';
-  deleteSelectedBtn.onclick = () => {
+  deleteSelectedBtn.addEventListener('click', () => {
     const entries = getSelectedEntries();
     if (!entries.length) return;
     openDeleteConfirmSheet(entries);
-  };
+  });
 
   header.appendChild(backBtn);
   header.appendChild(headerText);
@@ -952,7 +952,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
     btn.setAttribute('aria-selected', cat.id === activeTab ? 'true' : 'false');
     btn.dataset.tab = cat.id;
     btn.textContent = cat.label;
-    btn.onclick = () => {
+    btn.addEventListener('click', () => {
       userPickedTab = true;
       if (activeTab !== cat.id) {
         activeTab = cat.id;
@@ -960,7 +960,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
         syncHeaderSelectionUI();
         renderActiveTab();
       }
-    };
+    });
     tabButtons.set(cat.id, btn);
     tabBar.appendChild(btn);
   });
@@ -1556,13 +1556,13 @@ function openDeleteConfirmSheet(entries) {
       cancelBtn.type = 'button';
       cancelBtn.className = 'wa-mg-sheet-btn';
       cancelBtn.textContent = 'Cancel';
-      cancelBtn.onclick = dismiss;
+      cancelBtn.addEventListener('click', dismiss);
 
       const confirmBtn = document.createElement('button');
       confirmBtn.type = 'button';
       confirmBtn.className = 'wa-mg-sheet-btn danger-solid';
       confirmBtn.textContent = 'Delete';
-      confirmBtn.onclick = async () => {
+      confirmBtn.addEventListener('click', async () => {
         confirmBtn.disabled = true;
         confirmBtn.textContent = 'Excluindo…';
         try {
@@ -1574,7 +1574,7 @@ function openDeleteConfirmSheet(entries) {
           setToast('Could not delete the selected items.');
           setTimeout(() => setToast(''), 2200);
         }
-      };
+      });
 
       actionsRow.appendChild(cancelBtn);
       actionsRow.appendChild(confirmBtn);
@@ -1642,7 +1642,7 @@ const addInfoRow = (label, value) => {
       closeInfoBtn.type = 'button';
       closeInfoBtn.className = 'wa-mg-sheet-btn';
       closeInfoBtn.textContent = 'Close';
-      closeInfoBtn.onclick = dismiss;
+      closeInfoBtn.addEventListener('click', dismiss);
 
       sheet.appendChild(title);
       sheet.appendChild(infoList);
@@ -1679,7 +1679,7 @@ const addBtn = (label, onClick, extraClass = '') => {
         b.type = 'button';
         b.className = `wa-mg-sheet-item ${extraClass}`.trim();
         b.textContent = label;
-        b.onclick = () => onClick(b);
+        b.addEventListener('click', () => onClick(b));
         sheet.appendChild(b);
         return b;
       };
@@ -1864,14 +1864,14 @@ function renderActiveTab() {
             try {
               const res = await getCachedMediaUrl(entry.item);
               if (!res || isClosed || !img.isConnected) return;
-              img.onload = () => {
+              img.addEventListener('load', () => {
                 if (!img.isConnected) return;
                 img.classList.remove('hidden');
                 fallback.classList.add('hidden');
-              };
-              img.onerror = () => {
+              }, { once: true });
+              img.addEventListener('error', () => {
                 if (fallback.isConnected) fallback.textContent = 'Unavailable';
-              };
+              }, { once: true });
               img.src = res.href;
             } catch (_) {
               if (fallback.isConnected) fallback.textContent = 'Unavailable';
@@ -2259,7 +2259,7 @@ export function openContactInfo() {
     close.className = 'wa-modal-close';
     close.setAttribute('aria-label', 'Close');
     close.textContent = '✕';
-    close.onclick = closeOverlay;
+    close.addEventListener('click', closeOverlay);
     card.appendChild(close);
 
     const avatar = document.createElement('div');
@@ -2313,17 +2313,17 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
     mediaBtnArrow.textContent = '›';
     mediaBtn.appendChild(mediaBtnLabel);
     mediaBtn.appendChild(mediaBtnArrow);
-    mediaBtn.onclick = () => openConversationMediaModal(peerId, name);
+    mediaBtn.addEventListener('click', () => openConversationMediaModal(peerId, name));
     card.appendChild(mediaBtn);
 
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
     clearBtn.className = 'wa-modal-btn danger';
     clearBtn.textContent = 'Clear conversation';
-    clearBtn.onclick = async () => {
+    clearBtn.addEventListener('click', async () => {
       closeOverlay();
       await clearConversation(peerId);
-    };
+    });
     card.appendChild(clearBtn);
 
     openOverlay(card);
@@ -2362,7 +2362,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   close.className = 'wa-modal-close';
   close.setAttribute('aria-label', 'Close');
   close.textContent = '✕';
-  close.onclick = closeOverlay;
+  close.addEventListener('click', closeOverlay);
   card.appendChild(close);
 
   const avatar = document.createElement('div');
@@ -2417,10 +2417,10 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   audioBtn.setAttribute('aria-label', 'Start voice call');
   audioBtn.disabled = callsDisabled;
   audioBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg>';
-  audioBtn.onclick = () => {
+  audioBtn.addEventListener('click', () => {
     closeOverlay();
     actions.startVoiceCall(peerId, 'audio').catch(() => {});
-  };
+  });
 
   const videoBtn = document.createElement('button');
   videoBtn.type = 'button';
@@ -2429,10 +2429,10 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   videoBtn.setAttribute('aria-label', 'Start video call');
   videoBtn.disabled = callsDisabled;
   videoBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="m16 10 5-3v10l-5-3z"></path></svg>';
-  videoBtn.onclick = () => {
+  videoBtn.addEventListener('click', () => {
     closeOverlay();
     actions.startVoiceCall(peerId, 'video').catch(() => {});
-  };
+  });
 
   const shareBtn = document.createElement('button');
   shareBtn.type = 'button';
@@ -2440,13 +2440,13 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   shareBtn.title = 'Share contact';
   shareBtn.setAttribute('aria-label', 'Share contact');
   shareBtn.innerHTML = SHARE_ICON_SVG;
-  shareBtn.onclick = () => {
+  shareBtn.addEventListener('click', () => {
     if (navigator.share) {
       navigator.share({ title: name, text: `${name}\n${peerId}` }).catch(() => {});
     } else {
       copyText(peerId, 'Copied ID');
     }
-  };
+  });
   iconRow.appendChild(audioBtn);
   iconRow.appendChild(videoBtn);
   iconRow.appendChild(shareBtn);
@@ -2474,7 +2474,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
       emailVal.textContent = publicEmail;
       emailBtn.appendChild(emailTag);
       emailBtn.appendChild(emailVal);
-      emailBtn.onclick = () => copyText(publicEmail, 'Email copied');
+      emailBtn.addEventListener('click', () => copyText(publicEmail, 'Email copied'));
       publicCard.appendChild(emailBtn);
     }
 
@@ -2506,7 +2506,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   const idEl = document.createElement('div');
   idEl.className = 'wa-info-id';
   idEl.textContent = peerId;
-  idEl.onclick = () => copyText(peerId, 'Copied ID');
+  idEl.addEventListener('click', () => copyText(peerId, 'Copied ID'));
   card.appendChild(idEl);
 
   const safetyLabel = document.createElement('div');
@@ -2521,7 +2521,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   computeSafetyCode(peerId).then(code => {
     if (!safetyEl.isConnected) return;
     safetyEl.textContent = code || 'Unavailable';
-    if (code) safetyEl.onclick = () => copyText(code, 'Safety number copied');
+    if (code) safetyEl.addEventListener('click', () => copyText(code, 'Safety number copied'));
   });
 
   const pinBtn = document.createElement('button');
@@ -2543,7 +2543,7 @@ const syncPinBtn = () => {
   syncPinBtn();
   pinBtn.appendChild(pinBadgeIcon);
   pinBtn.appendChild(pinLabelSpan);
-  pinBtn.onclick = () => {
+  pinBtn.addEventListener('click', () => {
     ensureContactInWallet(peerId);
     state.wallet = WalletStore.loadWallet();
     const target = state.wallet.contacts.find(c => c.id === peerId);
@@ -2556,7 +2556,7 @@ const syncPinBtn = () => {
     renderContactsSidebar();
     setToast(isPinned ? 'Conversation pinned to top' : 'Conversation unpinned');
     setTimeout(() => setToast(''), 2000);
-  };
+  });
   card.appendChild(pinBtn);
 
   const notesLabel = document.createElement('label');
@@ -2630,17 +2630,17 @@ const persistPrivateNote = () => {
   mediaBtnArrow.textContent = '›';
   mediaBtn.appendChild(mediaBtnLabel);
   mediaBtn.appendChild(mediaBtnArrow);
-  mediaBtn.onclick = () => openConversationMediaModal(peerId, name);
+  mediaBtn.addEventListener('click', () => openConversationMediaModal(peerId, name));
   card.appendChild(mediaBtn);
 
   const shareChatBtn = document.createElement('button');
   shareChatBtn.type = 'button';
   shareChatBtn.className = 'wa-modal-btn';
   shareChatBtn.textContent = 'Share contact in conversation';
-  shareChatBtn.onclick = () => {
+  shareChatBtn.addEventListener('click', () => {
     closeOverlay();
     openShareContactPicker(peerId);
-  };
+  });
   card.appendChild(shareChatBtn);
 
   const contactDangerActions = document.createElement('div');
@@ -2650,17 +2650,17 @@ const persistPrivateNote = () => {
   blockBtn.type = 'button';
   blockBtn.className = 'wa-modal-btn danger';
   blockBtn.textContent = blocked ? 'Unblock' : 'Block';
-  blockBtn.onclick = () => {
+  blockBtn.addEventListener('click', () => {
     setContactBlocked(peerId, !blocked);
     closeOverlay();
-  };
+  });
   contactDangerActions.appendChild(blockBtn);
 
   const deleteBtn = document.createElement('button');
   deleteBtn.type = 'button';
   deleteBtn.className = 'wa-modal-btn danger';
   deleteBtn.textContent = 'Delete';
-  deleteBtn.onclick = async () => {
+  deleteBtn.addEventListener('click', async () => {
     const confirmed = await openConfirmDialog({
       title: 'Delete contact?',
       message: 'Delete this contact and permanently remove its conversation, messages, call history, and related local data from this device?',
@@ -2683,7 +2683,7 @@ const persistPrivateNote = () => {
       setToast(error && error.message ? error.message : 'Could not delete this contact.');
       setTimeout(() => setToast(''), 3000);
     }
-  };
+  });
   contactDangerActions.appendChild(deleteBtn);
   card.appendChild(contactDangerActions);
 
@@ -2691,10 +2691,10 @@ const persistPrivateNote = () => {
   clearBtn.type = 'button';
   clearBtn.className = 'wa-modal-btn danger';
   clearBtn.textContent = 'Clear conversation';
-  clearBtn.onclick = async () => {
+  clearBtn.addEventListener('click', async () => {
     closeOverlay();
     await clearConversation(peerId);
-  };
+  });
   card.appendChild(clearBtn);
 
   openOverlay(card, {
@@ -2726,7 +2726,7 @@ export function openShareContactPicker(sharedPeerId) {
   close.className = 'wa-modal-close';
   close.setAttribute('aria-label', 'Close');
   close.textContent = '✕';
-  close.onclick = closeOverlay;
+  close.addEventListener('click', closeOverlay);
   card.appendChild(close);
 
   const title = document.createElement('h3');
@@ -2757,10 +2757,10 @@ export function openShareContactPicker(sharedPeerId) {
       image.src = recipientAvatar;
       image.alt = '';
       image.referrerPolicy = 'no-referrer';
-      image.onerror = () => {
+      image.addEventListener('error', () => {
         image.remove();
         avatar.textContent = recipientName.trim().charAt(0).toUpperCase() || '?';
-      };
+      }, { once: true });
       avatar.appendChild(image);
     } else {
       avatar.textContent = recipientName.trim().charAt(0).toUpperCase() || '?';
@@ -2772,7 +2772,7 @@ export function openShareContactPicker(sharedPeerId) {
 
     button.appendChild(avatar);
     button.appendChild(name);
-    button.onclick = async () => {
+    button.addEventListener('click', async () => {
       closeOverlay();
       selectPeer(recipient.id);
       await actions.queueAndSendMessage('contact', {
@@ -2780,7 +2780,7 @@ export function openShareContactPicker(sharedPeerId) {
         contactName: sharedName,
         contactAvatar: sharedAvatar
       });
-    };
+    });
     card.appendChild(button);
   });
 
@@ -2788,7 +2788,7 @@ export function openShareContactPicker(sharedPeerId) {
   cancel.type = 'button';
   cancel.className = 'wa-modal-btn';
   cancel.textContent = 'Cancel';
-  cancel.onclick = closeOverlay;
+  cancel.addEventListener('click', closeOverlay);
   card.appendChild(cancel);
   openOverlay(card);
 }
@@ -2856,7 +2856,7 @@ export function openForwardMessagePicker(message) {
     button.type = 'button';
     button.className = 'wa-modal-btn';
     button.textContent = contact.nickname || ('Contact ' + contact.id.slice(0, 6));
-    button.onclick = async () => {
+    button.addEventListener('click', async () => {
       button.disabled = true;
       try {
         await forwardMessageToPeer(message, contact.id);
@@ -2865,7 +2865,7 @@ export function openForwardMessagePicker(message) {
         setToast(error && error.message ? error.message : 'Could not forward this message.');
         setTimeout(() => setToast(''), 3000);
       }
-    };
+    });
     card.appendChild(button);
   });
 
@@ -2873,7 +2873,7 @@ export function openForwardMessagePicker(message) {
   cancel.type = 'button';
   cancel.className = 'wa-modal-btn';
   cancel.textContent = 'Cancel';
-  cancel.onclick = closeOverlay;
+  cancel.addEventListener('click', closeOverlay);
   card.appendChild(cancel);
   openOverlay(card);
 }
