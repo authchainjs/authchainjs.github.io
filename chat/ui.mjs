@@ -6,6 +6,7 @@
  */
 
 import { WalletStore } from '../wallet-store.mjs'
+import { updateComposerPushHint } from './PushMessenger.mjs';
 import { setEmojiPopupOpen } from './emoji-picker.mjs';
 import { buildAudioPlayer, enterVideoFullscreen, openImageViewer, stopActiveRecording } from './media.mjs';
 import {
@@ -32,8 +33,6 @@ import {
   revokeAllObjectUrls,
   revokeObjectUrlForMessage,
   setAvatarContent,
-  setDynamicCssRule,
-  setSvgContent,
   setTickState,
   state,
   syncActivePeerMetaUI,
@@ -90,6 +89,9 @@ function appendMessageText(container, value) {
       } else {
         const link = document.createElement('a');
         link.className = 'wa-message-link';
+        link.style.color = 'var(--wa-accent-dark)';
+        link.style.textDecoration = 'underline';
+        link.style.overflowWrap = 'anywhere';
         link.href = parsed.href;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
@@ -124,7 +126,7 @@ export async function renderContactsSidebar() {
   const ownProfile = state.wallet && state.wallet.profile ? state.wallet.profile : {};
   const ownName = ownProfile.nickname || 'Your messages';
   const ownMatch = !query || 'your messages'.includes(query) ||
-    ownName.toLowerCase().includes(query) || ownId.toLowerCase().includes(query);
+    ownName.includes(query) || ownId.includes(query);
   if (ownId && ownMatch) {
     const selfBtn = document.createElement('button');
     selfBtn.type = 'button';
@@ -155,12 +157,12 @@ export async function renderContactsSidebar() {
     selfBody.appendChild(selfBottom);
     selfBtn.appendChild(selfAvatar);
     selfBtn.appendChild(selfBody);
-    selfBtn.addEventListener('click', () => selectPeer(ownId));
+    selfBtn.onclick = () => selectPeer(ownId);
     el.appendChild(selfBtn);
   }
   const contacts = (state.wallet.contacts || [])
     .filter(c => c.id !== ownId)
-    .filter(c => !query || (c.nickname || '').toLowerCase().includes(query) || c.id.toLowerCase().includes(query))
+    .filter(c => !query || (c.nickname || '').includes(query) || c.id.includes(query))
     .map((contact, index) => ({ contact, index }))
     .sort((a, b) => {
       const ap = a.contact.pinned === true ? 1 : 0;
@@ -184,7 +186,10 @@ export async function renderContactsSidebar() {
       return;
     }
     const empty = document.createElement('div');
-    empty.className = 'wa-sidebar-empty';
+    empty.style.padding = '28px 18px';
+    empty.style.textAlign = 'center';
+    empty.style.fontSize = '13px';
+    empty.style.color = '#667781';
     empty.textContent = query
       ? 'No conversations found.'
       : 'No conversations yet. Tap the new conversation icon above to get started.';
@@ -251,7 +256,7 @@ export async function renderContactsSidebar() {
         pinEl.className = 'wa-chat-pin';
         pinEl.title = 'Pinned conversation';
         pinEl.setAttribute('aria-label', 'Pinned conversation');
-        setSvgContent(pinEl, '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>');
+        pinEl.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>';
         metaBadges.appendChild(pinEl);
       }
       if (showUnread) {
@@ -267,7 +272,7 @@ export async function renderContactsSidebar() {
     body.appendChild(bottom);
     btn.appendChild(avatar);
     btn.appendChild(body);
-    btn.addEventListener('click', () => selectPeer(c.id));
+    btn.onclick = () => selectPeer(c.id);
     el.appendChild(btn);
   });
   notifyHostUnreadCount();
@@ -293,13 +298,9 @@ export function ensureJumpButton() {
   btn.type = 'button';
   btn.id = 'waJumpBtn';
   btn.className = 'wa-jump-btn';
+  btn.style.display = 'none';
   btn.setAttribute('aria-label', 'Jump to latest messages');
-  const arrowSpan = document.createElement('span');
-  arrowSpan.setAttribute('aria-hidden', 'true');
-  arrowSpan.textContent = '\u2193';
-  const countSpan = document.createElement('span');
-  countSpan.className = 'wa-jump-count';
-  btn.append(arrowSpan, countSpan);
+  btn.innerHTML = '<span aria-hidden="true">&#8595;</span><span class="wa-jump-count"></span>';
   btn.addEventListener('click', () => {
     const l = document.getElementById('messagesList');
     l.scrollTop = l.scrollHeight;
@@ -325,15 +326,12 @@ export function updateJumpButton() {
   const listEl = document.getElementById('messagesList');
   const near = isNearBottom(listEl);
   if (near) state.unreadBelow = 0;
-  btn.classList.toggle('is-visible', !near);
+  btn.style.display = near ? 'none' : 'flex';
   const count = btn.querySelector('.wa-jump-count');
-  count.classList.toggle('is-visible', state.unreadBelow > 0);
+  count.style.display = state.unreadBelow > 0 ? 'inline-flex' : 'none';
   count.textContent = state.unreadBelow > 99 ? '99+' : String(state.unreadBelow);
   const thread = listEl.parentElement;
-  setDynamicCssRule(
-    'jump-btn-bottom',
-    `#waJumpBtn { bottom: ${thread.offsetHeight - listEl.offsetTop - listEl.offsetHeight + 12}px; }`
-  );
+  btn.style.bottom = `${thread.offsetHeight - listEl.offsetTop - listEl.offsetHeight + 12}px`;
 }
 
 
@@ -435,11 +433,10 @@ function bindSelectionToolbar() {
     const row = Array.from(document.querySelectorAll('.wa-message-row[data-msg-id]')).find(item => item.dataset.msgId === message.msgId);
     if (row) {
       const rect = row.getBoundingClientRect();
-      picker.classList.add('is-floating');
-      setDynamicCssRule(
-        'selection-emoji-pos',
-        `#waSelectionEmojiPicker.is-floating { top: ${Math.max(8, rect.top - 54)}px; left: ${Math.max(8, Math.min(window.innerWidth - 258, rect.left + 12))}px; }`
-      );
+      picker.style.position = 'fixed';
+      picker.style.top = Math.max(8, rect.top - 54) + 'px';
+      picker.style.left = Math.max(8, Math.min(window.innerWidth - 258, rect.left + 12)) + 'px';
+      picker.style.right = 'auto';
     }
   });
   const picker = document.getElementById('waSelectionEmojiPicker');
@@ -631,8 +628,8 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     metaEl.textContent = 'Choose or start a conversation';
     metaEl.classList.remove('typing');
     setAvatarContent(avatarEl, '', 'AC');
-    avatarEl.classList.remove('wa-avatar-clickable');
-    avatarEl.classList.add('wa-avatar-static');
+    avatarEl.onclick = null;
+    avatarEl.style.cursor = 'default';
     listEl.textContent = '';
     state.renderedPeerId = null;
     renderedBubbles.clear();
@@ -643,16 +640,18 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
     h3.className = 'wa-empty-title';
     h3.textContent = 'No conversation open';
     const p = document.createElement('p');
-    p.className = 'wa-empty-thread-copy';
+    p.style.margin = '0 0 12px';
     p.textContent = 'Select a conversation from the list, including Your messages, or paste a contact ID to start chatting.';
     const startBtn = document.createElement('button');
     startBtn.type = 'button';
-    startBtn.className = 'btn btn-sm btn-primary wa-btn-accent';
+    startBtn.className = 'btn btn-sm btn-primary';
+    startBtn.style.background = 'var(--wa-accent-dark)';
+    startBtn.style.borderColor = 'var(--wa-accent-dark)';
     startBtn.textContent = 'New conversation';
-    startBtn.addEventListener('click', () => {
+    startBtn.onclick = () => {
       document.getElementById('chatWorkspace').setAttribute('data-mobile-view', 'list');
       actions.openNewConversationModal();
-    });
+    };
     empty.appendChild(h3);
     empty.appendChild(p);
     empty.appendChild(startBtn);
@@ -694,16 +693,8 @@ export async function renderThread({ preserveScrollOnPrepend = false } = {}) {
   titleEl.textContent = displayName;
   syncActivePeerMetaUI();
   setAvatarContent(avatarEl, selfConversation ? ownProfile.avatar : (contact && contact.avatar), displayName);
-  avatarEl.classList.remove('wa-avatar-static');
-  avatarEl.classList.add('wa-avatar-clickable');
-  if (avatarEl.dataset.bound !== 'true') {
-    avatarEl.dataset.bound = 'true';
-    avatarEl.addEventListener('click', () => {
-      if (avatarEl.classList.contains('wa-avatar-clickable')) {
-        actions.openContactInfo();
-      }
-    });
-  }
+  avatarEl.style.cursor = 'pointer';
+  avatarEl.onclick = () => actions.openContactInfo();
   syncCallButtons();
 
   if (!threadMsgs.length) {
@@ -747,6 +738,7 @@ const buildBubble = (m) => {
     if (m.direction === 'out' && m.kind !== 'call') {
       const tick = document.createElement('span');
       setTickState(tick, !!m.acked, !!m.read);
+      if (!m.acked && m.pushSent) tick.title = 'Sent as notification, waiting for delivery';
       meta.appendChild(tick);
     }
 
@@ -782,18 +774,14 @@ const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
       else if (dx > 18) {
         cancelPress();
         swiping = true;
-        setDynamicCssRule(
-          'swipe-row',
-          `#messagesList .wa-message-row[data-swipe-active="true"] { transform: translateX(${Math.min(dx, 88)}px); }`
-        );
-        messageRow.dataset.swipeActive = 'true';
+        messageRow.style.transform = 'translateX(' + Math.min(dx, 88) + 'px)';
       } else if (Math.abs(dx) > 12) cancelPress();
     });
     messageRow.addEventListener('pointerup', event => {
       cancelPress();
       if (swiping) {
         const dx = event.clientX - startX;
-        delete messageRow.dataset.swipeActive;
+        messageRow.style.transform = '';
         didSwipe = true;
         if (dx >= 56 && m.kind !== 'call') {
           const senderName = m.direction === 'out' ? 'You' : ((contact && contact.nickname) || ('Contact ' + String(m.peerId || '').slice(0, 6)));
@@ -822,8 +810,8 @@ const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
         swiping = false;
       }
     });
-    messageRow.addEventListener('pointerleave', () => { cancelPress(); if (swiping) delete messageRow.dataset.swipeActive; });
-    messageRow.addEventListener('pointercancel', () => { cancelPress(); delete messageRow.dataset.swipeActive; swiping = false; });
+    messageRow.addEventListener('pointerleave', () => { cancelPress(); if (swiping) messageRow.style.transform = ''; });
+    messageRow.addEventListener('pointercancel', () => { cancelPress(); messageRow.style.transform = ''; swiping = false; });
     messageRow.addEventListener('contextmenu', event => event.preventDefault());
     messageRow.addEventListener('click', event => {
       if (longPressed || didSwipe) {
@@ -925,15 +913,19 @@ const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
         videoWrap.className = 'wa-video-wrap';
 
         const video = document.createElement('video');
-        video.className = 'wa-video-msg';
         video.controls = false;
         video.src = safeVideoUrl;
+        video.style.maxWidth = '100%';
+        video.style.maxHeight = '260px';
+        video.style.borderRadius = '0';
+        video.style.display = 'block';
+        video.style.cursor = 'pointer';
         video.setAttribute('aria-label', 'Open video in fullscreen');
 
         const playOverlay = document.createElement('span');
         playOverlay.className = 'wa-video-play-overlay';
         playOverlay.setAttribute('aria-hidden', 'true');
-        setSvgContent(playOverlay, '<svg viewBox="0 0 64 64" focusable="false"><circle cx="32" cy="32" r="29"></circle><path d="M26 19.5 45 32 26 44.5z"></path></svg>');
+        playOverlay.innerHTML = '<svg viewBox="0 0 64 64" focusable="false"><circle cx="32" cy="32" r="29"></circle><path d="M26 19.5 45 32 26 44.5z"></path></svg>';
         videoWrap.appendChild(playOverlay);
 
         video.addEventListener('click', async event => {
@@ -1005,7 +997,7 @@ const onFullscreenChange = () => {
       card.className = 'wa-call-history-card';
       const icon = document.createElement('span');
       icon.className = `wa-call-history-icon ${isWarning ? 'missed' : ''}`;
-      setSvgContent(icon, isVideoCall ? VIDEO_CALL_ICON_SVG : AUDIO_CALL_ICON_SVG);
+      icon.innerHTML = isVideoCall ? VIDEO_CALL_ICON_SVG : AUDIO_CALL_ICON_SVG;
 
       const content = document.createElement('div');
       content.className = 'wa-call-history-content';
@@ -1045,12 +1037,12 @@ const onFullscreenChange = () => {
       callbackBtn.title = isVideoCall ? 'Call back with video' : 'Call back';
       callbackBtn.setAttribute('aria-label', callbackBtn.title);
       callbackBtn.disabled = callsDisabled;
-      setSvgContent(callbackBtn, isVideoCall ? VIDEO_CALL_ICON_SVG : AUDIO_CALL_ICON_SVG);
-      callbackBtn.addEventListener('click', (e) => {
+      callbackBtn.innerHTML = isVideoCall ? VIDEO_CALL_ICON_SVG : AUDIO_CALL_ICON_SVG;
+      callbackBtn.onclick = (e) => {
         e.stopPropagation();
         if (callbackBtn.disabled) return;
         actions.startVoiceCall(renderPeerSnapshot, isVideoCall ? 'video' : 'audio').catch(() => {});
-      });
+      };
 
       card.appendChild(icon);
       card.appendChild(content);
@@ -1092,17 +1084,17 @@ const onFullscreenChange = () => {
       const chatAction = document.createElement('button');
       chatAction.type = 'button';
       chatAction.textContent = 'Chat';
-      chatAction.addEventListener('click', event => {
+      chatAction.onclick = event => {
         event.stopPropagation();
         actions.openSharedContact(m.contactId, m.contactName, m.contactAvatar, false);
-      });
+      };
       const callAction = document.createElement('button');
       callAction.type = 'button';
       callAction.textContent = 'Call';
-      callAction.addEventListener('click', event => {
+      callAction.onclick = event => {
         event.stopPropagation();
         actions.openSharedContact(m.contactId, m.contactName, m.contactAvatar, true);
-      });
+      };
       actionsEl.appendChild(chatAction);
       actionsEl.appendChild(callAction);
       contactCard.appendChild(actionsEl);
@@ -1183,7 +1175,7 @@ const onFullscreenChange = () => {
         const downloadIcon = document.createElement('span');
         downloadIcon.className = 'wa-document-download';
         downloadIcon.setAttribute('aria-hidden', 'true');
-        setSvgContent(downloadIcon, '<svg viewBox="0 0 24 24" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5M12 15V3"></path></svg>');
+        downloadIcon.innerHTML = '<svg viewBox="0 0 24 24" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5M12 15V3"></path></svg>';
 
         fileInfo.append(fileName, fileDetails);
         fileCard.append(fileIcon, fileInfo, downloadIcon);
@@ -1257,11 +1249,11 @@ const onFullscreenChange = () => {
       loadMoreBtn.type = 'button';
       loadMoreBtn.className = 'wa-load-more-btn';
       loadMoreBtn.textContent = 'Load earlier messages';
-      loadMoreBtn.addEventListener('click', async () => {
+      loadMoreBtn.onclick = async () => {
         loadMoreBtn.disabled = true;
         loadMoreBtn.textContent = 'Loading...';
         await loadOlderMessages(state.activePeerId);
-      });
+      };
       loadMoreWrap.appendChild(loadMoreBtn);
       listEl.prepend(loadMoreWrap);
     } else {
@@ -1409,6 +1401,8 @@ export function leaveActiveConversation() {
  */
 export function selectPeer(id) {
   if (!WalletStore.isValidPeerKey(id)) return;
+  // The hint depends on the new active conversation, so it runs after this function finishes.
+  setTimeout(() => { updateComposerPushHint('text').catch(() => {}); }, 0);
   const nextPeerId = id;
   if (state.activePeerId && state.activePeerId !== nextPeerId) {
     stopActiveRecording({ discard: true });

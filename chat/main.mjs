@@ -6,6 +6,7 @@
  */
 
 import { WalletStore } from '../wallet-store.mjs'
+import { wirePushComposerHint, setPushBlocked, pushBootstrap, drainPushInbox } from './PushMessenger.mjs';
 
 import { AuthChainClient, setTurnCredentialStore } from '../sdk/authchain.mjs'
 
@@ -501,9 +502,9 @@ async function lockMessengerSession({ clearStoredSession = false } = {}) {
   document.getElementById('unlockGate').classList.remove('hidden');
 }
 
-document.getElementById('btnLockChat').addEventListener('click', async () => {
+document.getElementById('btnLockChat').onclick = async () => {
   await lockMessengerSession({ clearStoredSession: true });
-});
+};
 
 document.getElementById('selfStatusLine').addEventListener('click', () => {
   if (state.sessionSupersededByOtherTab) {
@@ -520,6 +521,7 @@ let sessionReconcilePromise = null;
 
  */
 async function reconcileMessengerSession() {
+  pushBootstrap().catch(() => {});
   if (!sessionSyncReady) return;
   if (sessionReconcilePromise) return sessionReconcilePromise;
 
@@ -607,7 +609,7 @@ if (syncChannel) {
   });
 }
 
-document.getElementById('btnPresenceToggle').addEventListener('click', () => {
+document.getElementById('btnPresenceToggle').onclick = () => {
   const nextVisible = !(state.wallet.settings && state.wallet.settings.announcePresence);
   state.wallet.settings.announcePresence = nextVisible;
   state.wallet.settings.hidePresence = !nextVisible;
@@ -618,7 +620,7 @@ document.getElementById('btnPresenceToggle').addEventListener('click', () => {
   }
   setToast(nextVisible ? 'Online status visible' : 'Stealth mode (invisible)');
   setTimeout(() => setToast(''), 2000);
-});
+};
 
 /**
  * Refresh messenger state when the document returns to the foreground.
@@ -696,13 +698,13 @@ window.addEventListener('storage', async (ev) => {
 wireCallControls();
 wireMediaAndRecorderHandlers();
 
-document.getElementById('btnToggleNewChat').addEventListener('click', () => {
+document.getElementById('btnToggleNewChat').onclick = () => {
   openNewConversationModal();
-});
+};
 
-document.getElementById('btnCancelReply').addEventListener('click', () => {
+document.getElementById('btnCancelReply').onclick = () => {
   clearReplyTo();
-});
+};
 
 document.getElementById('contactFilterInput').addEventListener('input', (e) => {
   state.filterQuery = e.target.value || '';
@@ -744,11 +746,11 @@ document.getElementById('btnCloseMessageSearch').addEventListener('click', () =>
   document.getElementById('messageSearchStatus').textContent = '';
 });
 
-document.getElementById('btnBackToList').addEventListener('click', () => {
+document.getElementById('btnBackToList').onclick = () => {
   leaveActiveConversation();
-});
+};
 
-document.getElementById('btnAcceptAdd').addEventListener('click', async () => {
+document.getElementById('btnAcceptAdd').onclick = async () => {
   if (!state.pendingIncomingCall) return;
   const c = state.pendingIncomingCall;
   state.pendingIncomingCall = null;
@@ -765,9 +767,9 @@ document.getElementById('btnAcceptAdd').addEventListener('click', async () => {
     scheduleReconnect(true);
   }
   selectPeer(c.id);
-});
+};
 
-document.getElementById('btnRejectBlock').addEventListener('click', () => {
+document.getElementById('btnRejectBlock').onclick = () => {
   if (!state.pendingIncomingCall) return;
   const c = state.pendingIncomingCall;
   state.pendingIncomingCall = null;
@@ -778,11 +780,12 @@ document.getElementById('btnRejectBlock').addEventListener('click', () => {
   if (idx >= 0) state.wallet.contacts[idx] = { ...state.wallet.contacts[idx], ...entry };
   else state.wallet.contacts.push(entry);
   WalletStore.saveWallet(state.wallet);
+  setPushBlocked(c.id, true).catch(() => {});
   if (state.client && state.client.isConnected()) {
     state.client.rejectCall(c.id, 'blocked');
   }
   renderContactsSidebar();
-});
+};
 
 document.getElementById('emojiPickerPopup').addEventListener('click', (e) => {
   e.stopPropagation();
@@ -825,7 +828,7 @@ document.getElementById('msgInput').addEventListener('blur', () => {
   stopLocalTyping();
 });
 
-document.getElementById('btnSendText').addEventListener('click', async () => {
+document.getElementById('btnSendText').onclick = async () => {
   const input = document.getElementById('msgInput');
   const text = input.value.trim();
   if (!text) return;
@@ -835,7 +838,25 @@ document.getElementById('btnSendText').addEventListener('click', async () => {
   syncComposerActionButtons();
   setEmojiPopupOpen(false);
   await queueAndSendMessage('text', { text });
-});
+};
+
+wirePushComposerHint();
+
+// Messages from the Service Worker: new inbox entries to drain, and a notification click that opens a contact.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    const data = event.data || {};
+    if (data.type === 'push-inbox-updated') {
+      drainPushInbox().then((count) => {
+        if (!count) return;
+        renderContactsSidebar();
+        if (state.activePeerId) renderThread();
+      }).catch(() => {});
+    } else if (data.type === 'push-open-contact' && WalletStore.isValidPeerKey(data.contactId)) {
+      selectPeer(data.contactId);
+    }
+  });
+}
 
 document.getElementById('msgInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {

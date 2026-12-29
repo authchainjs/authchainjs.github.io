@@ -62,6 +62,10 @@ import {
   stopLocalTyping
 } from './storage.mjs';
 import { renderContactsSidebar, renderThread, selectPeer, updateJumpButton } from './ui.mjs';
+import {
+  sendPushForMessage, markPushSent, updateComposerPushHint,
+  sendPushSetup, sendPendingPushAcks, handlePushSetupMessage
+} from './PushMessenger.mjs';
 
 /**
  * Normalize an untrusted reply-to object into the safe message payload shape.
@@ -550,6 +554,14 @@ export async function queueAndSendMessage(kind, payloadFields) {
     updateJumpButton();
   }
 
+  if (kind !== 'text') updateComposerPushHint('media');
+  // Contact not connected over P2P: try a text push. The outbox keeps the message until the ACK.
+  if (outboxRecord && kind === 'text' && !(state.client && state.client.isPeerOpen(state.activePeerId))) {
+    sendPushForMessage(state.activePeerId, { msgId, createdAt, kind, text: safeText, envelope: outboxRecord.envelope })
+      .then(result => (result && result.sent ? markPushSent(msgRecord).then(() => renderThread()) : null))
+      .catch(() => {});
+  }
+
   if (state.client && state.client.isPeerOpen(state.activePeerId)) {
     await flushOutboxForPeer(state.activePeerId);
   } else if (state.client && state.client.isConnected()) {
@@ -836,12 +848,10 @@ export async function syncContactsPresence() {
 export async function connectSignalingClient() {
   if (!state.client || !state.keyBundle || !state.wallet.identity || state.isManuallyLocked || state.sessionSupersededByOtherTab) return false;
   await state.client.connect({
-    x: state.wallet.identity.x,
-    y: state.wallet.identity.y,
+    id: state.wallet.identity.id,
     privateKey: state.keyBundle.signingKey,
     announcePresence: Boolean(state.wallet.settings && state.wallet.settings.announcePresence)
   });
-  await WalletStore.confirmConnectedBackbone(state.activeNodeUrl).catch(() => {});
   state.reconnectAttempt = 0;
   state.isReconnecting = false;
   syncSelfStatusUI();
@@ -915,21 +925,16 @@ export function scheduleReconnect(immediate = false) {
       }
       state.reconnectAttempt = Math.min(state.reconnectAttempt + 1, 4);
       try {
-        const candidates = await WalletStore.getBackboneCandidates({
+        const nextUrl = await WalletStore.resolveNodeUrl({
+          verifyActive: true,
           excludeUrl: state.reconnectAttempt >= 2 ? state.activeNodeUrl : ''
         });
         if (seq !== nodeSwitchSeq || state.isManuallyLocked || !state.keyBundle || state.sessionSupersededByOtherTab) {
           return;
         }
-        for (const nextUrl of candidates) {
-          if (seq !== nodeSwitchSeq || state.isManuallyLocked || !state.keyBundle || state.sessionSupersededByOtherTab) {
-            return;
-          }
-          if (!nextUrl || nextUrl === state.activeNodeUrl) continue;
-          try {
-            await switchActiveNode(nextUrl, { reconnectOnFail: false });
-            return;
-          } catch (_) {}
+        if (nextUrl && nextUrl !== state.activeNodeUrl) {
+          await switchActiveNode(nextUrl).catch(() => {});
+          return;
         }
       } catch (_) {}
       scheduleReconnect(false);
@@ -940,9 +945,8 @@ export function scheduleReconnect(immediate = false) {
 /**
  * Switch the messenger signaling client directly to the supplied backend URL (or disconnect when empty).
  * @param {string} rawNodeUrl - Target backend base URL, or empty string to disconnect.
- * @param {object} [options] - Optional switching behavior.
  */
-export async function switchActiveNode(rawNodeUrl, { reconnectOnFail = true } = {}) {
+export async function switchActiveNode(rawNodeUrl) {
   const seq = ++nodeSwitchSeq;
   const targetUrl = rawNodeUrl ? WalletStore.sanitizeNodeUrl(rawNodeUrl) : '';
   if (rawNodeUrl && !targetUrl) {
@@ -979,7 +983,7 @@ export async function switchActiveNode(rawNodeUrl, { reconnectOnFail = true } = 
   try {
     await connectSignalingClient();
   } catch (error) {
-    if (reconnectOnFail && seq === nodeSwitchSeq && state.activeNodeUrl === targetUrl) {
+    if (seq === nodeSwitchSeq && state.activeNodeUrl === targetUrl) {
       scheduleReconnect(false);
     }
     throw error;
@@ -1022,39 +1026,27 @@ export async function enterMessengerWithBundle(bundle) {
     state.client = null;
   }
 
-  const preferredNode = (typeof WalletStore.getActiveNodeUrl === 'function' && WalletStore.getActiveNodeUrl()) || '';
-  let candidates = [];
+  let resolvedNodeUrl = '';
   try {
-    candidates = await WalletStore.getBackboneCandidates({ preferredUrl: preferredNode });
-  } catch (_) {}
-  if (!candidates.length) {
-    candidates = [WalletStore.DEFAULT_BACKBONE_URL];
+    resolvedNodeUrl = await WalletStore.resolveNodeUrl();
+  } catch (_) {
+    resolvedNodeUrl = (typeof WalletStore.getActiveNodeUrl === 'function' && WalletStore.getActiveNodeUrl()) || WalletStore.DEFAULT_BACKBONE_URL;
   }
 
   if (enterSeq === nodeSwitchSeq && state.keyBundle && !state.isManuallyLocked && !state.sessionSupersededByOtherTab) {
-    let connected = false;
-    for (const candidateUrl of candidates) {
-      if (enterSeq !== nodeSwitchSeq || !state.keyBundle || state.isManuallyLocked || state.sessionSupersededByOtherTab) {
-        break;
-      }
-      if (state.client) {
-        try { state.client.disconnect(); } catch (_) {}
-        state.client = null;
-      }
-      state.activeNodeUrl = candidateUrl;
-      state.client = createSignalingClient(state.activeNodeUrl);
-      syncSelfStatusUI();
-      syncCallButtons();
-      try {
-        await connectSignalingClient();
-        prefetchContactPublicKeys();
-        connected = true;
-        break;
-      } catch (_) {}
-    }
+    state.activeNodeUrl = resolvedNodeUrl;
+    prefetchContactPublicKeys();
 
-    if (!connected && enterSeq === nodeSwitchSeq && state.keyBundle && !state.isManuallyLocked && !state.sessionSupersededByOtherTab) {
-      scheduleReconnect(false);
+    state.client = createSignalingClient(state.activeNodeUrl);
+
+    syncSelfStatusUI();
+    syncCallButtons();
+    try {
+      await connectSignalingClient();
+    } catch (_) {
+      if (enterSeq === nodeSwitchSeq) {
+        scheduleReconnect(false);
+      }
     }
   }
 
@@ -1200,6 +1192,9 @@ function createSignalingClient(nodeUrl) {
       }
       flushPendingReadReceipts(normPeer);
       flushOutboxForPeer(peerId).catch(() => {});
+      sendPushSetup(normPeer).catch(() => {});
+      sendPendingPushAcks(normPeer).catch(() => {});
+      if (state.activePeerId === normPeer) updateComposerPushHint('text').catch(() => {});
       buildOwnProfilePayload()
         .then(ownProfile => {
           if (ownProfile.profileText && state.client && state.client.isPeerOpen(peerId)) {
@@ -1479,6 +1474,10 @@ function createSignalingClient(nodeUrl) {
         return;
       }
 
+      if (msg.type === 'push-setup' || msg.type === 'push-setup-ack') {
+        handlePushSetupMessage(normPeer, msg).catch(() => {});
+        return;
+      }
       if (msg.type === 'e2ee-msg' && msg.envelope && typeof msg.msgId === 'string' && msg.msgId.length > 0 && msg.msgId.length <= 128) {
         const scopedMsgId = `in_${normPeer}_${msg.msgId}`;
         if (await isDuplicateInbound(normPeer, scopedMsgId, msg.msgId)) return;

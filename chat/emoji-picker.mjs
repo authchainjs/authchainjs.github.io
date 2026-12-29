@@ -7,7 +7,6 @@
 
 import {
   getActiveLocalStorage,
-  setDynamicCssRule,
   setToast,
   state,
   syncComposerActionButtons
@@ -269,26 +268,13 @@ function openSkinTonePopup(baseCh, anchorEl) {
     renderEmojiPopup();
   };
 
-  let currentMontValue = '';
-  padBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const defaultValue = info.sameTemplate ? baseCh : fillTemplate(info.template, tones.map(() => -1));
-    commit(defaultValue);
-  });
-  montBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (!montBtn.disabled && currentMontValue) {
-      commit(currentMontValue);
-    }
-  });
-
   /**
    * Render the available skin-tone choices and update the selector's preview buttons.
    * @returns {void}
    */
   const render = () => {
     rows.forEach((row, k) => {
-      row.textContent = '';
+      row.innerHTML = '';
       const base = slotBase(info.template, k);
       for (let t = 0; t < 5; t++) {
         const b = document.createElement('button');
@@ -296,11 +282,11 @@ function openSkinTonePopup(baseCh, anchorEl) {
         b.className = 'wa-skin-tone' + (tones[k] === t ? ' selected' : '');
         b.textContent = base + SKIN_TONE_MODS[t];
         b.setAttribute('aria-label', `Tone ${t + 1}`);
-        b.addEventListener('click', (e) => {
+        b.onclick = (e) => {
           e.stopPropagation();
           tones[k] = t;
           render();
-        });
+        };
         row.appendChild(b);
       }
     });
@@ -308,20 +294,27 @@ function openSkinTonePopup(baseCh, anchorEl) {
     const complete = tones.every(t => t !== -1) && SUPPORTED_EMOJI.has(valueFor(info, tones));
     const defaultValue = info.sameTemplate ? baseCh : fillTemplate(info.template, tones.map(() => -1));
     padBtn.textContent = defaultValue;
+    padBtn.onclick = (e) => {
+      e.stopPropagation();
+      commit(defaultValue);
+    };
 
-    montBtn.textContent = '';
+    montBtn.innerHTML = '';
     if (complete) {
       const value = valueFor(info, tones);
-      currentMontValue = value;
       montBtn.textContent = value;
+      montBtn.onclick = (e) => {
+        e.stopPropagation();
+        commit(value);
+      };
     } else {
-      currentMontValue = '';
       for (let k = 0; k < info.slots; k++) {
         const span = document.createElement('span');
         span.textContent = slotBase(info.template, k) + toneChar(tones[k]);
         if (tones[k] === -1) span.className = 'wa-skin-ghost';
         montBtn.appendChild(span);
       }
+      montBtn.onclick = null;
     }
     montBtn.disabled = !complete;
   };
@@ -336,7 +329,8 @@ function openSkinTonePopup(baseCh, anchorEl) {
   const left = Math.max(8, Math.min(window.innerWidth - w - 8, rect.left + rect.width / 2 - w / 2));
   let top = rect.top - h - 8;
   if (top < 8) top = rect.bottom + 8;
-  setDynamicCssRule('skin-bar-pos', `#waSkinBar { left: ${left}px; top: ${top}px; }`);
+  bar.style.left = `${left}px`;
+  bar.style.top = `${top}px`;
 }
 
 /**
@@ -384,12 +378,12 @@ export function renderEmojiPopup() {
     btn.textContent = cat.icon;
     btn.title = cat.label;
     btn.setAttribute('aria-label', cat.label);
-    btn.addEventListener('click', (e) => {
+    btn.onclick = (e) => {
       if (e) e.stopPropagation();
       document.getElementById('emojiSearchInput').value = '';
       state.activeEmojiCat = cat.id;
       renderEmojiPopup();
-    });
+    };
     tabsEl.appendChild(btn);
   });
 
@@ -433,14 +427,14 @@ export function renderEmojiPopup() {
           cell.addEventListener(ev, () => { clearTimeout(pressTimer); pressTimer = null; });
         });
       }
-      cell.addEventListener('click', (e) => {
+      cell.onclick = (e) => {
         if (longPressed) {
           longPressed = false;
           if (e) e.preventDefault();
           return;
         }
         insertEmojiIntoComposer(shown);
-      });
+      };
       grid.appendChild(cell);
     });
     bodyEl.appendChild(grid);
@@ -460,7 +454,10 @@ export function renderEmojiPopup() {
       appendSection('Search results', matches);
     } else {
       const none = document.createElement('div');
-      none.className = 'wa-emoji-empty';
+      none.style.padding = '24px 8px';
+      none.style.textAlign = 'center';
+      none.style.fontSize = '13px';
+      none.style.color = '#667781';
       none.textContent = 'No emoji found.';
       bodyEl.appendChild(none);
     }
@@ -501,9 +498,8 @@ export function setEmojiPopupOpen(open) {
  */
 export function autoSizeComposer() {
   const textarea = document.getElementById('msgInput');
-  setDynamicCssRule('composer-height', '#msgInput { height: auto; }');
-  const nextHeight = Math.min(textarea.scrollHeight, 116);
-  setDynamicCssRule('composer-height', `#msgInput { height: ${nextHeight}px; }`);
+  textarea.style.height = 'auto';
+  textarea.style.height = `${Math.min(textarea.scrollHeight, 116)}px`;
 }
 
 /**

@@ -5,9 +5,10 @@
  * @copyright Copyright (c) 2026 Lauro Moraes - [https://github.com/subversivo58]
  */
 import { AuthChainClient } from './sdk/authchain.mjs'
+import MISH from './js/AwesomeIndexedDB.mjs'
 const WalletStore = (function () {
     // Default bootstrap node for the AuthChainJS network.
-    const DEFAULT_BACKBONE_URL = 'https://97s4dzv5yo59-production-t3m1ce63.us-central1.suga.run'
+    const DEFAULT_BACKBONE_URL = 'https://dptrulazr7rr-production-t3m1ce63.us-central1.suga.run'
     const WALLET_KEY = 'authchain_wallet_v1'
     const TURN_CREDENTIALS_PREFIX = 'authchain_turn_credentials_v1:'
     const TURN_EXPIRY_BUFFER_MS = 60 * 1000
@@ -16,7 +17,7 @@ const WalletStore = (function () {
     const DB_VERSION = 1
     const SESSION_KEY_ID = 'active_session'
     const SESSION_TTL_MS = 12 * 60 * 60 * 1000
-    // Passphrase and key-record rules. These must match the constants in sdk/authchain.mjs.
+    // Passphrase and key-record rules. These must match the constants in sdk/authchain.js.
     const PASSPHRASE_MIN_LENGTH = 6
     const PASSPHRASE_MAX_LENGTH = 256
     const PBKDF2_MIN_ITERATIONS = 300000
@@ -44,7 +45,9 @@ function broadcastSessionState(type, identityId) {
     }
     let customLocalStorage = null
     let customIndexedDB = null
-    let cachedDbPromise = null
+    let messengerDb = null
+    let messengerConnection = null
+    let messengerConnecting = null
     let activeNodeUrl = ''
     let lastNodeEventTs = 0
     let lastNodeEventTabId = ''
@@ -157,10 +160,7 @@ function broadcastSessionState(type, identityId) {
         }
         if (backends && backends.indexedDB && backends.indexedDB !== customIndexedDB) {
             customIndexedDB = backends.indexedDB
-            if (cachedDbPromise) {
-                cachedDbPromise.then(db => { try { db.close() } catch (_) {} }).catch(() => {})
-                cachedDbPromise = null
-            }
+            closeMessengerDb('storage-backend-changed')
         }
     }
 
@@ -205,23 +205,11 @@ function broadcastSessionState(type, identityId) {
         const idb = getIndexedDbApi()
         if (!idb) return
 
-        const pendingDb = cachedDbPromise
-        cachedDbPromise = null
-        if (pendingDb) {
-            try {
-                const db = await pendingDb
-                db.close()
-            } catch (_) {}
-        }
-
-        await new Promise((resolve, reject) => {
-            const request = idb.deleteDatabase(DB_NAME)
-            request.addEventListener('success', () => resolve())
-            request.addEventListener('error', () => reject(request.error || new Error('Could not delete wallet storage.')))
-            request.addEventListener('blocked', () => reject(new Error('Wallet database deletion is blocked by another open connection.')))
-        })
+        closeMessengerDb('clear-storage')
+        await getMessengerDb().erase()
     }
 
+    const HEX_ID_RE = /^[0-9a-f]{64}$/i
     const B64U_COORD_RE = /^[A-Za-z0-9_-]{42,46}$/
     const B64U_TOKEN_RE = /^[A-Za-z0-9_-]{12,16384}$/
     const PLUGIN_ID_RE = /^[A-Za-z0-9._-]{1,80}$/
@@ -241,13 +229,22 @@ function broadcastSessionState(type, identityId) {
 
     /**
      * Normalize untrusted text for storage and display by removing unsupported control characters and limiting its length.
-     * @param {*} val - Input value to normalize.
+          * @param {*} val - Input value to normalize.
      * @param {number} [maxLen=256] - Maximum output length.
      * @returns {string} Sanitized plain text.
-     */
+*/
     function cleanText(val, maxLen = 256) {
         if (typeof val !== 'string') return ''
         return val.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, maxLen)
+    }
+
+    /**
+     * Validate an AuthChain identity identifier in hexadecimal form.
+          * @param {*} id - Candidate identity identifier.
+     * @returns {boolean} True when the value matches the supported hexadecimal identity format.
+*/
+    function isValidPeerKey(id) {
+        return typeof id === 'string' && HEX_ID_RE.test(id.trim())
     }
 
     /**
@@ -623,16 +620,14 @@ function broadcastSessionState(type, identityId) {
      */
     function normalizeIdentity(rawId) {
         if (!rawId || typeof rawId !== 'object' || Array.isArray(rawId)) return null
+        const id = typeof rawId.id === 'string' ? rawId.id.trim() : ''
+        const block = Number(rawId.block)
         const x = typeof rawId.x === 'string' ? rawId.x.trim() : ''
         const y = typeof rawId.y === 'string' ? rawId.y.trim() : ''
-        const block = Number(rawId.block)
-        if (!PEER_COORD_RE.test(x) || !PEER_COORD_RE.test(y)) return null
+        if (!HEX_ID_RE.test(id)) return null
         if (!Number.isInteger(block) || block < 0) return null
-        const canonicalId = `${x}.${y}`
-        const id = typeof rawId.id === 'string' ? rawId.id.trim() : ''
-        if (!isValidPeerKey(canonicalId)) return null
-        if (id && id !== canonicalId) return null
-        return { id: canonicalId, block, x, y }
+        if (!B64U_COORD_RE.test(x) || !B64U_COORD_RE.test(y)) return null
+        return { id, block, x, y }
     }
 
     /**
@@ -670,13 +665,10 @@ function broadcastSessionState(type, identityId) {
         for (const item of rawContacts) {
             if (!item || typeof item !== 'object' || Array.isArray(item)) continue
             const id = typeof item.id === 'string' ? item.id.trim() : ''
-            if (!isValidPeerKey(id) || seen.has(id)) continue
+            if (!HEX_ID_RE.test(id) || seen.has(id)) continue
             seen.add(id)
-            const [coordX, coordY] = id.split('.')
-            const rawX = typeof item.x === 'string' ? item.x.trim() : ''
-            const rawY = typeof item.y === 'string' ? item.y.trim() : ''
-            const x = PEER_COORD_RE.test(rawX) && rawX === coordX ? rawX : coordX
-            const y = PEER_COORD_RE.test(rawY) && rawY === coordY ? rawY : coordY
+            const x = B64U_COORD_RE.test(String(item.x || '')) ? String(item.x) : ''
+            const y = B64U_COORD_RE.test(String(item.y || '')) ? String(item.y) : ''
             const status = item.status === 'blocked' ? 'blocked' : 'accepted'
             const rawLinks = item.links && typeof item.links === 'object' && !Array.isArray(item.links) ? item.links : {}
             const pinned = item.pinned === true
@@ -939,7 +931,7 @@ function broadcastSessionState(type, identityId) {
     /**
      * Load unexpired Cloudflare TURN credentials for the specified wallet identity.
      * Stored in the existing IndexedDB session store under a dedicated key prefix so no schema upgrade is required.
-     * @param {string} identityId - Canonical `x.y` wallet identity ID.
+     * @param {string} identityId - Hex wallet identity ID.
      * @returns {Promise<object|null>} Cached TURN credential record, or null when absent, invalid, or within the expiry buffer.
      */
     async function loadTurnCredentials(identityId) {
@@ -970,7 +962,7 @@ function broadcastSessionState(type, identityId) {
 
     /**
      * Save temporary TURN credentials in the existing IndexedDB session store separately from wallet backups.
-     * @param {string} identityId - Canonical `x.y` wallet identity ID.
+     * @param {string} identityId - Hex wallet identity ID.
      * @param {object} record - Credential payload containing expiresAt and iceServers.
      * @returns {Promise<boolean>} True when persisted successfully, false otherwise.
      */
@@ -1097,10 +1089,11 @@ function broadcastSessionState(type, identityId) {
      * Existing URLs are preserved without duplication; concurrent calls for the same URL share one request.
      * @param {string} rawNodeUrl - Connected backbone base URL.
      * @param {object} [options] - Optional discovery parameters.
-     * @param {string} [options.nodeId] - Optional node identifier for the connected backbone.
+     * @param {object|null} [options.health] - Optional `/health` payload from the connected node.
+     * @param {number} [options.timeoutMs=8000] - Request timeout for `/api/peers`.
      * @returns {Promise<{sourceUrl: string, added: number, total: number}>} Sync summary.
      */
-    function syncBackbonesFromNode(rawNodeUrl, { nodeId = '', health = null } = {}) {
+    function syncBackbonesFromNode(rawNodeUrl, { health = null, timeoutMs = 8000 } = {}) {
         const sourceUrl = sanitizeNodeUrl(rawNodeUrl)
         if (!sourceUrl) {
             return Promise.reject(new Error('Invalid AuthChainJS backbone URL.'))
@@ -1111,14 +1104,28 @@ function broadcastSessionState(type, identityId) {
         }
 
         const syncPromise = (async () => {
-            const resolvedNodeId = String(nodeId || (health && health.nodeId) || sourceUrl).trim() || sourceUrl
-            await saveBackbone({
-                nodeId: resolvedNodeId,
-                url: sourceUrl,
-                lastSeenAt: Date.now()
-            })
+            if (health && health.ready) {
+                await saveBackbone({
+                    nodeId: String(health.nodeId || sourceUrl),
+                    url: sourceUrl,
+                    lastSeenAt: Date.now()
+                })
+            }
 
-            const response = await fetch(`${sourceUrl}/api/peers`)
+            const controller = timeoutMs > 0 && typeof AbortController !== 'undefined'
+                ? new AbortController()
+                : null
+            const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
+            let response
+            try {
+                response = await fetch(
+                    `${sourceUrl}/api/peers`,
+                    controller ? { signal: controller.signal } : undefined
+                )
+            } finally {
+                if (timer) clearTimeout(timer)
+            }
+
             if (!response.ok) {
                 throw new Error(`Could not retrieve the peer list (HTTP ${response.status}).`)
             }
@@ -1160,88 +1167,59 @@ function broadcastSessionState(type, identityId) {
         return syncPromise
     }
 
-    /**
-     * Build ordered backbone candidates from IndexedDB without performing `/health` pre-checks.
-     * - Empty IndexedDB store -> `[DEFAULT_BACKBONE_URL]`
-     * - Exactly 1 stored backbone -> that backbone first (default appended as fallback)
-     * - Multiple stored backbones -> one randomly selected first, remaining candidates after
-     * @param {string|object} [preferredOrOptions=''] - Optional preferred URL string or options object.
-     * @returns {Promise<string[]>} Ordered candidate backbone URLs.
-     */
-    async function getBackboneCandidates(preferredOrOptions = '') {
-        const options = (preferredOrOptions && typeof preferredOrOptions === 'object')
-            ? preferredOrOptions
-            : { preferredUrl: preferredOrOptions }
-        const cleanPreferred = options.preferredUrl ? sanitizeNodeUrl(options.preferredUrl) : ''
-        const cleanExclude = options.excludeUrl ? sanitizeNodeUrl(options.excludeUrl) : ''
-        const defaultUrl = sanitizeNodeUrl(DEFAULT_BACKBONE_URL)
-        const storedBackbones = await listBackbones().catch(() => [])
-        const storedUrls = storedBackbones.map(record => record.url).filter(Boolean)
-
-        const candidates = []
-        const addCandidate = (url) => {
-            const clean = sanitizeNodeUrl(url)
-            if (clean && !candidates.includes(clean)) candidates.push(clean)
-        }
-
-        if (cleanPreferred && cleanPreferred !== cleanExclude) {
-            addCandidate(cleanPreferred)
-        }
-
-        if (storedUrls.length === 0) {
-            if (defaultUrl && defaultUrl !== cleanExclude) {
-                addCandidate(defaultUrl)
-            }
-        } else if (storedUrls.length === 1) {
-            if (storedUrls[0] !== cleanExclude) {
-                addCandidate(storedUrls[0])
-            }
-            if (defaultUrl && defaultUrl !== cleanExclude) {
-                addCandidate(defaultUrl)
-            }
-        } else {
-            const shuffled = shuffleArray(storedUrls)
-            for (const url of shuffled) {
-                if (url !== cleanExclude) addCandidate(url)
-            }
-            if (defaultUrl && defaultUrl !== cleanExclude) {
-                addCandidate(defaultUrl)
-            }
-        }
-
-        if (cleanExclude) {
-            addCandidate(cleanExclude)
-        }
-        return candidates
+    function scheduleBackboneSync(nodeUrl, health = null) {
+        syncBackbonesFromNode(nodeUrl, { health }).catch(() => {})
     }
 
     /**
-     * Record a successfully connected backbone in IndexedDB, update in-memory active state,
-     * and synchronize its `/api/peers` federation list without blocking the caller.
-     * @param {string} rawNodeUrl - Connected backbone URL.
-     * @param {object} [options] - Optional confirmation parameters.
-     * @returns {Promise<string>} Normalized connected backbone URL.
+     * Probe one node health endpoint and return both its base URL and health payload.
+     * @param {string} base - Normalized node base URL.
+     * @param {number} [timeoutMs=8000] - Timeout in milliseconds; zero disables it.
+     * @returns {Promise<{url: string, health: object}>} Verified URL and health payload.
      */
-    async function confirmConnectedBackbone(rawNodeUrl, { nodeId = '', broadcast = true } = {}) {
-        const cleanUrl = sanitizeNodeUrl(rawNodeUrl)
-        if (!cleanUrl) {
-            throw new Error('The selected AuthChainJS node URL is invalid.')
+    async function probeNodeHealthInfo(base, timeoutMs = 8000) {
+        const controller = timeoutMs > 0 && typeof AbortController !== 'undefined'
+            ? new AbortController()
+            : null
+        const timer = controller
+            ? setTimeout(() => controller.abort(), timeoutMs)
+            : null
+        try {
+            const res = await fetch(
+                `${base}/health`,
+                controller ? { signal: controller.signal } : undefined
+            )
+            if (!res.ok) throw new Error(`health_http_${res.status}`)
+            const data = await res.json()
+            if (data && data.ready) return { url: base, health: data }
+            throw new Error('not_ready')
+        } finally {
+            if (timer) clearTimeout(timer)
         }
-        applyActiveNode(cleanUrl, { broadcast, source: 'local' })
-        await saveBackbone({
-            nodeId: String(nodeId || cleanUrl).trim() || cleanUrl,
-            url: cleanUrl,
-            lastSeenAt: Date.now()
-        }).catch(() => {})
-        syncBackbonesFromNode(cleanUrl, { nodeId }).catch(() => {})
-        return cleanUrl
     }
 
     /**
-     * Resolve a candidate AuthChainJS backbone URL from IndexedDB without `/health` pre-checks
-     * and without persisting backbone selection in localStorage or sessionStorage.
+     * Probe one node health endpoint.
+     * @param {string} base - Node base URL.
+     * @param {number} [timeoutMs=8000] - Optional timeout in milliseconds; zero disables it.
+     * @returns {Promise<string>} Verified node base URL.
+     */
+    async function probeNodeHealth(base, timeoutMs = 8000) {
+        const info = await probeNodeHealthInfo(base, timeoutMs)
+        return info.url
+    }
+
+    /**
+     * Resolve a healthy AuthChainJS backbone without persisting selection in localStorage.
+     * On a fresh load, shuffles backbones stored in IndexedDB (falling back to the default
+     * bootstrap node when empty or unreachable), probes each sequentially until one is ready,
+     * syncs its federation peers into IndexedDB, and broadcasts the active URL to other tabs.
      * @param {string|object} [preferredOrOptions=''] - Optional preferred URL string or options object.
-     * @returns {Promise<string>} Selected backbone base URL.
+     * @param {string} [preferredOrOptions.preferredUrl] - Preferred node URL to probe first.
+     * @param {string} [preferredOrOptions.excludeUrl] - Unhealthy node URL to skip before falling back.
+     * @param {boolean} [preferredOrOptions.verifyActive=false] - Re-verify the current in-memory node before returning it.
+     * @param {boolean} [preferredOrOptions.forceRotate=false] - Ignore the current in-memory node and draw a new one.
+     * @returns {Promise<string>} Active healthy node base URL.
      */
     async function resolveNodeUrl(preferredOrOptions = '') {
         const options = (preferredOrOptions && typeof preferredOrOptions === 'object')
@@ -1249,33 +1227,70 @@ function broadcastSessionState(type, identityId) {
             : { preferredUrl: preferredOrOptions }
         const cleanPreferred = options.preferredUrl ? sanitizeNodeUrl(options.preferredUrl) : ''
         const cleanExclude = options.excludeUrl ? sanitizeNodeUrl(options.excludeUrl) : ''
+        const verifyActive = Boolean(options.verifyActive)
         const forceRotate = Boolean(options.forceRotate)
+        let failedActiveUrl = ''
 
         if (!forceRotate && !cleanPreferred && activeNodeUrl && activeNodeUrl !== cleanExclude) {
-            return activeNodeUrl
+            if (!verifyActive) {
+                return activeNodeUrl
+            }
+            try {
+                const info = await probeNodeHealthInfo(activeNodeUrl, 8000)
+                scheduleBackboneSync(info.url, info.health)
+                return info.url
+            } catch (_) {
+                failedActiveUrl = activeNodeUrl
+            }
         }
 
-        const useSharedResolution = !forceRotate && !cleanPreferred && !cleanExclude
+        const useSharedResolution = !forceRotate && !cleanPreferred && !cleanExclude && !failedActiveUrl
         if (useSharedResolution && pendingNodeResolution) {
             return pendingNodeResolution
         }
 
         const resolutionPromise = (async () => {
             const startTs = lastNodeEventTs
-            const candidates = await getBackboneCandidates({
-                preferredUrl: cleanPreferred,
-                excludeUrl: cleanExclude
-            })
+            const storedBackbones = await listBackbones()
+            const shuffled = shuffleArray(storedBackbones.map(record => record.url))
+            const defaultUrl = sanitizeNodeUrl(DEFAULT_BACKBONE_URL)
+            const skipUrl = cleanExclude || failedActiveUrl
+            const candidates = []
+            const addCandidate = (url) => {
+                const clean = sanitizeNodeUrl(url)
+                if (clean && !candidates.includes(clean)) candidates.push(clean)
+            }
+
+            if (cleanPreferred) addCandidate(cleanPreferred)
+            for (const url of shuffled) {
+                if (url !== skipUrl) addCandidate(url)
+            }
+            if (defaultUrl && defaultUrl !== skipUrl) {
+                addCandidate(defaultUrl)
+            }
+            if (cleanExclude && cleanExclude !== failedActiveUrl) {
+                addCandidate(cleanExclude)
+            }
+
             if (!candidates.length) {
                 applyActiveNode('', { broadcast: false, source: 'local' })
                 throw new Error('No AuthChainJS backbone is currently available.')
             }
-            if (!cleanPreferred && !forceRotate && activeNodeUrl && activeNodeUrl !== cleanExclude && lastNodeEventTs > startTs) {
-                return activeNodeUrl
+
+            for (const candidate of candidates) {
+                try {
+                    const info = await probeNodeHealthInfo(candidate, 8000)
+                    if (!cleanPreferred && !forceRotate && !failedActiveUrl && activeNodeUrl && lastNodeEventTs > startTs) {
+                        return activeNodeUrl
+                    }
+                    applyActiveNode(info.url, { broadcast: true, source: 'local' })
+                    scheduleBackboneSync(info.url, info.health)
+                    return info.url
+                } catch (_) {}
             }
-            const selected = candidates[0]
-            applyActiveNode(selected, { broadcast: true, source: 'local' })
-            return selected
+
+            applyActiveNode('', { broadcast: false, source: 'local' })
+            throw new Error('No AuthChainJS backbone is currently available.')
         })()
 
         if (useSharedResolution) {
@@ -1292,58 +1307,10 @@ function broadcastSessionState(type, identityId) {
     }
 
     /**
-     * Attempt a direct connection function across IndexedDB-resolved backbone candidates sequentially
-     * without `/health` pre-checks or artificial timeouts. On success, persists the connected backbone
-     * and synchronizes `/api/peers` into IndexedDB.
-     * @param {(nodeUrl: string) => Promise<*>} attemptConnection - Direct connection attempt callback.
-     * @param {string|object} [preferredOrOptions=''] - Candidate selection options.
-     * @returns {Promise<{url: string, result: *}>} Connected URL and callback result.
-     */
-    async function connectWithFallback(attemptConnection, preferredOrOptions = '') {
-        if (typeof attemptConnection !== 'function') {
-            throw new TypeError('A connection callback is required.')
-        }
-        const options = (preferredOrOptions && typeof preferredOrOptions === 'object')
-            ? preferredOrOptions
-            : { preferredUrl: preferredOrOptions }
-        const cleanPreferred = options.preferredUrl ? sanitizeNodeUrl(options.preferredUrl) : ''
-        const cleanExclude = options.excludeUrl ? sanitizeNodeUrl(options.excludeUrl) : ''
-        const forceRotate = Boolean(options.forceRotate)
-
-        const candidates = await getBackboneCandidates({
-            preferredUrl: cleanPreferred,
-            excludeUrl: cleanExclude
-        })
-        if (!forceRotate && !cleanPreferred && activeNodeUrl && activeNodeUrl !== cleanExclude) {
-            const idx = candidates.indexOf(activeNodeUrl)
-            if (idx > 0) candidates.splice(idx, 1)
-            if (idx !== 0) candidates.unshift(activeNodeUrl)
-        }
-        if (!candidates.length) {
-            applyActiveNode('', { broadcast: false, source: 'local' })
-            throw new Error('No AuthChainJS backbone is currently available.')
-        }
-
-        let lastError = null
-        for (const candidate of candidates) {
-            try {
-                const result = await attemptConnection(candidate)
-                await confirmConnectedBackbone(candidate)
-                return { url: candidate, result }
-            } catch (error) {
-                lastError = error
-            }
-        }
-
-        applyActiveNode('', { broadcast: false, source: 'local' })
-        throw lastError || new Error('No AuthChainJS backbone is currently available.')
-    }
-
-    /**
-     * Switch the active in-memory backend directly to the exact node selected by the user.
-     * Performs no `/health` pre-check and preserves existing IndexedDB peer records on failure.
+     * Switch the active in-memory backend to the exact node selected by the user.
+     * Health and optional signaling verification run before updating memory or notifying other tabs.
      * @param {string} rawUrl - Selected node URL.
-     * @param {Function|null} [verifyConnection=null] - Direct signaling verification callback.
+     * @param {Function|null} [verifyConnection=null] - Optional signaling verification callback.
      * @returns {Promise<string>} The selected node URL after successful verification.
      */
     async function connectNode(rawUrl, verifyConnection = null) {
@@ -1352,11 +1319,14 @@ function broadcastSessionState(type, identityId) {
             throw new Error('The selected AuthChainJS node URL is invalid.')
         }
 
+        const info = await probeNodeHealthInfo(candidate, 10000)
         if (typeof verifyConnection === 'function') {
-            await verifyConnection(candidate)
+            await verifyConnection(info.url)
         }
 
-        return confirmConnectedBackbone(candidate)
+        applyActiveNode(info.url, { broadcast: true, source: 'local' })
+        scheduleBackboneSync(info.url, info.health)
+        return info.url
     }
 
     /**
@@ -1460,9 +1430,9 @@ const has = (name) => allowAll || scopes.includes(name)
                 return
             }
             const reader = new FileReader()
-            reader.addEventListener('load', () => {
+            reader.onload = () => {
                 const img = new Image()
-                img.addEventListener('load', () => {
+                img.onload = () => {
                     const canvas = document.createElement('canvas')
                     const scale = Math.min(maxSize / img.width, maxSize / img.height, 1)
                     const w = Math.max(1, Math.round(img.width * scale))
@@ -1476,11 +1446,11 @@ const has = (name) => allowAll || scopes.includes(name)
                         out = canvas.toDataURL('image/jpeg', 0.82)
                     }
                     resolve(out)
-                })
-                img.addEventListener('error', () => reject(new Error('Invalid image file')))
+                }
+                img.onerror = () => reject(new Error('Invalid image file'))
                 img.src = reader.result
-            })
-            reader.addEventListener('error', () => reject(new Error('Failed to read image')))
+            }
+            reader.onerror = () => reject(new Error('Failed to read image'))
             reader.readAsDataURL(file)
         })
     }
@@ -1528,8 +1498,8 @@ const has = (name) => allowAll || scopes.includes(name)
                 objectUrl = URL.createObjectURL(file)
                 imgEl = await new Promise((resolve, reject) => {
                     const img = new Image()
-                    img.addEventListener('load', () => resolve(img))
-                    img.addEventListener('error', () => reject(new Error('Invalid image file')))
+                    img.onload = () => resolve(img)
+                    img.onerror = () => reject(new Error('Invalid image file'))
                     img.src = objectUrl
                 })
                 srcWidth = imgEl.naturalWidth || imgEl.width
@@ -1606,52 +1576,72 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
     /**
      * Open (and reuse) the wallet's IndexedDB database and create the outbox, messages, and session stores when needed.
      */
-    function openDb() {
-        if (cachedDbPromise) {
-            return cachedDbPromise
+    /**
+     * Schema of the messenger database. Defined here, opened once through the AwesomeIndexedDB library.
+     */
+    const MESSENGER_SCHEMA = [
+        { tbn: 'outbox', keyPath: 'msgId', indexes: [{ name: 'toId', keyPath: 'toId' }] },
+        { tbn: 'messages', keyPath: 'msgId', indexes: [
+            { name: 'peerId', keyPath: 'peerId' },
+            { name: 'peerCreated', keyPath: ['peerId', 'createdAt'] }
+        ] },
+        { tbn: 'session', keyPath: 'id' },
+        { tbn: 'wallet_qr', keyPath: 'identityId' },
+        { tbn: 'media_chunks', keyPath: 'chunkId', indexes: [
+            { name: 'transferId', keyPath: 'transferId' },
+            { name: 'peerId', keyPath: 'peerId' }
+        ] },
+        { tbn: 'backbones', keyPath: 'nodeId' }
+    ]
+
+    /** Primary key field of each store, used to build the key of a record. */
+    const STORE_KEY_PATHS = {
+        outbox: 'msgId',
+        messages: 'msgId',
+        session: 'id',
+        wallet_qr: 'identityId',
+        media_chunks: 'chunkId',
+        backbones: 'nodeId'
+    }
+
+    /**
+     * Return the library instance for the messenger database (created once).
+     */
+    function getMessengerDb() {
+        if (!getIndexedDbApi()) throw new Error('IndexedDB is unavailable.')
+        if (!messengerDb) messengerDb = MISH(DB_NAME, DB_VERSION)
+        return messengerDb
+    }
+
+    /**
+     * Open the messenger database through the library and return its connection.
+     * Reopens automatically if the connection was closed (version change, storage backend change, erase).
+     */
+    async function openDb() {
+        if (messengerConnection && messengerConnection.opened) return messengerConnection
+        if (!messengerConnecting) {
+            messengerConnecting = getMessengerDb().open(MESSENGER_SCHEMA)
+                .then(connection => { messengerConnection = connection; return connection })
+                .finally(() => { messengerConnecting = null })
         }
-        cachedDbPromise = new Promise((resolve, reject) => {
-            const idb = getIndexedDbApi()
-            if (!idb) {
-                cachedDbPromise = null
-                reject(new Error('IndexedDB is unavailable.'))
-                return
-            }
-            const req = idb.open(DB_NAME, DB_VERSION)
-            req.addEventListener('upgradeneeded', (ev) => {
-                const db = ev.target.result
+        return messengerConnecting
+    }
 
-                const outbox = db.createObjectStore('outbox', { keyPath: 'msgId' })
-                outbox.createIndex('toId', 'toId', { unique: false })
+    /**
+     * Close the messenger connection, if one is open.
+     */
+    function closeMessengerDb(reason = 'manual') {
+        messengerConnection = null
+        messengerConnecting = null
+        if (messengerDb) messengerDb.close(reason)
+    }
 
-                const messages = db.createObjectStore('messages', { keyPath: 'msgId' })
-                messages.createIndex('peerId', 'peerId', { unique: false })
-                messages.createIndex('peerCreated', ['peerId', 'createdAt'], { unique: false })
-
-                db.createObjectStore('session', { keyPath: 'id' })
-                db.createObjectStore('wallet_qr', { keyPath: 'identityId' })
-
-                const mediaChunks = db.createObjectStore('media_chunks', { keyPath: 'chunkId' })
-                mediaChunks.createIndex('transferId', 'transferId', { unique: false })
-                mediaChunks.createIndex('peerId', 'peerId', { unique: false })
-
-                db.createObjectStore('backbones', { keyPath: 'nodeId' })
-            })
-            req.addEventListener('success', () => {
-                const db = req.result
-                db.addEventListener('close', () => { cachedDbPromise = null })
-                db.addEventListener('versionchange', () => {
-                    try { db.close() } catch (_) {}
-                    cachedDbPromise = null
-                })
-                resolve(db)
-            })
-            req.addEventListener('error', () => {
-                cachedDbPromise = null
-                reject(req.error)
-            })
-        })
-        return cachedDbPromise
+    /**
+     * Return the key value of a record for a store, using the store's primary key field.
+     */
+    function storeKeyOf(storeName, value) {
+        const field = STORE_KEY_PATHS[storeName]
+        return value && field ? value[field] : undefined
     }
 
     /**
@@ -1659,12 +1649,8 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      */
     async function dbPut(storeName, value) {
         const db = await openDb()
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction(storeName, 'readwrite')
-            tx.objectStore(storeName).put(value)
-            tx.addEventListener('complete', () => resolve(value))
-            tx.addEventListener('error', () => reject(tx.error))
-        })
+        await db.update([{ tbn: storeName, tbk: storeKeyOf(storeName, value), tbv: value }], 'put')
+        return value
     }
 
     /**
@@ -1672,14 +1658,11 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      */
     async function dbSaveMessageAndOutbox(message, outboxItem) {
         const db = await openDb()
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction(['messages', 'outbox'], 'readwrite')
-            tx.objectStore('messages').put(message)
-            tx.objectStore('outbox').put(outboxItem)
-            tx.addEventListener('complete', () => resolve(message))
-            tx.addEventListener('error', () => reject(tx.error))
-            tx.addEventListener('abort', () => reject(tx.error || new Error('Message queue transaction aborted.')))
-        })
+        await db.update([
+            { tbn: 'messages', tbk: storeKeyOf('messages', message), tbv: message },
+            { tbn: 'outbox', tbk: storeKeyOf('outbox', outboxItem), tbv: outboxItem }
+        ], 'put')
+        return message
     }
 
     /**
@@ -1687,12 +1670,7 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      */
     async function dbDelete(storeName, key) {
         const db = await openDb()
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction(storeName, 'readwrite')
-            tx.objectStore(storeName).delete(key)
-            tx.addEventListener('complete', () => resolve())
-            tx.addEventListener('error', () => reject(tx.error))
-        })
+        await db.delete({ tbn: storeName, tbk: key })
     }
 
     /**
@@ -1700,12 +1678,7 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      */
     async function dbGetAll(storeName) {
         const db = await openDb()
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction(storeName, 'readonly')
-            const req = tx.objectStore(storeName).getAll()
-            req.addEventListener('success', () => resolve(req.result || []))
-            req.addEventListener('error', () => reject(req.error))
-        })
+        return (await db.read({ tbn: storeName, method: 'getAll' })) || []
     }
 
     /**
@@ -1713,12 +1686,7 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      */
     async function dbGetByIndex(storeName, indexName, key) {
         const db = await openDb()
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction(storeName, 'readonly')
-            const req = tx.objectStore(storeName).index(indexName).getAll(key)
-            req.addEventListener('success', () => resolve(req.result || []))
-            req.addEventListener('error', () => reject(req.error))
-        })
+        return (await db.read({ tbn: storeName, method: 'index', tbi: indexName, tbk: key })) || []
     }
 
     /**
@@ -1726,12 +1694,7 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      */
     async function dbCountByIndex(storeName, indexName, key) {
         const db = await openDb()
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction(storeName, 'readonly')
-            const req = tx.objectStore(storeName).index(indexName).count(key)
-            req.addEventListener('success', () => resolve(req.result || 0))
-            req.addEventListener('error', () => reject(req.error))
-        })
+        return (await db.read({ tbn: storeName, method: 'indexCount', tbi: indexName, tbk: key })) || 0
     }
 
     /**
@@ -1739,17 +1702,44 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      */
     async function dbDeleteByIndex(storeName, indexName, key) {
         const db = await openDb()
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction(storeName, 'readwrite')
-            const store = tx.objectStore(storeName)
-            const req = store.index(indexName).getAllKeys(key)
-            req.addEventListener('success', () => {
-                const keys = req.result || []
-                for (const k of keys) store.delete(k)
-            })
-            tx.addEventListener('complete', () => resolve())
-            tx.addEventListener('error', () => reject(tx.error))
-        })
+        await db.deleteRange({ tbn: storeName, tbi: indexName, tbk: key })
+    }
+
+    /**
+     * List pending push inbox records (session store, keys inbox:<msgId>), skipping the keys in `exclude`.
+     */
+    async function dbListPushInbox(limit = 100, exclude = null) {
+        const db = await openDb()
+        const safeLimit = Math.max(1, Math.min(500, Number(limit) || 100))
+        const skip = exclude instanceof Set ? exclude : null
+        const keys = (await db.read({ tbn: 'session', method: 'keys', tbk: 'inbox:' }))
+            .filter(key => !skip || !skip.has(key))
+            .slice(0, safeLimit)
+        if (!keys.length) return []
+        const values = await db.read({ tbn: 'session', method: 'many', tbk: keys })
+        return values.filter(value => value && value._type === 'push_inbox')
+    }
+
+    /**
+     * Delete every pending push inbox record of one contact.
+     */
+    async function dbDeleteInboxForContact(contactId) {
+        const db = await openDb()
+        const keys = await db.read({ tbn: 'session', method: 'keys', tbk: 'inbox:' })
+        if (!keys.length) return
+        const values = await db.read({ tbn: 'session', method: 'many', tbk: keys })
+        const doomed = keys.filter((key, index) => values[index] && values[index].contactId === contactId)
+        if (doomed.length) await db.delete(doomed.map(key => ({ tbn: 'session', tbk: key })))
+    }
+
+    /**
+     * Delete records of a store by key, in one transaction.
+     */
+    async function dbDeleteKeys(storeName, keys) {
+        const list = (Array.isArray(keys) ? keys : [keys]).filter(key => typeof key === 'string')
+        if (!list.length) return
+        const db = await openDb()
+        await db.delete(list.map(key => ({ tbn: storeName, tbk: key })))
     }
 
     /**
@@ -1757,12 +1747,7 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      */
     async function dbGet(storeName, key) {
         const db = await openDb()
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction(storeName, 'readonly')
-            const req = tx.objectStore(storeName).get(key)
-            req.addEventListener('success', () => resolve(req.result || null))
-            req.addEventListener('error', () => reject(req.error))
-        })
+        return (await db.read({ tbn: storeName, method: 'one', tbk: key })) || null
     }
 
     /**
@@ -1800,52 +1785,25 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
         const db = await openDb()
         const safeLimit = Math.max(1, Math.min(250, Number(limit) || 50))
         const skipSet = excludeIds instanceof Set ? excludeIds : (Array.isArray(excludeIds) ? new Set(excludeIds) : null)
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction('messages', 'readonly')
-            const store = tx.objectStore('messages')
-            if (!store.indexNames.contains('peerCreated')) {
-                const req = store.index('peerId').getAll(peerId)
-                req.addEventListener('success', () => {
-                    let all = (req.result || []).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
-                    if (beforeCreatedAt !== null && Number.isFinite(beforeCreatedAt)) {
-                        all = all.filter(m => (m.createdAt || 0) <= beforeCreatedAt && (!skipSet || !skipSet.has(m.msgId)))
-                    }
-                    const hasMore = all.length > safeLimit
-                    const items = hasMore ? all.slice(all.length - safeLimit) : all
-                    resolve({ items, hasMore })
-                })
-                req.addEventListener('error', () => reject(req.error))
-                return
+        const hasBefore = beforeCreatedAt !== null && Number.isFinite(beforeCreatedAt)
+        const upper = hasBefore ? beforeCreatedAt : Number.MAX_SAFE_INTEGER
+        const upperOpen = hasBefore && !skipSet
+        const collected = []
+        let hasMore = false
+        await db.read({
+            tbn: 'messages',
+            method: 'cursor',
+            tbi: 'peerCreated',
+            direction: 'prev',
+            range: { lower: [peerId, 0], upper: [peerId, upper], lowerOpen: false, upperOpen },
+            skip: skipSet || undefined,
+            visit: (val) => {
+                if (collected.length < safeLimit) { collected.push(val); return true }
+                hasMore = true
+                return false
             }
-
-            const hasBefore = beforeCreatedAt !== null && Number.isFinite(beforeCreatedAt)
-            const upper = hasBefore ? beforeCreatedAt : Number.MAX_SAFE_INTEGER
-            const upperOpen = hasBefore && !skipSet
-            const range = IDBKeyRange.bound([peerId, 0], [peerId, upper], false, upperOpen)
-            const collected = []
-            let hasMore = false
-            const req = store.index('peerCreated').openCursor(range, 'prev')
-            req.addEventListener('success', (ev) => {
-                const cursor = ev.target.result
-                if (!cursor) {
-                    resolve({ items: collected.reverse(), hasMore })
-                    return
-                }
-                const val = cursor.value
-                if (skipSet && val && skipSet.has(val.msgId)) {
-                    cursor.continue()
-                    return
-                }
-                if (collected.length < safeLimit) {
-                    collected.push(val)
-                    cursor.continue()
-                } else {
-                    hasMore = true
-                    resolve({ items: collected.reverse(), hasMore })
-                }
-            })
-            req.addEventListener('error', () => reject(req.error))
         })
+        return { items: collected.reverse(), hasMore }
     }
 
     /**
@@ -1853,48 +1811,27 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      */
     async function dbGetPeerSummary(peerId) {
         const db = await openDb()
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction('messages', 'readonly')
-            const store = tx.objectStore('messages')
-            if (!store.indexNames.contains('peerCreated')) {
-                const req = store.index('peerId').getAll(peerId)
-                req.addEventListener('success', () => {
-                    const all = (req.result || []).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
-                    const lastMsg = all.length ? projectMessageSummary(all[all.length - 1]) : null
-                    const unreadCount = all.reduce((acc, m) => acc + (m.direction === 'in' && !m.read ? 1 : 0), 0)
-                    resolve({ lastMsg, unreadCount })
-                })
-                req.addEventListener('error', () => reject(req.error))
-                return
-            }
-
-            const range = IDBKeyRange.bound([peerId, 0], [peerId, Number.MAX_SAFE_INTEGER], false, false)
-            let lastMsg = null
-            let unreadCount = 0
-            let steps = 0
-            const req = store.index('peerCreated').openCursor(range, 'prev')
-            req.addEventListener('success', (ev) => {
-                const cursor = ev.target.result
-                if (!cursor || steps >= 200) {
-                    resolve({ lastMsg, unreadCount })
-                    return
-                }
+        let lastMsg = null
+        let unreadCount = 0
+        let steps = 0
+        await db.read({
+            tbn: 'messages',
+            method: 'cursor',
+            tbi: 'peerCreated',
+            direction: 'prev',
+            range: { lower: [peerId, 0], upper: [peerId, Number.MAX_SAFE_INTEGER] },
+            visit: (val) => {
+                if (steps >= 200) return false
                 steps++
-                const val = cursor.value
-                if (!lastMsg) {
-                    lastMsg = projectMessageSummary(val)
-                }
+                if (!lastMsg) lastMsg = projectMessageSummary(val)
                 if (val && val.direction === 'in') {
-                    if (val.read) {
-                        resolve({ lastMsg, unreadCount })
-                        return
-                    }
+                    if (val.read) return false
                     unreadCount++
                 }
-                cursor.continue()
-            })
-            req.addEventListener('error', () => reject(req.error))
+                return true
+            }
         })
+        return { lastMsg, unreadCount }
     }
 
     /**
@@ -1946,38 +1883,20 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      */
     async function dbListMediaMetadataByPeer(peerId, { includeText = false } = {}) {
         const db = await openDb()
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction('messages', 'readonly')
-            const store = tx.objectStore('messages')
-            const items = []
-            if (!store.indexNames.contains('peerCreated')) {
-                const req = store.index('peerId').getAll(peerId)
-                req.addEventListener('success', () => {
-                    const all = (req.result || []).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-                    for (const val of all) {
-                        const meta = projectMediaMetadata(val, includeText)
-                        if (meta) items.push(meta)
-                    }
-                    resolve(items)
-                })
-                req.addEventListener('error', () => reject(req.error))
-                return
-            }
-
-            const range = IDBKeyRange.bound([peerId, 0], [peerId, Number.MAX_SAFE_INTEGER], false, false)
-            const req = store.index('peerCreated').openCursor(range, 'prev')
-            req.addEventListener('success', (ev) => {
-                const cursor = ev.target.result
-                if (!cursor) {
-                    resolve(items)
-                    return
-                }
-                const meta = projectMediaMetadata(cursor.value, includeText)
+        const items = []
+        await db.read({
+            tbn: 'messages',
+            method: 'cursor',
+            tbi: 'peerCreated',
+            direction: 'prev',
+            range: { lower: [peerId, 0], upper: [peerId, Number.MAX_SAFE_INTEGER] },
+            visit: (val) => {
+                const meta = projectMediaMetadata(val, includeText)
                 if (meta) items.push(meta)
-                cursor.continue()
-            })
-            req.addEventListener('error', () => reject(req.error))
+                return true
+            }
         })
+        return items
     }
 
     /**
@@ -1985,31 +1904,22 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      */
     async function dbListPeerMessageHeaders(peerId) {
         const db = await openDb()
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction('messages', 'readonly')
-            const store = tx.objectStore('messages')
-            const useComposite = store.indexNames.contains('peerCreated')
-            const idx = useComposite ? store.index('peerCreated') : store.index('peerId')
-            const range = useComposite
-                ? IDBKeyRange.bound([peerId, 0], [peerId, Number.MAX_SAFE_INTEGER], false, false)
-                : IDBKeyRange.only(peerId)
-            const items = []
-            const req = idx.openCursor(range)
-            req.addEventListener('success', (ev) => {
-                const cursor = ev.target.result
-                if (!cursor) {
-                    resolve(items)
-                    return
-                }
-                const header = { ...cursor.value }
+        const items = []
+        await db.read({
+            tbn: 'messages',
+            method: 'cursor',
+            tbi: 'peerCreated',
+            range: { lower: [peerId, 0], upper: [peerId, Number.MAX_SAFE_INTEGER] },
+            visit: (val) => {
+                const header = { ...val }
                 delete header.storageBlobChunks
                 delete header.blob
                 delete header.dataUrl
                 items.push(header)
-                cursor.continue()
-            })
-            req.addEventListener('error', () => reject(req.error))
+                return true
+            }
         })
+        return items
     }
 
     /**
@@ -2018,32 +1928,26 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
     async function dbMarkPeerInboundRead(peerId) {
         const db = await openDb()
         const prefix = `in_${peerId}_`
-        return new Promise((resolve, reject) => {
-            const tx = db.transaction('messages', 'readwrite')
-            const store = tx.objectStore('messages')
-            const markedRawIds = []
-            const idx = store.indexNames.contains('peerCreated') ? store.index('peerCreated') : store.index('peerId')
-            const range = store.indexNames.contains('peerCreated')
-                ? IDBKeyRange.bound([peerId, 0], [peerId, Number.MAX_SAFE_INTEGER], false, false)
-                : IDBKeyRange.only(peerId)
-            const req = idx.openCursor(range, 'prev')
-            req.addEventListener('success', (ev) => {
-                const cursor = ev.target.result
-                if (!cursor) return
-                const val = cursor.value
+        const markedRawIds = []
+        await db.read({
+            tbn: 'messages',
+            method: 'cursor',
+            write: true,
+            tbi: 'peerCreated',
+            direction: 'prev',
+            range: { lower: [peerId, 0], upper: [peerId, Number.MAX_SAFE_INTEGER] },
+            visit: (val) => {
                 if (val && val.direction === 'in' && !val.read) {
-                    val.read = true
-                    cursor.update(val)
                     const rawId = typeof val.msgId === 'string' && val.msgId.startsWith(prefix)
                         ? val.msgId.slice(prefix.length)
                         : val.msgId
                     if (rawId) markedRawIds.push(rawId)
+                    return { update: { ...val, read: true } }
                 }
-                cursor.continue()
-            })
-            tx.addEventListener('complete', () => resolve(markedRawIds))
-            tx.addEventListener('error', () => reject(tx.error))
+                return true
+            }
         })
+        return markedRawIds
     }
 
     /**
@@ -2758,12 +2662,7 @@ const drawFinder = (r0, c0) => {
                 return
             }
             const db = await openDb()
-            await new Promise((resolve, reject) => {
-                const tx = db.transaction('wallet_qr', 'readwrite')
-                tx.objectStore('wallet_qr').clear()
-                tx.addEventListener('complete', () => resolve())
-                tx.addEventListener('error', () => reject(tx.error))
-            })
+            await db.deleteRange({ tbn: 'wallet_qr' })
         } catch (_) {}
     }
 
@@ -2818,9 +2717,6 @@ const drawFinder = (r0, c0) => {
         getActiveHostAuthorization,
         saveHostAuthorization,
         revokeHostAuthorization,
-        getBackboneCandidates,
-        confirmConnectedBackbone,
-        connectWithFallback,
         resolveNodeUrl,
         connectNode,
         getActiveNodeUrl,
@@ -2829,6 +2725,7 @@ const drawFinder = (r0, c0) => {
         buildSignedProfilePackage,
         resizeImageToDataUrl,
         compressImageBlob,
+        isValidHexId,
         isValidPeerKey,
         sanitizeNodeUrl,
         sanitizeHttpUrl,
@@ -2898,6 +2795,16 @@ const drawFinder = (r0, c0) => {
             count: (transferId) => dbCountByIndex('media_chunks', 'transferId', transferId),
             list: async (transferId) => (await dbGetByIndex('media_chunks', 'transferId', transferId)).sort((a, b) => a.index - b.index),
             clear: (transferId) => dbDeleteByIndex('media_chunks', 'transferId', transferId)
+        },
+        pushScope: {
+            get: (contactId) => dbGet('session', 'push:' + contactId),
+            put: (record) => dbPut('session', record),
+            remove: (contactId) => dbDeleteKeys('session', 'push:' + contactId)
+        },
+        pushInbox: {
+            listPending: (limit = 100, exclude = null) => dbListPushInbox(limit, exclude),
+            remove: (ids) => dbDeleteKeys('session', ids),
+            removeForContact: (contactId) => dbDeleteInboxForContact(contactId)
         },
         messages: {
             save: (msg) => dbPut('messages', msg),

@@ -107,7 +107,6 @@ All methods below are properties of the `AuthChain` object exported by the SDK m
 | `signAction(payload, {reason})` | `Promise<object>` | Ask the wallet owner to approve and sign application-defined data. |
 | `requestPluginInstall(descriptor)` | `Promise<object>` | Ask the wallet to approve and store a plugin descriptor. |
 | `openPlugin(pluginId)` | `Promise<object>` | Open an authorized plugin through the Pluggeding SDK. |
-| `clearPluginStorage(options)` | `Promise<boolean>` | Ask for confirmation, then permanently delete this website's Pluggeding database and authorized plugin list. Resolves to `false` if cancelled, or `true` after deletion and a page reload is requested. |
 | `openChat(targetId, options)` | `Promise<HTMLIFrameElement\|Window>` | Open the messenger as an embedded widget or separate window, optionally targeting a conversation. |
 | `closeChat(options)` | `void` | Hide or destroy the embedded messenger. |
 | `getUnreadCount()` | `number` | Return the current unread-message count. |
@@ -213,23 +212,6 @@ The host can request an installation with `AuthChain.requestPluginInstall(plugin
 `pluginMode: 'embedded'` lets the SDK render the plugin list in its identity popover. `pluginMode: 'headless'` leaves plugin presentation to the host application while retaining the SDK's authorization and plugin-opening integration.
 
 Removing a plugin from a host-side view does not remove it from the global catalog or silently change another website's authorization. Plugin availability and permissions remain subject to wallet approval.
-
-### Clearing plugin storage
-
-`AuthChain.clearPluginStorage(options)` displays a confirmation dialog before deleting the Pluggeding database used by this website and clearing its authorized plugin list. The optional `options` object accepts a `translations` object to customize the dialog text. Supported string properties are `title`, `description`, `cancel`, and `confirm`. Each property can be supplied independently; missing, blank, or non-string values use the default English text.
-
-```js
-await AuthChain.clearPluginStorage({
-    translations: {
-        title: "Clear plugin storage?",
-        description: "This will permanently delete all plugin data and remove all authorized plugins from this website.",
-        cancel: "Cancel",
-        confirm: "Clear storage"
-    }
-});
-```
-
-The method returns `false` when the user cancels. After confirmation, it clears the host session's authorized plugin list, deletes the Pluggeding database, requests a page reload, and resolves to `true` when the deletion completes. If the Pluggeding SDK cannot be loaded or the database deletion fails, the promise rejects.
 
 ## Messenger integration
 
@@ -397,8 +379,8 @@ Importing a backup requires its passphrase. The wallet first decrypts the encryp
 
 1. The wallet tries the currently active node (or the built-in bootstrap node when there is no active node).
 2. If that node cannot complete challenge-response authentication, the wallet tries the saved backbone URLs from IndexedDB one at a time.
-3. Each attempt uses the backup identity public-key coordinates and decrypted signing key. The returned authentication result must match the backup identity.
-4. The process stops at the first successful match. If no node verifies the identity, import is rejected with the generic message `Failed to verify wallet.`
+3. Each attempt uses the backup identity ID, block number, public-key coordinates, and decrypted signing key. The returned authentication result must match the backup identity.
+4. The process stops at the first successful match. If no node verifies the identity, import is rejected with the generic message `Falha ao verificar a carteira.`
 
 A failed verification does not replace the existing wallet or clear its stored data. Only after successful verification does the wallet clear the previous QR/session cache, save the imported wallet, and cache its unlocked signing keys for the active session.
 

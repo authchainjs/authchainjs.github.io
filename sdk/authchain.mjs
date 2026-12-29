@@ -118,65 +118,11 @@ const exported = (function () {
             keys = new Set()
             adoptedStyleKeys.set(root, keys)
         }
-        let sheet
-        if (typeof keys === 'object') {
-            sheet = new CSSStyleSheet()
-            sheet.replaceSync(cssText)
-            root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet]
-            keys.add(key)
-        }
-        return sheet
-    }
-
-    /** Dynamic Constructable Stylesheets keyed per (root, key) for runtime positioning without inline styles or <style> tags. */
-    const dynamicAdoptedSheets = new WeakMap()
-
-    /**
-     * Update or attach a reusable Constructable Stylesheet on a document or shadow root.
-     * @param {Document|ShadowRoot} root - Target root.
-     * @param {string} key - Unique key for this stylesheet.
-     * @param {string} cssText - CSS rules to replace into the sheet.
-     */
-    function updateAdoptedStyles(root, key, cssText) {
-        if (!root || !('adoptedStyleSheets' in root) || typeof CSSStyleSheet === 'undefined') return
-        let map = dynamicAdoptedSheets.get(root)
-        if (!map) {
-            map = new Map()
-            dynamicAdoptedSheets.set(root, map)
-        }
-        let sheet = map.get(key)
-        if (!sheet) {
-            sheet = new CSSStyleSheet()
-            root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet]
-            map.set(key, sheet)
-        }
+        if (keys.has(key)) return
+        const sheet = new CSSStyleSheet()
         sheet.replaceSync(cssText)
-    }
-
-    const CANONICAL_COORD_RE = /^[A-Za-z0-9_-]{43}$/
-
-    /**
-     * Extract and validate canonical P-256 base64url coordinates (x, y) from an identity input.
-     * Accepts explicit { x, y } or a canonical `x.y` id string.
-     * @param {object} [input={}] - Identity descriptor.
-     * @returns {{ id: string, x: string, y: string }|null} Canonical coordinates or null when invalid.
-     */
-    function extractCanonicalCoords(input = {}) {
-        if (!input || typeof input !== 'object') return null
-        let x = typeof input.x === 'string' ? input.x.trim() : ''
-        let y = typeof input.y === 'string' ? input.y.trim() : ''
-        const id = typeof input.id === 'string' ? input.id.trim() : ''
-        if ((!x || !y) && id.includes('.')) {
-            const parts = id.split('.')
-            if (parts.length === 2) {
-                if (!x) x = parts[0]
-                if (!y) y = parts[1]
-            }
-        }
-        if (!CANONICAL_COORD_RE.test(x) || !CANONICAL_COORD_RE.test(y)) {
-            return null
-        }
-        return { id: `${x}.${y}`, x, y }
+        root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet]
+        keys.add(key)
     }
 
     /**
@@ -203,6 +149,18 @@ const exported = (function () {
             false,
             ['encrypt', 'decrypt']
         )
+    }
+
+    /**
+     * Escape text for safe insertion into HTML markup.
+     */
+    function escapeHtml(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;')
     }
 
     /**
@@ -1002,23 +960,20 @@ const promise = (async () => {
         }
 
         /**
-         * Authenticate an identity against the node by signing and submitting its one-time challenge.
-         * @param {object} identity - Identity metadata and private signing key.
-         * @param {string} [identity.id] - Canonical `x.y` identity ID.
-         * @param {string} identity.x - Public key x coordinate.
-         * @param {string} identity.y - Public key y coordinate.
-         * @param {CryptoKey} identity.privateKey - Private key used to sign the node challenge.
-         * @returns {Promise<object>} Authenticated identity and node-issued session token.
-         */
-        async loginWithBlockchain({ id, x, y, privateKey }) {
-            const coords = extractCanonicalCoords({ id, x, y })
-            if (!coords) {
-                throw new Error('Canonical P-256 public key coordinates (x, y) are required for authentication.')
-            }
+     * Authenticate an identity against the node by signing and submitting its one-time challenge.
+          * @param {object} identity - Identity metadata and private signing key.
+     * @param {string} identity.id - Identity ID.
+     * @param {number} identity.block - Identity registration block.
+     * @param {string} identity.x - Public key x coordinate.
+     * @param {string} identity.y - Public key y coordinate.
+     * @param {CryptoKey} identity.privateKey - Private key used to sign the node challenge.
+     * @returns {Promise<object>} Authenticated identity and node-issued session token.
+*/
+    async loginWithBlockchain({ id, block, x, y, privateKey }) {
             const challengeRes = await fetch(`${this.serverUrl}/api/auth/challenge`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ x: coords.x, y: coords.y })
+                body: JSON.stringify(x && y ? { x, y } : { id, block })
             })
             const challengeData = await challengeRes.json()
             if (!challengeRes.ok) {
@@ -1040,57 +995,53 @@ const promise = (async () => {
                 throw new Error(verifyData.error || 'Invalid signature.')
             }
 
-            const verifiedX = verifyData.publicKey && verifyData.publicKey.x ? verifyData.publicKey.x : coords.x
-            const verifiedY = verifyData.publicKey && verifyData.publicKey.y ? verifyData.publicKey.y : coords.y
             this.identity = {
-                id: `${verifiedX}.${verifiedY}`,
+                id: `${verifyData.publicKey.x}.${verifyData.publicKey.y}`,
                 block: verifyData.block,
-                x: verifiedX,
-                y: verifiedY
+                x: verifyData.publicKey.x,
+                y: verifyData.publicKey.y
             }
             this.token = verifyData.token
             return verifyData
         }
 
         /**
-         * Detach tracked WebSocket event listeners without using property handlers.
-         * @param {WebSocket|null} ws - Target WebSocket instance.
-         */
-        _detachWsListeners(ws) {
-            if (!ws || !this._wsListeners) return
-            const entry = this._wsListeners.get(ws)
-            if (!entry) return
-            ws.removeEventListener('open', entry.onOpen)
-            ws.removeEventListener('message', entry.onMessage)
-            ws.removeEventListener('error', entry.onError)
-            ws.removeEventListener('close', entry.onClose)
-            this._wsListeners.delete(ws)
-        }
-
-        /**
-         * Open the signaling WebSocket and initialize the authenticated real-time session.
-         */
-        connect(authOptions = {}) {
+     * Open the signaling WebSocket and initialize the authenticated real-time session.
+     */
+    connect(authOptions = {}) {
             this._manualDisconnect = false
-            if (!this._wsListeners) {
-                this._wsListeners = new WeakMap()
-            }
             if (this.ws) {
                 const prev = this.ws
                 this.ws = null
-                this._detachWsListeners(prev)
+                prev.onopen = null
+                prev.onmessage = null
+                prev.onerror = null
+                prev.onclose = null
                 try { prev.close() } catch (_) {}
             }
             return new Promise((resolve, reject) => {
                 const ws = new WebSocket(this.wsUrl)
                 this.ws = ws
                 let settled = false
+                let connectTimer = null
 
                 /**
-                 * Handle a connection setup failure and reject the pending connection operation.
-                 * @param {*} err - err value.
-                 */
-                const fail = (err) => {
+ * Clear the connection timeout associated with the pending signaling attempt.
+
+ */
+const clearConnectTimer = () => {
+                    if (connectTimer) {
+                        clearTimeout(connectTimer)
+                        connectTimer = null
+                    }
+                }
+
+                /**
+ * Handle a connection setup failure and reject the pending connection operation.
+ * @param {*} err - err value.
+ */
+const fail = (err) => {
+                    clearConnectTimer()
                     if (!settled) {
                         settled = true
                         reject(err)
@@ -1098,19 +1049,21 @@ const promise = (async () => {
                     this.onError(err)
                 }
 
-                const onOpen = () => {
-                    if (authOptions.privateKey) {
-                        const coords = extractCanonicalCoords(authOptions)
-                        if (!coords) {
-                            this._detachWsListeners(ws)
-                            try { ws.close() } catch (_) {}
-                            fail(new Error('Canonical P-256 public key coordinates (x, y) are required for signaling authentication.'))
-                            return
-                        }
+                connectTimer = setTimeout(() => {
+                    if (!settled) {
+                        try { ws.close() } catch (_) {}
+                        fail(new Error('Signaling connection timed out.'))
+                    }
+                }, 15000)
+
+                ws.onopen = () => {
+                    if (authOptions.privateKey && (authOptions.id || authOptions.block !== undefined || (authOptions.x && authOptions.y))) {
                         ws.send(JSON.stringify({
                             action: 'challenge',
-                            x: coords.x,
-                            y: coords.y
+                            id: (authOptions.x && authOptions.y) ? undefined : authOptions.id,
+                            block: (authOptions.x && authOptions.y) ? undefined : authOptions.block,
+                            x: authOptions.x,
+                            y: authOptions.y
                         }))
                     } else {
                         ws.send(JSON.stringify({
@@ -1120,7 +1073,7 @@ const promise = (async () => {
                     }
                 }
 
-                const onMessage = async (event) => {
+                ws.onmessage = async (event) => {
                     let msg
                     try {
                         msg = JSON.parse(event.data)
@@ -1150,7 +1103,10 @@ const promise = (async () => {
 
                     if (msg.action === 'authError') {
                         if (this.ws === ws) this.ws = null
-                        this._detachWsListeners(ws)
+                        ws.onopen = null
+                        ws.onmessage = null
+                        ws.onerror = null
+                        ws.onclose = null
                         try { ws.close() } catch (_) {}
                         fail(new Error(msg.error || 'Signaling authentication failed.'))
                         return
@@ -1161,21 +1117,19 @@ const promise = (async () => {
                             fail(new Error(msg.error || 'Cryptographic verification failed.'))
                             return
                         }
-                        const verifiedX = msg.publicKey && msg.publicKey.x ? msg.publicKey.x : authOptions.x
-                        const verifiedY = msg.publicKey && msg.publicKey.y ? msg.publicKey.y : authOptions.y
-                        const canonicalId = (verifiedX && verifiedY) ? `${verifiedX}.${verifiedY}` : msg.id
                         this.identity = {
-                            id: canonicalId,
+                            id: msg.id,
                             block: msg.block,
-                            x: verifiedX,
-                            y: verifiedY
+                            x: msg.publicKey.x,
+                            y: msg.publicKey.y
                         }
                         this.token = msg.token
                         this.socketId = msg.socketId || this.socketId
-                        this.broadcasterId = canonicalId
+                        this.broadcasterId = msg.id
                         if (!settled) {
+                            clearConnectTimer()
                             settled = true
-                            resolve({ authenticated: true, id: canonicalId, block: msg.block, socketId: this.socketId, token: msg.token })
+                            resolve({ authenticated: true, id: msg.id, block: msg.block, socketId: this.socketId, token: msg.token })
                         }
                         return
                     }
@@ -1196,6 +1150,7 @@ const promise = (async () => {
                         this.socketId = msg.socketId || this.socketId
                         ws.send(JSON.stringify({ open: true, auth: msg.auth }))
                         if (!settled) {
+                            clearConnectTimer()
                             settled = true
                             resolve({ authenticated: true, pool: msg.pool, backbones: this.backbones, socketId: this.socketId })
                         }
@@ -1270,8 +1225,9 @@ const promise = (async () => {
                     }
                 }
 
-                const onError = () => fail(new Error('WebSocket connection error.'))
-                const onClose = (event) => {
+                ws.onerror = () => fail(new Error('WebSocket connection error.'))
+                ws.onclose = (event) => {
+                    clearConnectTimer()
                     if (!settled) {
                         fail(new Error('WebSocket closed before authentication completed.'))
                         return
@@ -1283,12 +1239,6 @@ const promise = (async () => {
                         }
                     }
                 }
-
-                this._wsListeners.set(ws, { onOpen, onMessage, onError, onClose })
-                ws.addEventListener('open', onOpen)
-                ws.addEventListener('message', onMessage)
-                ws.addEventListener('error', onError)
-                ws.addEventListener('close', onClose)
             })
         }
 
@@ -1948,7 +1898,7 @@ const mergeIceServers = (turnServers) => {
             }, 12000)
             this.peerConnectTimers.set(remoteId, stallTimer)
 
-            pc.addEventListener('icecandidate', (event) => {
+            pc.onicecandidate = (event) => {
                 if (event.candidate && this.ws && this.ws.readyState === WebSocket.OPEN) {
                     this.ws.send(JSON.stringify({
                         data: {
@@ -1958,16 +1908,17 @@ const mergeIceServers = (turnServers) => {
                         }
                     }))
                 }
-            })
+            }
 
-            pc.addEventListener('datachannel', (event) => {
+            pc.ondatachannel = (event) => {
                 this._wireDataChannel(remoteId, event.channel)
-            })
+            }
 
             /**
-             * Clear the peer-disconnection grace timer for the current connection.
-             */
-            const clearDisconnectTimer = () => {
+ * Clear the peer-disconnection grace timer for the current connection.
+
+ */
+const clearDisconnectTimer = () => {
                 const dt = this.iceDisconnectTimers.get(remoteId)
                 if (dt) {
                     clearTimeout(dt)
@@ -1976,9 +1927,10 @@ const mergeIceServers = (turnServers) => {
             }
 
             /**
-             * Schedule delayed peer cleanup to allow transient connection interruptions to recover.
-             */
-            const scheduleDisconnectGrace = () => {
+ * Schedule delayed peer cleanup to allow transient connection interruptions to recover.
+
+ */
+const scheduleDisconnectGrace = () => {
                 if (this.iceDisconnectTimers.has(remoteId)) return
                 const timer = setTimeout(() => {
                     this.iceDisconnectTimers.delete(remoteId)
@@ -1996,7 +1948,7 @@ const mergeIceServers = (turnServers) => {
                 this.iceDisconnectTimers.set(remoteId, timer)
             }
 
-            pc.addEventListener('connectionstatechange', () => {
+            pc.onconnectionstatechange = () => {
                 if (this.peers.get(remoteId) !== pc) return
                 const conn = pc.connectionState
                 const ice = pc.iceConnectionState
@@ -2035,9 +1987,9 @@ const mergeIceServers = (turnServers) => {
                     this._cleanupPeer(remoteId)
                     this.onDataChannelClose(remoteId)
                 }
-            })
+            }
 
-            pc.addEventListener('iceconnectionstatechange', () => {
+            pc.oniceconnectionstatechange = () => {
                 if (this.peers.get(remoteId) !== pc) return
                 const conn = pc.connectionState
                 const ice = pc.iceConnectionState
@@ -2069,26 +2021,26 @@ const mergeIceServers = (turnServers) => {
                         this.onDataChannelClose(remoteId)
                     }
                 }
-            })
+            }
 
             return pc
         }
 
         /**
-         * Attach lifecycle and message handlers to a peer data channel.
-         */
-        _wireDataChannel(remoteId, channel) {
+     * Attach lifecycle and message handlers to a peer data channel.
+     */
+    _wireDataChannel(remoteId, channel) {
             remoteId = this._normalizePeerId(remoteId)
             channel.binaryType = 'arraybuffer'
             try { channel.bufferedAmountLowThreshold = 256 * 1024 } catch (_) {}
             this.dataChannels.set(remoteId, channel)
-            channel.addEventListener('open', () => {
+            channel.onopen = () => {
                 if (this.dataChannels.get(remoteId) !== channel) return
                 const t = this.peerConnectTimers.get(remoteId)
                 if (t) { clearTimeout(t); this.peerConnectTimers.delete(remoteId) }
                 this.onDataChannelOpen(remoteId, channel)
-            })
-            channel.addEventListener('message', async (event) => {
+            }
+            channel.onmessage = async (event) => {
                 if (typeof event.data !== 'string') {
                     let rawBytes = null
                     if (event.data instanceof ArrayBuffer) {
@@ -2178,13 +2130,13 @@ const mergeIceServers = (turnServers) => {
                     return
                 }
                 this.onDataMessage(remoteId, parsed, event.data)
-            })
-            channel.addEventListener('close', () => {
+            }
+            channel.onclose = () => {
                 if (this.dataChannels.get(remoteId) === channel) {
                     this.dataChannels.delete(remoteId)
                     this.onDataChannelClose(remoteId)
                 }
-            })
+            }
         }
 
         /**
@@ -2339,7 +2291,6 @@ _pruneIncomingChunks(remoteId = null) {
                 this._cleanupPeer(remoteId)
             }
             if (this.ws) {
-                this._detachWsListeners(this.ws)
                 try { this.ws.close() } catch (_) {}
                 this.ws = null
             }
@@ -2362,7 +2313,7 @@ _pruneIncomingChunks(remoteId = null) {
         }
 
         // Default bootstrap node for the AuthChainJS network.
-        const DEFAULT_BACKBONE_URL = 'https://97s4dzv5yo59-production-t3m1ce63.us-central1.suga.run'
+        const DEFAULT_BACKBONE_URL = 'https://dptrulazr7rr-production-t3m1ce63.us-central1.suga.run'
 
         const SDK_VERSION = '2026.12.01-d'
         const boundTargets = new WeakSet()
@@ -2377,7 +2328,6 @@ _pruneIncomingChunks(remoteId = null) {
             storageKey: 'authchain_site_session_v1',
             session: null,
             targetEl: null,
-            targetPicture: null,
             popoverHost: null,
             popoverOpen: false,
             chatWidgetHost: null,
@@ -2486,43 +2436,10 @@ _pruneIncomingChunks(remoteId = null) {
          * Reflect the current authenticated state and unread count on the configured trigger element.
          */
         function syncTargetState() {
-            const target = state.targetEl
-            if (!target) return
-
-            let picture = state.targetPicture
-            if (state.session) {
-                if (!picture || picture.parentElement !== target) {
-                    picture = document.createElement('picture')
-                    picture.className = 'authchain-wallet-picture'
-
-                    const image = document.createElement('img')
-                    image.src = 'https://authchainjs.github.io/assets/authchainjs.webp'
-                    image.alt = 'AuthChainJS wallet'
-                    image.width = 24
-                    image.height = 24
-                    image.style.width = '24px'
-                    image.style.height = '24px'
-                    image.style.objectFit = 'contain'
-                    image.style.verticalAlign = 'middle'
-
-                    picture.appendChild(image)
-                    target.replaceChildren(picture)
-                    state.targetPicture = picture
-                }
-
-                const image = picture.querySelector('img')
-                if (image) image.style.filter = 'none'
-            } else {
-                // Leave an unauthenticated target untouched unless this SDK rendered its wallet icon.
-                if (!picture || picture.parentElement !== target) return
-
-                const image = picture.querySelector('img')
-                if (image) image.style.filter = 'grayscale(1) opacity(0.55)'
-            }
-
-            target.dataset.authchainState = state.session ? 'authenticated' : 'guest'
-            target.dataset.authchainUnread = String(state.unreadCount)
-            target.dataset.authchainHasUnread = state.unreadCount > 0 ? 'true' : 'false'
+            if (!state.targetEl) return
+            state.targetEl.dataset.authchainState = state.session ? 'authenticated' : 'guest'
+            state.targetEl.dataset.authchainUnread = String(state.unreadCount)
+            state.targetEl.dataset.authchainHasUnread = state.unreadCount > 0 ? 'true' : 'false'
         }
 
         /**
@@ -2564,10 +2481,9 @@ _pruneIncomingChunks(remoteId = null) {
         }
 
         /**
-         * Return ordered AuthChainJS node candidates (preferred/active first, then shuffled configured nodes)
-         * without `/health` pre-checks or artificial timeouts.
+         * Probe the preferred or active node first, then shuffle remaining configured nodes as fallbacks.
          */
-        function getNodeCandidates(preferredNode) {
+        async function resolveHealthyNode(preferredNode) {
             const priority = []
             const fallback = []
             const pushUnique = (list, url) => {
@@ -2586,18 +2502,22 @@ _pruneIncomingChunks(remoteId = null) {
                 ;[fallback[i], fallback[j]] = [fallback[j], fallback[i]]
             }
 
-            return [...priority, ...fallback]
-        }
-
-        /**
-         * Select the preferred, active, or randomly ordered configured node without a `/health` pre-check.
-         */
-        async function resolveHealthyNode(preferredNode) {
-            const candidates = getNodeCandidates(preferredNode)
-            if (!candidates.length) {
-                throw new Error('No configured AuthChainJS node is available.')
+            const candidates = [...priority, ...fallback]
+            for (const base of candidates) {
+                const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+                const timer = controller ? setTimeout(() => controller.abort(), 8000) : null
+                try {
+                    const response = await fetch(`${base}/health`, controller ? { signal: controller.signal } : undefined)
+                    if (!response.ok) continue
+                    const info = await response.json()
+                    if (info && info.ready) return base
+                } catch (_) {
+                } finally {
+                    if (timer) clearTimeout(timer)
+                }
             }
-            return candidates[0]
+
+            throw new Error('No configured AuthChainJS node is reachable.')
         }
 
         /**
@@ -2622,7 +2542,6 @@ _pruneIncomingChunks(remoteId = null) {
                             typeof sdk.uninstallPlugin !== 'function' ||
                             typeof sdk.getUninstalledPluginKeys !== 'function' ||
                             typeof sdk.restorePlugin !== 'function' ||
-                            typeof sdk.eraseAll !== 'function' ||
                             typeof sdk.closePluginPanel !== 'function' ||
                             typeof sdk.editPluginPermissions !== 'function') {
                             throw new Error('The Pluggeding SDK does not expose the required functions.')
@@ -2648,51 +2567,38 @@ _pruneIncomingChunks(remoteId = null) {
             const closeButton = root?.getElementById('plugin-panel-close')
             if (!header || !closeButton) return
 
-            adoptStyles(root, 'headless-plugin-controls', `
-                .authchain-plugin-panel-controls {
-                    display: flex;
-                    align-items: center;
-                    gap: 6px;
-                    margin-left: auto;
-                }
-                .authchain-plugin-panel-btn {
-                    flex: 0 0 auto;
-                    min-height: 34px;
-                    padding: 5px 9px;
-                    border: 1px solid #e3e7ec;
-                    border-radius: 8px;
-                    background: #fff;
-                    color: #202124;
-                    font: 600 13px/1 system-ui, sans-serif;
-                    cursor: pointer;
-                }
-                .authchain-plugin-panel-status {
-                    max-width: 180px;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                    white-space: nowrap;
-                    font: 11px system-ui, sans-serif;
-                    color: #b91c1c;
-                }
-            `)
-
             root.getElementById('authchain-plugin-panel-controls')?.remove()
             const controls = document.createElement('span')
             controls.id = 'authchain-plugin-panel-controls'
-            controls.className = 'authchain-plugin-panel-controls'
+            Object.assign(controls.style, {
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                marginLeft: 'auto'
+            })
 
             /**
-             * Create a plugin control button with the supplied visible label and accessible title.
-             * @param {*} label - label value.
-             * @param {*} title - title value.
-             */
-            const makeButton = (label, title) => {
+ * Create a plugin control button with the supplied visible label and accessible title.
+ * @param {*} label - label value.
+ * @param {*} title - title value.
+ */
+const makeButton = (label, title) => {
                 const button = document.createElement('button')
                 button.type = 'button'
-                button.className = 'authchain-plugin-panel-btn'
                 button.textContent = label
                 button.title = title
                 button.setAttribute('aria-label', title)
+                Object.assign(button.style, {
+                    flex: '0 0 auto',
+                    minHeight: '34px',
+                    padding: '5px 9px',
+                    border: '1px solid #e3e7ec',
+                    borderRadius: '8px',
+                    background: '#fff',
+                    color: '#202124',
+                    font: '600 13px/1 system-ui, sans-serif',
+                    cursor: 'pointer'
+                })
                 return button
             }
 
@@ -2722,7 +2628,7 @@ _pruneIncomingChunks(remoteId = null) {
 
             const status = document.createElement('span')
             status.setAttribute('role', 'status')
-            status.className = 'authchain-plugin-panel-status'
+            status.style.cssText = 'max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:11px system-ui,sans-serif;color:#b91c1c;'
             controls.append(removeButton, status)
             header.insertBefore(controls, closeButton)
         }
@@ -2886,218 +2792,6 @@ const onKeydown = event => {
         }
 
         /**
-         * Display the host plugin-storage confirmation dialog inside an isolated Shadow DOM.
-         * @param {object} [options={}] - Confirmation dialog options.
-         * @param {object} [options.translations] - Optional dialog translations.
-         * @returns {Promise<boolean>} True when confirmed; false when cancelled.
-         */
-        function showPluginStorageClearConfirm(options = {}) {
-            if (typeof document === 'undefined' || !document.body) {
-                return Promise.reject(new Error('A browser document is required to clear plugin storage.'))
-            }
-
-            const defaults = {
-                title: 'Clear plugin storage?',
-                description: 'This will permanently delete all plugin data and remove all authorized plugins from this website.',
-                cancel: 'Cancel',
-                confirm: 'Clear storage'
-            }
-            const supplied = options && typeof options === 'object' &&
-                options.translations && typeof options.translations === 'object' &&
-                !Array.isArray(options.translations)
-                ? options.translations
-                : {}
-            const translations = {}
-            for (const key of Object.keys(defaults)) {
-                const value = supplied[key]
-                translations[key] = typeof value === 'string' && value.trim()
-                    ? value.trim()
-                    : defaults[key]
-            }
-
-            const host = document.createElement('div')
-            host.setAttribute('data-authchain-plugin-storage-dialog', 'true')
-            const shadow = host.attachShadow({ mode: 'open' })
-
-            adoptStyles(shadow, 'plugin-storage-clear-confirm', `
-                :host {
-                    position: fixed;
-                    inset: 0;
-                    z-index: 2147483647;
-                    color-scheme: light;
-                    font-family: system-ui, sans-serif;
-                }
-                *, *::before, *::after {
-                    box-sizing: border-box;
-                }
-                .backdrop {
-                    position: fixed;
-                    inset: 0;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    padding: 16px;
-                    background: rgba(15, 23, 42, .48);
-                    backdrop-filter: blur(2px);
-                }
-                .dialog {
-                    width: min(440px, calc(100vw - 32px));
-                    max-width: 440px;
-                    padding: 26px;
-                    border: 1px solid #e2e8f0;
-                    border-radius: 18px;
-                    background: #ffffff;
-                    color: #0f172a;
-                    box-shadow: 0 24px 70px rgba(15, 23, 42, .24);
-                    outline: none;
-                }
-                .icon {
-                    display: grid;
-                    place-items: center;
-                    width: 44px;
-                    height: 44px;
-                    margin-bottom: 16px;
-                    border-radius: 13px;
-                    background: #fff0ef;
-                    color: #c94b45;
-                }
-                .icon svg {
-                    width: 22px;
-                    height: 22px;
-                }
-                h2 {
-                    margin: 0 0 9px;
-                    font-size: 19px;
-                    font-weight: 650;
-                    line-height: 1.3;
-                }
-                p {
-                    margin: 0;
-                    color: #64748b;
-                    font-size: 14px;
-                    line-height: 1.55;
-                    overflow-wrap: anywhere;
-                }
-                .actions {
-                    display: flex;
-                    justify-content: flex-end;
-                    gap: 10px;
-                    margin-top: 24px;
-                }
-                button {
-                    min-height: 36px;
-                    padding: 7px 13px;
-                    border: 1px solid #cbd5e1;
-                    border-radius: 8px;
-                    background: #ffffff;
-                    color: #334155;
-                    font: 600 13px system-ui, sans-serif;
-                    cursor: pointer;
-                }
-                button:focus-visible {
-                    outline: 2px solid #64748b;
-                    outline-offset: 2px;
-                }
-                .confirm {
-                    border-color: #f0c7c4;
-                    background: #fff4f3;
-                    color: #b83b35;
-                }
-                .confirm:hover {
-                    border-color: #c94b45;
-                    background: #fee9e7;
-                }
-                @media (max-width: 420px) {
-                    .dialog {
-                        padding: 22px;
-                    }
-                    .actions {
-                        flex-direction: column-reverse;
-                    }
-                    .actions button {
-                        width: 100%;
-                    }
-                }
-            `)
-
-            return new Promise(resolve => {
-                const backdrop = document.createElement('div')
-                backdrop.className = 'backdrop'
-
-                const dialog = document.createElement('section')
-                dialog.className = 'dialog'
-                dialog.setAttribute('role', 'dialog')
-                dialog.setAttribute('aria-modal', 'true')
-                dialog.setAttribute('aria-labelledby', 'authchain-plugin-storage-title')
-                dialog.setAttribute('tabindex', '-1')
-
-                const icon = document.createElement('div')
-                icon.className = 'icon'
-                icon.setAttribute('aria-hidden', 'true')
-                const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-                svg.setAttribute('viewBox', '0 0 24 24')
-                svg.setAttribute('fill', 'none')
-                svg.setAttribute('stroke', 'currentColor')
-                svg.setAttribute('stroke-width', '1.8')
-                svg.setAttribute('stroke-linecap', 'round')
-                svg.setAttribute('stroke-linejoin', 'round')
-                for (const pathData of [
-                    'M3 6h18',
-                    'M8 6V4h8v2',
-                    'm19 6-1 14H6L5 6',
-                    'M10 11v5M14 11v5'
-                ]) {
-                    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-                    path.setAttribute('d', pathData)
-                    svg.appendChild(path)
-                }
-                icon.appendChild(svg)
-
-                const title = document.createElement('h2')
-                title.id = 'authchain-plugin-storage-title'
-                title.textContent = translations.title
-
-                const description = document.createElement('p')
-                description.textContent = translations.description
-
-                const actions = document.createElement('div')
-                actions.className = 'actions'
-
-                const cancel = document.createElement('button')
-                cancel.type = 'button'
-                cancel.textContent = translations.cancel
-
-                const confirm = document.createElement('button')
-                confirm.type = 'button'
-                confirm.className = 'confirm'
-                confirm.textContent = translations.confirm
-
-                const finish = value => {
-                    document.removeEventListener('keydown', onKeydown)
-                    host.remove()
-                    resolve(value)
-                }
-                const onKeydown = event => {
-                    if (event.key === 'Escape') finish(false)
-                }
-
-                cancel.addEventListener('click', () => finish(false))
-                confirm.addEventListener('click', () => finish(true))
-                backdrop.addEventListener('click', event => {
-                    if (event.target === backdrop) finish(false)
-                })
-                document.addEventListener('keydown', onKeydown)
-
-                actions.append(cancel, confirm)
-                dialog.append(icon, title, description, actions)
-                backdrop.appendChild(dialog)
-                shadow.appendChild(backdrop)
-                document.body.appendChild(host)
-                cancel.focus()
-            })
-        }
-
-        /**
          * Refresh the host's plugin removal state before opening the incremental authorization flow.
          * Plugins uninstalled by the host are excluded from the current session and can be imported again.
          */
@@ -3129,16 +2823,12 @@ const onKeydown = event => {
             const rect = state.targetEl.getBoundingClientRect()
             const host = document.createElement('div')
             host.setAttribute('data-authchain-popover', 'true')
-            const top = Math.max(12, Math.min(window.innerHeight - 320, rect.bottom + 8))
+            host.style.position = 'fixed'
+            host.style.zIndex = '2147483640'
+            const top = Math.min(window.innerHeight - 320, rect.bottom + 8)
             const left = Math.max(12, Math.min(window.innerWidth - 332, rect.left))
-            updateAdoptedStyles(document, 'authchain-popover-host', `
-                [data-authchain-popover="true"] {
-                    position: fixed;
-                    z-index: 2147483640;
-                    top: ${top}px;
-                    left: ${left}px;
-                }
-            `)
+            host.style.top = `${Math.max(12, top)}px`
+            host.style.left = `${left}px`
 
             const shadow = host.attachShadow({ mode: 'open' })
             const s = state.session
@@ -3187,6 +2877,69 @@ const onKeydown = event => {
                 )
                 : []
             const chatInviteAllowed = s.allowHostChatInvite === true
+            const chatInviteMarkup = `
+                <div class="preference-section">
+                  <label class="preference-row" for="allowHostChatInvite">
+                    <span class="preference-copy">
+                      <span class="preference-title">Chat invitation link</span>
+                      <span class="preference-description">Allow this website to add a link for chat invitations.</span>
+                    </span>
+                    <input type="checkbox" id="allowHostChatInvite" role="switch" ${chatInviteAllowed ? 'checked' : ''} />
+                    <span class="preference-switch" aria-hidden="true"></span>
+                  </label>
+                  <div class="preference-feedback" id="preferenceFeedback" role="status" aria-live="polite"></div>
+                </div>
+            `
+
+            const pluginMarkup = ` 
+                <div class="plugins-section">
+                  <div class="plugins-heading">
+                    <span>Plugins <span class="plugins-count">${plugins.length}</span></span>
+                    <button type="button" class="plugin-manage" id="btnManagePlugins">Add</button>
+                  </div>
+                  <div class="plugin-list">
+                    ${plugins.length ? plugins.map((plugin, index) => {
+                        const manifest = plugin.manifest
+                        let iconUrl = ''
+                        try {
+                            const source = manifest.source || {}
+                            const base = source.host === 'cdn.jsdelivr.net'
+                                ? `https://cdn.jsdelivr.net${source.path || '/'}`
+                                : ''
+                            if (base) {
+                                const parsedIcon = new URL(String(manifest.icon || ''), base)
+                                if (parsedIcon.protocol === 'https:' && parsedIcon.hostname === 'cdn.jsdelivr.net') {
+                                    iconUrl = parsedIcon.href
+                                }
+                            }
+                        } catch (_) {}
+                        const iconMarkup = iconUrl
+                            ? `<img src="${escapeHtml(iconUrl)}" alt="" loading="lazy" />`
+                            : '<span class="plugin-icon-fallback">▦</span>'
+                        const name = typeof manifest.name === 'string' && manifest.name.trim()
+                            ? manifest.name.trim()
+                            : plugin.key
+                        const description = typeof manifest.description === 'string'
+                            ? manifest.description.trim()
+                            : ''
+                        return `
+                            <div class="plugin-row">
+                              <button type="button" class="plugin-item" data-plugin-index="${index}">
+                                <span class="plugin-icon">${iconMarkup}</span>
+                                <span class="plugin-copy">
+                                  <span class="plugin-name">${escapeHtml(name)}</span>
+                                  ${description ? `<span class="plugin-description">${escapeHtml(description)}</span>` : ''}
+                                </span>
+                                <span class="plugin-open" aria-hidden="true">›</span>
+                              </button>
+                              <button type="button" class="plugin-remove" data-plugin-remove-index="${index}" aria-label="Uninstall ${escapeHtml(name)}">Remove</button>
+                            </div>
+                        `
+                    }).join('') : '<div class="plugin-empty">No plugins installed on this website.</div>'}
+                  </div>
+                  <div class="plugin-feedback" id="pluginFeedback" role="status" aria-live="polite"></div>
+                </div>
+            `
 
             adoptStyles(shadow, 'popover', `
                 :host { all: initial; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
@@ -3227,9 +2980,6 @@ const onKeydown = event => {
                 .plugin-remove:hover { background: #fef2f2; }
                 .plugin-manage { border-color: #cbd5e1; color: #334155; }
                 .plugin-manage:hover { background: #f1f5f9; }
-                .plugin-storage-clear { display: block; width: 100%; margin-top: 10px; padding: 9px 0 0; border: 0; border-top: 1px solid #e2e8f0; background: transparent; color: #b91c1c; text-align: left; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
-                .plugin-storage-clear:hover { color: #991b1b; }
-                .plugin-storage-clear:disabled { opacity: .55; cursor: wait; }
                 .plugin-empty { padding: 8px; color: #64748b; font-size: 11px; }
                 .plugin-confirm-backdrop {
                   position: fixed; inset: 0; z-index: 2147483647; display: flex;
@@ -3302,320 +3052,102 @@ const onKeydown = event => {
                 .inl-04c9a60b { color:#475569; }
                 .inl-93e6231c { color:#64748b; }
               `)
+            shadow.innerHTML = `
+              
+              <div class="card">
+                <div class="top">
+                  <div class="avatar" id="avatarSlot">${safeAvatar ? `<img src="${escapeHtml(safeAvatar)}" referrerpolicy="no-referrer" alt="${escapeHtml(nickname)}" />` : escapeHtml(initials)}</div>
+                  <div class="inl-ec923525">
+                    <p class="name">${escapeHtml(nickname)}</p>
+                    <div class="meta">Block #${escapeHtml(s.block)} · ${escapeHtml(s.id.slice(0, 12))}...</div>
+                  </div>
+                </div>
+                <div class="section">
+                  ${profile.publicEmail ? `<div class="row">${escapeHtml(profile.publicEmail)}</div>` : ''}
+                  ${profile.bio ? `<div class="row inl-04c9a60b">${escapeHtml(profile.bio)}</div>` : ''}
+                  ${linkEntries.length ? `<div class="links">${linkEntries.map(([k, v]) => `<a href="${escapeHtml(v)}" target="_blank" rel="noopener noreferrer">${escapeHtml(k)}</a>`).join('')}</div>` : '<div class="row inl-93e6231c">Identity verified on the blockchain</div>'}
+                </div>
+                ${state.pluginMode === 'embedded' ? pluginMarkup : ''}
+                ${chatInviteMarkup}
+                <div class="actions">
+                  <button type="button" class="primary" id="btnOpenChat">
+                    <span>Open P2P Messenger</span>
+                    <span class="chat-unread-badge" id="chatUnreadBadge"${state.unreadCount > 0 ? '' : ' hidden'}${state.unreadCount > 0 ? ` aria-label="${escapeHtml(String(state.unreadCount))} unread messages"` : ''}>${state.unreadCount > 0 ? escapeHtml(formatUnreadBadge(state.unreadCount)) : ''}</span>
+                  </button>
+                  <button type="button" id="btnWallet">Wallet</button>
+                  <button type="button" class="danger" id="btnLogout">Sign out</button>
+                </div>
+              </div>
+            `
 
-            const card = document.createElement('div')
-            card.className = 'card'
-
-            const topEl = document.createElement('div')
-            topEl.className = 'top'
-
-            const avatarSlot = document.createElement('div')
-            avatarSlot.className = 'avatar'
-            avatarSlot.id = 'avatarSlot'
-            if (safeAvatar) {
-                const avatarImg = document.createElement('img')
-                avatarImg.src = safeAvatar
-                avatarImg.referrerPolicy = 'no-referrer'
-                avatarImg.alt = nickname
-                avatarImg.addEventListener('error', () => {
-                    avatarSlot.textContent = initials
-                })
-                avatarSlot.appendChild(avatarImg)
-            } else {
-                avatarSlot.textContent = initials
-            }
-
-            const identityWrap = document.createElement('div')
-            identityWrap.className = 'inl-ec923525'
-            const nameEl = document.createElement('p')
-            nameEl.className = 'name'
-            nameEl.textContent = nickname
-            const metaEl = document.createElement('div')
-            metaEl.className = 'meta'
-            metaEl.textContent = `Block #${s.block} · ${String(s.id || '').slice(0, 12)}...`
-            identityWrap.append(nameEl, metaEl)
-            topEl.append(avatarSlot, identityWrap)
-
-            const profileSection = document.createElement('div')
-            profileSection.className = 'section'
-            if (profile.publicEmail) {
-                const emailRow = document.createElement('div')
-                emailRow.className = 'row'
-                emailRow.textContent = profile.publicEmail
-                profileSection.appendChild(emailRow)
-            }
-            if (profile.bio) {
-                const bioRow = document.createElement('div')
-                bioRow.className = 'row inl-04c9a60b'
-                bioRow.textContent = profile.bio
-                profileSection.appendChild(bioRow)
-            }
-            if (linkEntries.length) {
-                const linksEl = document.createElement('div')
-                linksEl.className = 'links'
-                for (const [k, v] of linkEntries) {
-                    const anchor = document.createElement('a')
-                    anchor.href = v
-                    anchor.target = '_blank'
-                    anchor.rel = 'noopener noreferrer'
-                    anchor.textContent = k
-                    linksEl.appendChild(anchor)
+            const avatarImg = shadow.querySelector('#avatarSlot img')
+            if (avatarImg) {
+                avatarImg.onerror = () => {
+                    shadow.getElementById('avatarSlot').textContent = initials
                 }
-                profileSection.appendChild(linksEl)
-            } else {
-                const verifiedRow = document.createElement('div')
-                verifiedRow.className = 'row inl-93e6231c'
-                verifiedRow.textContent = 'Identity verified on the blockchain'
-                profileSection.appendChild(verifiedRow)
             }
 
-            card.append(topEl, profileSection)
-
-            let pluginFeedbackEl = null
-            if (state.pluginMode === 'embedded') {
-                const pluginsSection = document.createElement('div')
-                pluginsSection.className = 'plugins-section'
-
-                const pluginsHeading = document.createElement('div')
-                pluginsHeading.className = 'plugins-heading'
-                const headingTitle = document.createElement('span')
-                headingTitle.textContent = 'Plugins '
-                const countBadge = document.createElement('span')
-                countBadge.className = 'plugins-count'
-                countBadge.textContent = String(plugins.length)
-                headingTitle.appendChild(countBadge)
-
-                const manageBtn = document.createElement('button')
-                manageBtn.type = 'button'
-                manageBtn.className = 'plugin-manage'
-                manageBtn.id = 'btnManagePlugins'
-                manageBtn.textContent = 'Add'
-                pluginsHeading.append(headingTitle, manageBtn)
-
-                const pluginList = document.createElement('div')
-                pluginList.className = 'plugin-list'
-
-                pluginFeedbackEl = document.createElement('div')
-                pluginFeedbackEl.className = 'plugin-feedback'
-                pluginFeedbackEl.id = 'pluginFeedback'
-                pluginFeedbackEl.setAttribute('role', 'status')
-                pluginFeedbackEl.setAttribute('aria-live', 'polite')
-
-                if (plugins.length) {
-                    plugins.forEach((plugin) => {
-                        const manifest = plugin.manifest
-                        let iconUrl = ''
-                        try {
-                            const source = manifest.source || {}
-                            const base = source.host === 'cdn.jsdelivr.net'
-                                ? `https://cdn.jsdelivr.net${source.path || '/'}`
-                                : ''
-                            if (base) {
-                                const parsedIcon = new URL(String(manifest.icon || ''), base)
-                                if (parsedIcon.protocol === 'https:' && parsedIcon.hostname === 'cdn.jsdelivr.net') {
-                                    iconUrl = parsedIcon.href
-                                }
-                            }
-                        } catch (_) {}
-
-                        const name = typeof manifest.name === 'string' && manifest.name.trim()
-                            ? manifest.name.trim()
-                            : plugin.key
-                        const description = typeof manifest.description === 'string'
-                            ? manifest.description.trim()
-                            : ''
-
-                        const row = document.createElement('div')
-                        row.className = 'plugin-row'
-
-                        const openBtn = document.createElement('button')
-                        openBtn.type = 'button'
-                        openBtn.className = 'plugin-item'
-
-                        const iconSpan = document.createElement('span')
-                        iconSpan.className = 'plugin-icon'
-                        if (iconUrl) {
-                            const iconImg = document.createElement('img')
-                            iconImg.src = iconUrl
-                            iconImg.alt = ''
-                            iconImg.loading = 'lazy'
-                            iconSpan.appendChild(iconImg)
-                        } else {
-                            const fallbackSpan = document.createElement('span')
-                            fallbackSpan.className = 'plugin-icon-fallback'
-                            fallbackSpan.textContent = '▦'
-                            iconSpan.appendChild(fallbackSpan)
-                        }
-
-                        const copySpan = document.createElement('span')
-                        copySpan.className = 'plugin-copy'
-                        const pluginNameSpan = document.createElement('span')
-                        pluginNameSpan.className = 'plugin-name'
-                        pluginNameSpan.textContent = name
-                        copySpan.appendChild(pluginNameSpan)
-                        if (description) {
-                            const pluginDescSpan = document.createElement('span')
-                            pluginDescSpan.className = 'plugin-description'
-                            pluginDescSpan.textContent = description
-                            copySpan.appendChild(pluginDescSpan)
-                        }
-
-                        const openArrow = document.createElement('span')
-                        openArrow.className = 'plugin-open'
-                        openArrow.setAttribute('aria-hidden', 'true')
-                        openArrow.textContent = '›'
-
-                        openBtn.append(iconSpan, copySpan, openArrow)
-                        openBtn.addEventListener('click', async () => {
-                            openBtn.disabled = true
-                            pluginFeedbackEl.textContent = 'Opening plugin...'
-                            try {
-                                await openAuthorizedPlugin(plugin.key)
-                                closePopover()
-                            } catch (error) {
-                                pluginFeedbackEl.textContent = error?.message || 'Could not open the plugin.'
-                                openBtn.disabled = false
-                            }
-                        })
-
-                        const removeBtn = document.createElement('button')
-                        removeBtn.type = 'button'
-                        removeBtn.className = 'plugin-remove'
-                        removeBtn.setAttribute('aria-label', `Uninstall ${name}`)
-                        removeBtn.textContent = 'Remove'
-                        removeBtn.addEventListener('click', async () => {
-                            if (!await showPluginRemovalConfirm(name, shadow)) return
-                            removeBtn.disabled = true
-                            pluginFeedbackEl.textContent = 'Uninstalling plugin...'
-                            try {
-                                const sdk = await getPluggedingSdk()
-                                await sdk.uninstallPlugin(plugin.key)
-                                hostUninstalledPluginKeys = await sdk.getUninstalledPluginKeys()
-                                state.session = {
-                                    ...state.session,
-                                    plugins: (state.session.plugins || []).filter(item => item.key !== plugin.key)
-                                }
-                                saveSession(state.session)
-                                closePopover()
-                                openPopover()
-                            } catch (error) {
-                                pluginFeedbackEl.textContent = error?.message || 'Could not uninstall the plugin.'
-                                removeBtn.disabled = false
-                            }
-                        })
-
-                        row.append(openBtn, removeBtn)
-                        pluginList.appendChild(row)
-                    })
-                } else {
-                    const emptyEl = document.createElement('div')
-                    emptyEl.className = 'plugin-empty'
-                    emptyEl.textContent = 'No plugins installed on this website.'
-                    pluginList.appendChild(emptyEl)
-                }
-
-                manageBtn.addEventListener('click', async (event) => {
-                    const button = event.currentTarget
+            shadow.querySelectorAll('[data-plugin-index]').forEach(button => {
+                button.addEventListener('click', async () => {
+                    const plugin = plugins[Number(button.getAttribute('data-plugin-index'))]
+                    if (!plugin) return
+                    const feedback = shadow.getElementById('pluginFeedback')
                     button.disabled = true
-                    pluginFeedbackEl.textContent = 'Opening wallet authorization...'
+                    if (feedback) feedback.textContent = 'Opening plugin...'
+                    try {
+                        await openAuthorizedPlugin(plugin.key)
+                        closePopover()
+                    } catch (error) {
+                        if (feedback) feedback.textContent = error?.message || 'Could not open the plugin.'
+                        button.disabled = false
+                    }
+                })
+            })
+
+            shadow.querySelectorAll('[data-plugin-remove-index]').forEach(button => {
+                button.addEventListener('click', async () => {
+                    const plugin = plugins[Number(button.getAttribute('data-plugin-remove-index'))]
+                    if (!plugin) return
+                    const name = plugin.manifest?.name || plugin.key
+                    if (!await showPluginRemovalConfirm(name, shadow)) return
+                    const feedback = shadow.getElementById('pluginFeedback')
+                    button.disabled = true
+                    if (feedback) feedback.textContent = 'Uninstalling plugin...'
+                    try {
+                        const sdk = await getPluggedingSdk()
+                        await sdk.uninstallPlugin(plugin.key)
+                        hostUninstalledPluginKeys = await sdk.getUninstalledPluginKeys()
+                        state.session = {
+                            ...state.session,
+                            plugins: (state.session.plugins || []).filter(item => item.key !== plugin.key)
+                        }
+                        saveSession(state.session)
+                        closePopover()
+                        openPopover()
+                    } catch (error) {
+                        if (feedback) feedback.textContent = error?.message || 'Could not uninstall the plugin.'
+                        button.disabled = false
+                    }
+                })
+            })
+
+            const managePluginsButton = shadow.getElementById('btnManagePlugins')
+            if (managePluginsButton) {
+                managePluginsButton.addEventListener('click', async (event) => {
+                    const button = event.currentTarget
+                    const feedback = shadow.getElementById('pluginFeedback')
+                    button.disabled = true
+                    if (feedback) feedback.textContent = 'Opening wallet authorization...'
                     try {
                         await AuthChain.managePlugins()
                         closePopover()
                         openPopover()
                     } catch (error) {
-                        pluginFeedbackEl.textContent = error?.message || 'Could not update authorized plugins.'
+                        if (feedback) feedback.textContent = error?.message || 'Could not update authorized plugins.'
                         button.disabled = false
                     }
                 })
-
-                const clearStorageBtn = document.createElement('button')
-                clearStorageBtn.type = 'button'
-                clearStorageBtn.className = 'plugin-storage-clear'
-                clearStorageBtn.textContent = 'Clear plugin storage'
-                clearStorageBtn.addEventListener('click', async () => {
-                    clearStorageBtn.disabled = true
-                    pluginFeedbackEl.textContent = ''
-                    try {
-                        await AuthChain.clearPluginStorage()
-                        clearStorageBtn.disabled = false
-                    } catch (error) {
-                        pluginFeedbackEl.textContent = error?.message || 'Could not clear plugin storage.'
-                        clearStorageBtn.disabled = false
-                    }
-                })
-
-                pluginsSection.append(pluginsHeading, pluginList, pluginFeedbackEl, clearStorageBtn)
-                card.appendChild(pluginsSection)
             }
-
-            const prefSection = document.createElement('div')
-            prefSection.className = 'preference-section'
-            const prefLabel = document.createElement('label')
-            prefLabel.className = 'preference-row'
-            prefLabel.htmlFor = 'allowHostChatInvite'
-            const prefCopy = document.createElement('span')
-            prefCopy.className = 'preference-copy'
-            const prefTitle = document.createElement('span')
-            prefTitle.className = 'preference-title'
-            prefTitle.textContent = 'Chat invitation link'
-            const prefDesc = document.createElement('span')
-            prefDesc.className = 'preference-description'
-            prefDesc.textContent = 'Allow this website to add a link for chat invitations.'
-            prefCopy.append(prefTitle, prefDesc)
-
-            const prefCheckbox = document.createElement('input')
-            prefCheckbox.type = 'checkbox'
-            prefCheckbox.id = 'allowHostChatInvite'
-            prefCheckbox.setAttribute('role', 'switch')
-            prefCheckbox.checked = chatInviteAllowed
-
-            const prefSwitch = document.createElement('span')
-            prefSwitch.className = 'preference-switch'
-            prefSwitch.setAttribute('aria-hidden', 'true')
-            prefLabel.append(prefCopy, prefCheckbox, prefSwitch)
-
-            const prefFeedback = document.createElement('div')
-            prefFeedback.className = 'preference-feedback'
-            prefFeedback.id = 'preferenceFeedback'
-            prefFeedback.setAttribute('role', 'status')
-            prefFeedback.setAttribute('aria-live', 'polite')
-
-            prefSection.append(prefLabel, prefFeedback)
-            card.appendChild(prefSection)
-
-            const actionsEl = document.createElement('div')
-            actionsEl.className = 'actions'
-            const btnOpenChat = document.createElement('button')
-            btnOpenChat.type = 'button'
-            btnOpenChat.className = 'primary'
-            btnOpenChat.id = 'btnOpenChat'
-            const chatLabel = document.createElement('span')
-            chatLabel.textContent = 'Open P2P Messenger'
-            const chatUnreadBadge = document.createElement('span')
-            chatUnreadBadge.className = 'chat-unread-badge'
-            chatUnreadBadge.id = 'chatUnreadBadge'
-            if (state.unreadCount > 0) {
-                chatUnreadBadge.setAttribute('aria-label', `${state.unreadCount} unread messages`)
-                chatUnreadBadge.textContent = formatUnreadBadge(state.unreadCount)
-            } else {
-                chatUnreadBadge.hidden = true
-            }
-            btnOpenChat.append(chatLabel, chatUnreadBadge)
-
-            const btnWallet = document.createElement('button')
-            btnWallet.type = 'button'
-            btnWallet.id = 'btnWallet'
-            btnWallet.textContent = 'Wallet'
-
-            const btnLogout = document.createElement('button')
-            btnLogout.type = 'button'
-            btnLogout.className = 'danger'
-            btnLogout.id = 'btnLogout'
-            btnLogout.textContent = 'Sign out'
-
-            actionsEl.append(btnOpenChat, btnWallet, btnLogout)
-            card.appendChild(actionsEl)
-            shadow.appendChild(card)
 
             shadow.getElementById('allowHostChatInvite').addEventListener('change', async (event) => {
                 const toggle = event.currentTarget
@@ -3827,34 +3359,15 @@ const onMsg = async (event) => {
 
                     if (msg.type === 'AUTHCHAIN_IDENTITY_READY' && (mode === 'login' || mode === 'plugins')) {
                         try {
-                            const coords = extractCanonicalCoords(msg)
-                            if (!coords) {
-                                throw new Error('Canonical P-256 public key coordinates (x, y) are required.')
-                            }
-                            const candidates = getNodeCandidates(msg.nodeUrl)
-                            let chalData = null
-                            let nodeUrl = ''
-                            let lastError = null
-                            for (const candidate of candidates) {
-                                try {
-                                    const chalRes = await fetch(`${candidate}/api/auth/challenge`, {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({ x: coords.x, y: coords.y })
-                                    })
-                                    const parsedChal = await chalRes.json()
-                                    if (!chalRes.ok) {
-                                        throw new Error(parsedChal.error || 'Identity not found on the blockchain')
-                                    }
-                                    chalData = parsedChal
-                                    nodeUrl = candidate
-                                    break
-                                } catch (err) {
-                                    lastError = err
-                                }
-                            }
-                            if (!chalData || !nodeUrl) {
-                                throw lastError || new Error('Identity not found on the blockchain')
+                            const nodeUrl = await resolveHealthyNode(msg.nodeUrl)
+                            const chalRes = await fetch(`${nodeUrl}/api/auth/challenge`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(msg.x && msg.y ? { x: msg.x, y: msg.y } : { id: msg.id })
+                            })
+                            const chalData = await chalRes.json()
+                            if (!chalRes.ok) {
+                                throw new Error(chalData.error || 'Identity not found on the blockchain')
                             }
                             pendingChallenge = { ...chalData, nodeUrl }
                             popup.postMessage({
@@ -3943,7 +3456,7 @@ const onMsg = async (event) => {
                             } catch (_) {}
 
                             const session = {
-                                id: `${verifyData.publicKey.x}.${verifyData.publicKey.y}`,
+                                id: verifyData.id,
                                 block: verifyData.block,
                                 publicKey: verifyData.publicKey,
                                 token: verifyData.token,
@@ -4129,7 +3642,7 @@ const onChatMsg = (event) => {
                 state.chatWidgetBackgroundOnly = false
                 cleanupChatMessageListenerIfIdle()
             } else if (state.chatWidgetHost) {
-                state.chatWidgetHost.hidden = true
+                state.chatWidgetHost.style.display = 'none'
                 if (state.chatWidgetFrame && state.chatWidgetOrigin) {
                     try {
                         state.chatWidgetFrame.contentWindow.postMessage(
@@ -4173,11 +3686,6 @@ const onChatMsg = (event) => {
                 : ''
             const portalOrigin = new URL(state.portalUrl, window.location.href).origin
 
-            adoptStyles(document, 'authchain-chat-widget-host', `
-                [data-authchain-chat-widget="true"] { display: block; }
-                [data-authchain-chat-widget="true"][hidden] { display: none; }
-            `)
-
             if (state.chatWidgetHost && state.chatWidgetFrame && !background && state.chatWidgetBackgroundOnly) {
                 closeChatWidget({ destroy: true })
             }
@@ -4186,7 +3694,7 @@ const onChatMsg = (event) => {
                 if (background) {
                     return state.chatWidgetFrame
                 }
-                state.chatWidgetHost.hidden = false
+                state.chatWidgetHost.style.display = 'block'
                 state.chatWidgetOpen = true
                 state.chatWidgetBackgroundOnly = false
                 ensureChatMessageListener(portalOrigin)
@@ -4225,7 +3733,7 @@ const onChatMsg = (event) => {
 
             const host = document.createElement('div')
             host.setAttribute('data-authchain-chat-widget', 'true')
-            host.hidden = Boolean(background)
+            host.style.display = background ? 'none' : 'block'
             const shadow = host.attachShadow({ mode: 'open' })
 
             adoptStyles(shadow, 'chat-widget', `
@@ -4323,10 +3831,10 @@ const onChatMsg = (event) => {
             popoutBtn.title = 'Open in a new tab'
             popoutBtn.setAttribute('aria-label', 'Open in a new tab')
             popoutBtn.textContent = '↗'
-            popoutBtn.addEventListener('click', () => {
+            popoutBtn.onclick = () => {
                 const popup = openChatPopoutWindow(state.chatWidgetTargetId)
                 if (popup) closeChatWidget()
-            })
+            }
 
             const closeBtn = document.createElement('button')
             closeBtn.type = 'button'
@@ -4334,7 +3842,7 @@ const onChatMsg = (event) => {
             closeBtn.title = 'Close chat'
             closeBtn.setAttribute('aria-label', 'Close chat')
             closeBtn.textContent = '✕'
-            closeBtn.addEventListener('click', () => closeChatWidget())
+            closeBtn.onclick = () => closeChatWidget()
 
             actions.appendChild(popoutBtn)
             actions.appendChild(closeBtn)
@@ -4535,35 +4043,6 @@ const onChatMsg = (event) => {
             },
 
             /**
-             * Confirm and permanently clear this website's Pluggeding storage and authorized plugin list.
-             *
-             * @param {object} [options={}] - Confirmation dialog options.
-             * @param {object} [options.translations] - Optional title, description, cancel, and confirm translations.
-             * @returns {Promise<boolean>} False when cancelled; true after deletion completes and reload is requested.
-             * @throws {Error} If the Pluggeding SDK cannot be loaded or its database cannot be deleted.
-             */
-            async clearPluginStorage(options = {}) {
-                const confirmed = await showPluginStorageClearConfirm(options)
-                if (!confirmed) return false
-
-                const pluginSdk = await getPluggedingSdk()
-                closePopover()
-
-                const session = state.session || loadSession()
-                if (session) {
-                    saveSession({
-                        ...session,
-                        plugins: []
-                    })
-                }
-                hostUninstalledPluginKeys = []
-
-                await pluginSdk.eraseAll()
-                window.location.reload()
-                return true
-            },
-
-            /**
              * Open the wallet's incremental plugin-authorization flow for this website.
              * 
              * @returns {Promise<object>} Resolves with the updated authenticated session and authorized plugin list.
@@ -4630,7 +4109,7 @@ const onChatMsg = (event) => {
             /**
              * Open the P2P messenger as an embedded widget or a separate popup window.
              *
-             * @param {string} [targetId] - Optional canonical `x.y` identity ID to open directly.
+             * @param {string} [targetId] - Optional hexadecimal identity ID to open directly.
              * @param {object} [opts] - Messenger display options.
              * @param {boolean} [opts.popup=false] - Open a separate window instead of the embedded widget.
              * @returns {Promise<HTMLIFrameElement|Window>} Resolves when the messenger surface is opened. Embedded authorization is checked inside the messenger after storage access.
@@ -4704,9 +4183,9 @@ const onChatMsg = (event) => {
             },
 
             /**
-             * Resolve an AuthChainJS node, preferring the supplied URL when available.
+             * Resolve a healthy AuthChainJS node, preferring the supplied URL when available.
              * 
-             * @param {string} [preferred] - Preferred node URL.
+             * @param {string} [preferred] - Preferred node URL to probe first.
              * @returns {Promise<string>} The selected node base URL.
              */
             async resolveNode(preferred) {
@@ -4716,22 +4195,16 @@ const onChatMsg = (event) => {
             /**
              * Fetch an identity's public key from a node and verify a payload signature.
              * 
-             * @param {string} [serverUrl] - Node base URL; a configured node is selected when omitted.
+             * @param {string} [serverUrl] - Node base URL; a healthy configured node is selected when omitted.
              * @param {object} data - Verification request.
-             * @param {string} [data.id] - Canonical `x.y` AuthChain identity ID whose public key should be retrieved.
-             * @param {string} [data.x] - Public key x coordinate.
-             * @param {string} [data.y] - Public key y coordinate.
+             * @param {string} data.id - AuthChain identity ID whose public key should be retrieved.
              * @param {*} data.payload - Original payload or exact text that was signed.
              * @param {string} data.signature - Base64URL-encoded ECDSA signature.
              * @returns {Promise<{valid: boolean, identity?: object, error?: string}>} Verification status and public identity data when found.
              */
-            async verifySignedData(serverUrl, { id, x, y, payload, signature }) {
-                const coords = extractCanonicalCoords({ id, x, y })
-                if (!coords) {
-                    return { valid: false, error: 'Canonical x.y identity ID is required' }
-                }
+            async verifySignedData(serverUrl, { id, payload, signature }) {
                 const base = (serverUrl || await resolveHealthyNode()).replace(/\/+$/, '')
-                const res = await fetch(`${base}/api/keys/${encodeURIComponent(coords.id)}`)
+                const res = await fetch(`${base}/api/keys/${encodeURIComponent(id)}`)
                 if (!res.ok) {
                     return { valid: false, error: 'Public key not found on the blockchain' }
                 }

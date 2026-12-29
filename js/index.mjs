@@ -14,7 +14,6 @@ import {
     getInstalledPlugins,
     openPlugin,
     uninstallPlugin,
-    eraseAll,
     editPluginPermissions,
     onPluginsChanged
   } from 'https://pluggeding.github.io/assets/js/sdk/pluggeding-sdk.mjs';
@@ -251,8 +250,8 @@ setTurnCredentialStore(WalletStore)
       btnEl.setAttribute('aria-label', visible ? 'Hide passphrase' : 'Show passphrase');
       eyeOpen.hidden = visible;
       eyeOff.hidden = !visible;
-      eyeOpen.classList.toggle('hidden', visible);
-      eyeOff.classList.toggle('hidden', !visible);
+      eyeOpen.style.setProperty('display', visible ? 'none' : 'block', 'important');
+      eyeOff.style.setProperty('display', visible ? 'block' : 'none', 'important');
     }
 
     btnEl.addEventListener('click', () => {
@@ -309,14 +308,14 @@ setTurnCredentialStore(WalletStore)
   function loadImage(src) {
     return new Promise((resolve, reject) => {
       const img = new Image();
-      img.addEventListener('load', () => resolve(img), { once: true });
-      img.addEventListener('error', () => reject(new Error('Invalid image.')), { once: true });
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Invalid image.'));
       img.src = src;
     });
   }
 
   // Accept only JPEG, PNG, and WebP, and validate the file's actual signature
-  // and generate a centered 128 px square WebP image.
+  // e gera um WebP quadrado de 128 px, centralizado.
   /**
    * Read and process a selected avatar image for wallet profile storage.
    */
@@ -576,22 +575,21 @@ setTurnCredentialStore(WalletStore)
     const el = document.getElementById('walletCreatedAt');
     el.textContent = 'Checking date...';
     try {
-      await WalletStore.connectWithFallback(async (nodeUrl) => {
-        const res = await fetch(`${nodeUrl}/api/chain`);
-        if (!res.ok) throw new Error('chain');
-        const data = await res.json();
-        const block = (data.blocks || []).find((b) => Number(b.index) === Number(w.identity.block));
-        if (!block || !block.publicKey
-            || block.publicKey.x !== w.identity.x || block.publicKey.y !== w.identity.y) {
-          throw new Error('block');
-        }
-        let ms = typeof block.timestamp === 'number'
-          ? (block.timestamp < 1e11 ? block.timestamp * 1000 : block.timestamp)
-          : Date.parse(block.timestamp);
-        if (!Number.isFinite(ms)) throw new Error('timestamp');
-        const d = new Date(ms);
-        el.textContent = `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getFullYear()).slice(-2)}`;
-      });
+      const nodeUrl = await WalletStore.resolveNodeUrl();
+      const res = await fetch(`${nodeUrl}/api/chain`);
+      if (!res.ok) throw new Error('chain');
+      const data = await res.json();
+      const block = (data.blocks || []).find((b) => Number(b.index) === Number(w.identity.block));
+      if (!block || !block.publicKey
+          || block.publicKey.x !== w.identity.x || block.publicKey.y !== w.identity.y) {
+        throw new Error('block');
+      }
+      let ms = typeof block.timestamp === 'number'
+        ? (block.timestamp < 1e11 ? block.timestamp * 1000 : block.timestamp)
+        : Date.parse(block.timestamp);
+      if (!Number.isFinite(ms)) throw new Error('timestamp');
+      const d = new Date(ms);
+      el.textContent = `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getFullYear()).slice(-2)}`;
     } catch (_) {
       el.textContent = 'Date unavailable';
     }
@@ -1155,8 +1153,8 @@ setTurnCredentialStore(WalletStore)
         if (typeof image.decode === 'function') return image.decode().catch(() => {});
         if (image.complete) return Promise.resolve();
         return new Promise((resolve) => {
-          image.addEventListener('load', resolve, { once: true });
-          image.addEventListener('error', resolve, { once: true });
+          image.onload = resolve;
+          image.onerror = resolve;
         });
       }));
       const printStylesheet = printWindow.document.querySelector('link[rel="stylesheet"]');
@@ -1201,21 +1199,19 @@ setTurnCredentialStore(WalletStore)
     btn.disabled = true;
     showNotice('Creating your wallet...', 'info');
     try {
+      const activeNode = await WalletStore.resolveNodeUrl();
       const gen = await AuthChainClient.generateKeyPair({ passphrase });
+      const client = new AuthChainClient({ serverUrl: activeNode });
 
       showNotice('Registering your identity on the network...', 'info');
-      const connected = await WalletStore.connectWithFallback(async (activeNode) => {
-        const client = new AuthChainClient({ serverUrl: activeNode });
-        return client.registerPublicKey({
-          x: gen.x,
-          y: gen.y,
-          privateKey: gen.keyPair.privateKey
-        });
+      const reg = await client.registerPublicKey({
+        x: gen.x,
+        y: gen.y,
+        privateKey: gen.keyPair.privateKey
       });
-      const reg = connected.result;
 
       const wallet = WalletStore.loadWallet();
-      wallet.identity = { id: `${reg.x}.${reg.y}`, block: reg.block, x: reg.x, y: reg.y };
+      wallet.identity = { id: reg.id, block: reg.block, x: reg.x, y: reg.y };
       wallet.encryptedPrivateKey = gen.encryptedPrivateKey;
       wallet.profile.nickname = nickname;
       if (pendingAvatarDataUrl) {
@@ -1581,17 +1577,27 @@ setTurnCredentialStore(WalletStore)
         const activeNodeUrl = WalletStore.sanitizeNodeUrl(
           WalletStore.getActiveNodeUrl() ||
           document.getElementById('netNodeText').textContent ||
-          ''
+          WalletStore.DEFAULT_BACKBONE_URL
         );
-        const candidates = typeof WalletStore.getBackboneCandidates === 'function'
-          ? await WalletStore.getBackboneCandidates({ preferredUrl: activeNodeUrl }).catch(() => [WalletStore.DEFAULT_BACKBONE_URL])
-          : [activeNodeUrl || WalletStore.DEFAULT_BACKBONE_URL];
+        const storedBackbones = typeof WalletStore.backbones?.list === 'function'
+          ? await WalletStore.backbones.list().catch(() => [])
+          : [];
+        const candidates = [];
+        const addCandidate = (rawUrl) => {
+          const url = WalletStore.sanitizeNodeUrl(rawUrl);
+          if (url && !candidates.includes(url)) candidates.push(url);
+        };
+
+        addCandidate(activeNodeUrl || WalletStore.DEFAULT_BACKBONE_URL);
+        storedBackbones.forEach((backbone) => addCandidate(backbone && backbone.url));
 
         let authenticated = false;
         for (const serverUrl of candidates) {
           try {
             const client = new AuthChainClient({ serverUrl });
             const result = await client.loginWithBlockchain({
+              id: normalized.identity.id,
+              block: normalized.identity.block,
               x: normalized.identity.x,
               y: normalized.identity.y,
               privateKey: bundle.signingKey
@@ -1599,12 +1605,13 @@ setTurnCredentialStore(WalletStore)
 
             const matchesBackup = result
               && result.authenticated === true
+              && String(result.id || '').trim() === normalized.identity.id
+              && Number(result.block) === Number(normalized.identity.block)
               && result.publicKey
               && result.publicKey.x === normalized.identity.x
               && result.publicKey.y === normalized.identity.y;
 
             if (matchesBackup) {
-              await WalletStore.confirmConnectedBackbone(serverUrl).catch(() => {});
               authenticated = true;
               break;
             }
@@ -1614,7 +1621,7 @@ setTurnCredentialStore(WalletStore)
         }
 
         if (!authenticated) {
-          throw new Error('Failed to verify wallet.');
+          throw new Error('Falha ao verificar a carteira.');
         }
 
         if (!await requireWalletSession(true)) return;
@@ -1639,7 +1646,7 @@ setTurnCredentialStore(WalletStore)
         renderWalletView();
         showNotice('Wallet imported successfully.', 'ok');
       } catch (_) {
-        showNotice('Failed to verify wallet.', 'error');
+        showNotice('Falha ao verificar a carteira.', 'error');
       } finally {
         importButton.disabled = false;
       }
@@ -1748,25 +1755,24 @@ setTurnCredentialStore(WalletStore)
    */
   let networkSwitchInProgress = false;
   let networkRefreshSeq = 0;
-  let activeSignalingVerifier = null;
-  let activeSignalingSocket = null;
 
-  function closeActiveSignalingVerifier() {
-    if (activeSignalingSocket) {
-      const socket = activeSignalingSocket;
-      activeSignalingSocket = null;
-      try {
-        socket.close();
-      } catch (_) {}
-    }
-    if (!activeSignalingVerifier) return;
+  async function fetchWithTimeout(url, timeoutMs = 8000) {
+    const controller = timeoutMs > 0 && typeof AbortController !== 'undefined'
+      ? new AbortController()
+      : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
-      activeSignalingVerifier.disconnect();
-    } catch (_) {}
-    activeSignalingVerifier = null;
+      return await fetch(url, controller ? { signal: controller.signal } : undefined);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
-  function verifySignalingWebSocket(wsUrl) {
+  async function discoverAndSaveFederationBackbones(nodeUrl, health = null) {
+    return WalletStore.backbones.syncFromNode(nodeUrl, { health });
+  }
+
+  function probeSignalingWebSocket(wsUrl, timeoutMs = 10000) {
     return new Promise((resolve, reject) => {
       if (typeof WebSocket !== 'function') {
         resolve();
@@ -1774,19 +1780,14 @@ setTurnCredentialStore(WalletStore)
       }
       let settled = false;
       let ws = null;
-      const onOpen = () => finish();
-      const onError = () => finish(new Error('Signaling WebSocket connection failed.'));
-      const onClose = () => finish(new Error('Signaling WebSocket closed before opening.'));
       const finish = (err) => {
         if (settled) return;
         settled = true;
+        clearTimeout(timer);
         if (ws) {
-          if (activeSignalingSocket === ws) {
-            activeSignalingSocket = null;
-          }
-          ws.removeEventListener('open', onOpen);
-          ws.removeEventListener('error', onError);
-          ws.removeEventListener('close', onClose);
+          ws.onopen = null;
+          ws.onerror = null;
+          ws.onclose = null;
           try {
             if (ws.readyState === WebSocket.OPEN) {
               ws.close(1000);
@@ -1798,47 +1799,17 @@ setTurnCredentialStore(WalletStore)
         if (err) reject(err);
         else resolve();
       };
+      const timer = setTimeout(() => finish(new Error('Signaling connection timed out.')), timeoutMs);
       try {
         ws = new WebSocket(wsUrl);
-        activeSignalingSocket = ws;
       } catch (_) {
         finish(new Error('Signaling WebSocket connection failed.'));
         return;
       }
-      ws.addEventListener('open', onOpen);
-      ws.addEventListener('error', onError);
-      ws.addEventListener('close', onClose);
+      ws.onopen = () => finish();
+      ws.onerror = () => finish(new Error('Signaling WebSocket connection failed.'));
+      ws.onclose = () => finish(new Error('Signaling WebSocket closed before opening.'));
     });
-  }
-
-  async function fetchChainStatus(nodeUrl) {
-    const res = await fetch(`${nodeUrl}/api/chain`);
-    if (!res.ok) throw new Error('Node unavailable');
-    return res.json();
-  }
-
-  async function verifyNetworkNode(nodeUrl, expectedSeq) {
-    if (typeof expectedSeq === 'number' && expectedSeq !== networkRefreshSeq) {
-      throw new Error('Network check superseded.');
-    }
-    const cleanUrl = WalletStore.sanitizeNodeUrl(nodeUrl);
-    if (!cleanUrl) {
-      throw new Error('The selected AuthChainJS node URL is invalid.');
-    }
-    closeActiveSignalingVerifier();
-    const verifier = new AuthChainClient({ serverUrl: cleanUrl, onError: () => {} });
-    activeSignalingVerifier = verifier;
-    try {
-      await verifySignalingWebSocket(verifier.wsUrl);
-    } finally {
-      if (activeSignalingVerifier === verifier) {
-        activeSignalingVerifier = null;
-      }
-    }
-    if (typeof expectedSeq === 'number' && expectedSeq !== networkRefreshSeq) {
-      throw new Error('Network check superseded.');
-    }
-    return fetchChainStatus(cleanUrl);
   }
 
   async function connectToBackbone(url) {
@@ -1863,12 +1834,12 @@ setTurnCredentialStore(WalletStore)
 
     networkSwitchInProgress = true;
     networkRefreshSeq += 1;
-    closeActiveSignalingVerifier();
 
     statusEl.textContent = 'Connecting to selected node...';
     nodeEl.textContent = '—';
     peersListEl.querySelectorAll('li').forEach(li => {
-      li.classList.add('is-busy');
+      li.style.opacity = '0.55';
+      li.style.pointerEvents = 'none';
     });
 
     try {
@@ -1880,31 +1851,20 @@ setTurnCredentialStore(WalletStore)
           : null;
 
         const verifier = new AuthChainClient({ serverUrl: selectedUrl, onError: () => {} });
-        activeSignalingVerifier = verifier;
-        if (identityId && wallet.identity && wallet.identity.x && wallet.identity.y && keyBundle && keyBundle.signingKey) {
+        if (identityId && keyBundle && keyBundle.signingKey) {
           try {
             await verifier.connect({
-              x: wallet.identity.x,
-              y: wallet.identity.y,
+              id: identityId,
               privateKey: keyBundle.signingKey,
               announcePresence: false
             });
           } finally {
-            if (activeSignalingVerifier === verifier) {
-              activeSignalingVerifier = null;
-            }
             verifier.disconnect();
           }
           return;
         }
 
-        try {
-          await verifySignalingWebSocket(verifier.wsUrl);
-        } finally {
-          if (activeSignalingVerifier === verifier) {
-            activeSignalingVerifier = null;
-          }
-        }
+        await probeSignalingWebSocket(verifier.wsUrl, 10000);
       });
       statusEl.textContent = 'Connected — updating network information...';
       nodeEl.textContent = selected;
@@ -1914,7 +1874,7 @@ setTurnCredentialStore(WalletStore)
         ? error.message
         : 'The selected node could not be reached.';
       const previousNode = WalletStore.getActiveNodeUrl();
-      if (previousNode && previousNode !== targetUrl) {
+      if (previousNode) {
         await refreshNetworkInfo({ nodeUrl: previousNode });
         statusEl.textContent = 'Connection failed: ' + failure + ' Previous backend selection was retained.';
         nodeEl.textContent = previousNode;
@@ -1923,20 +1883,19 @@ setTurnCredentialStore(WalletStore)
         nodeEl.textContent = '—';
         lenEl.textContent = '—';
         lastEl.textContent = '—';
-        try {
-          renderBackboneList('', await WalletStore.backbones.list());
-        } catch (_) {
-          peersListEl.querySelectorAll('li').forEach(li => {
-            li.classList.remove('is-busy', 'is-connected');
-            const state = li.querySelector('[data-node-status]');
-            if (state) state.textContent = 'Disconnected';
-          });
-        }
+        peersListEl.querySelectorAll('li').forEach(li => {
+          li.style.opacity = '1';
+          li.style.pointerEvents = 'auto';
+          li.style.borderColor = 'transparent';
+          li.style.backgroundColor = 'transparent';
+          const state = li.querySelector('[data-node-status]');
+          if (state) {
+            state.textContent = 'Disconnected';
+            state.style.color = '#9ca3af';
+          }
+        });
       }
     } finally {
-      peersListEl.querySelectorAll('li').forEach(li => {
-        li.classList.remove('is-busy');
-      });
       networkSwitchInProgress = false;
     }
   }
@@ -1966,12 +1925,23 @@ setTurnCredentialStore(WalletStore)
 
     peers.forEach(peer => {
       const peerUrl = WalletStore.sanitizeNodeUrl(peer && peer.url);
-      const connected = Boolean(activeUrl && peerUrl && peerUrl === activeUrl);
       const li = document.createElement('li');
-      li.className = 'mono net-peer-item';
-      if (peerUrl) li.classList.add('is-selectable');
-      if (connected) li.classList.add('is-connected');
+      li.className = 'mono';
+      li.style.display = 'flex';
+      li.style.alignItems = 'center';
+      li.style.justifyContent = 'space-between';
+      li.style.gap = '10px';
+      li.style.padding = '8px 10px';
+      li.style.border = '1px solid transparent';
+      li.style.borderRadius = '8px';
+      li.style.cursor = peerUrl ? 'pointer' : 'default';
+      li.style.transition = 'border-color 0.15s ease, background-color 0.15s ease';
 
+      const connected = Boolean(activeUrl && peerUrl && peerUrl === activeUrl);
+      if (connected) {
+        li.style.borderColor = '#16a34a';
+        li.style.backgroundColor = 'rgba(22, 163, 74, 0.07)';
+      }
       if (peerUrl) {
         li.setAttribute('role', 'button');
         li.tabIndex = 0;
@@ -1984,16 +1954,24 @@ setTurnCredentialStore(WalletStore)
             selectPeer();
           }
         });
+        li.addEventListener('mouseenter', () => {
+          if (!connected) li.style.backgroundColor = 'rgba(148, 163, 184, 0.08)';
+        });
+        li.addEventListener('mouseleave', () => {
+          if (!connected) li.style.backgroundColor = 'transparent';
+        });
       }
 
       const address = document.createElement('span');
-      address.className = 'net-peer-address';
       address.textContent = String(peerUrl || (peer && peer.nodeId) || 'Federation backbone');
+      address.style.overflowWrap = 'anywhere';
 
       const state = document.createElement('span');
-      state.className = 'net-peer-status';
       state.dataset.nodeStatus = 'true';
       state.textContent = connected ? 'Connected' : 'Disconnected';
+      state.style.whiteSpace = 'nowrap';
+      state.style.fontWeight = '600';
+      state.style.color = connected ? '#16a34a' : '#9ca3af';
 
       li.append(address, state);
       peersListEl.appendChild(li);
@@ -2006,38 +1984,51 @@ setTurnCredentialStore(WalletStore)
     const lenEl = document.getElementById('netChainLength');
     const lastEl = document.getElementById('netLastBlock');
     const seq = ++networkRefreshSeq;
-    closeActiveSignalingVerifier();
     const explicitUrl = options && typeof options.nodeUrl === 'string'
       ? WalletStore.sanitizeNodeUrl(options.nodeUrl)
       : '';
 
     statusEl.textContent = 'Checking network...';
     try {
-      const cachedBackbones = await WalletStore.backbones.list().catch(() => []);
+      const nodeUrl = explicitUrl || await WalletStore.resolveNodeUrl({ verifyActive: true });
       if (seq !== networkRefreshSeq) return;
-      renderBackboneList('', cachedBackbones);
 
-      let nodeUrl = explicitUrl;
-      let chainData;
-      if (explicitUrl) {
-        chainData = await verifyNetworkNode(explicitUrl, seq);
+      const [healthRes, chainRes] = await Promise.all([
+        fetchWithTimeout(`${nodeUrl}/health`, 8000),
+        fetchWithTimeout(`${nodeUrl}/api/chain`, 8000).catch(() => ({ ok: false }))
+      ]);
+      if (seq !== networkRefreshSeq) return;
+      if (!healthRes.ok) throw new Error('Node unavailable');
+
+      const health = await healthRes.json();
+      const chainData = chainRes.ok ? await chainRes.json() : { length: 0, lastBlockHash: '' };
+      if (seq !== networkRefreshSeq) return;
+
+      if (health && health.ready) {
+        await WalletStore.backbones.save({
+          nodeId: String(health.nodeId || nodeUrl),
+          url: nodeUrl,
+          lastSeenAt: Date.now()
+        });
         if (seq !== networkRefreshSeq) return;
-        await WalletStore.confirmConnectedBackbone(explicitUrl).catch(() => {});
-      } else {
-        const connected = await WalletStore.connectWithFallback(candidateUrl => verifyNetworkNode(candidateUrl, seq));
-        if (seq !== networkRefreshSeq) return;
-        nodeUrl = connected.url;
-        chainData = connected.result;
       }
 
-      statusEl.textContent = 'Network online';
+      statusEl.textContent = health && health.ready ? 'Network online' : 'Initializing';
       nodeEl.textContent = nodeUrl;
-      lenEl.textContent = String(typeof chainData?.length === 'number' ? chainData.length : 0);
-      lastEl.textContent = chainData?.lastBlockHash ? `${String(chainData.lastBlockHash).slice(0, 16)}...` : '—';
+      lenEl.textContent = String(typeof chainData.length === 'number' ? chainData.length : 0);
+      lastEl.textContent = chainData.lastBlockHash ? `${String(chainData.lastBlockHash).slice(0, 16)}...` : '—';
 
-      const updatedBackbones = await WalletStore.backbones.list().catch(() => cachedBackbones);
-      if (seq !== networkRefreshSeq) return;
-      renderBackboneList(nodeUrl, updatedBackbones);
+      // Show IndexedDB records immediately; peer discovery must not block Network rendering.
+      renderBackboneList(nodeUrl, await WalletStore.backbones.list());
+
+      if (health && health.ready) {
+        discoverAndSaveFederationBackbones(nodeUrl, health).then(async () => {
+          if (seq !== networkRefreshSeq) return;
+          renderBackboneList(WalletStore.getActiveNodeUrl() || nodeUrl, await WalletStore.backbones.list());
+        }).catch(() => {
+          // Keep the records already rendered from IndexedDB.
+        });
+      }
     } catch (_) {
       if (seq !== networkRefreshSeq) return;
       statusEl.textContent = 'Network unavailable';
@@ -2046,7 +2037,7 @@ setTurnCredentialStore(WalletStore)
       lastEl.textContent = '—';
       // Preserve previously stored peers if the node status request fails.
       try {
-        renderBackboneList('', await WalletStore.backbones.list());
+        renderBackboneList(WalletStore.getActiveNodeUrl(), await WalletStore.backbones.list());
       } catch (_) {}
     }
   }
@@ -2197,56 +2188,6 @@ const pluginsNav = document.getElementById('navPlugins');
     }
   }
 
-  const pluginEraseDialog = document.getElementById('pluginEraseDialog');
-  const pluginEraseCancel = document.getElementById('pluginEraseCancel');
-  const pluginEraseConfirm = document.getElementById('pluginEraseConfirm');
-  const btnErasePluginStorage = document.getElementById('btnErasePluginStorage');
-
-  function finishPluginStorageErasure(confirmed) {
-    if (!pluginEraseDialog.open) return;
-    pluginEraseDialog.close();
-    const resolve = resolvePluginStorageErasure;
-    resolvePluginStorageErasure = null;
-    resolve?.(confirmed);
-  }
-
-  let resolvePluginStorageErasure = null;
-
-  function confirmPluginStorageErasure() {
-    pluginEraseDialog.showModal();
-    return new Promise(resolve => {
-      resolvePluginStorageErasure = resolve;
-    });
-  }
-
-  pluginEraseCancel.addEventListener('click', () => finishPluginStorageErasure(false));
-  pluginEraseConfirm.addEventListener('click', () => finishPluginStorageErasure(true));
-  pluginEraseDialog.addEventListener('cancel', event => {
-    event.preventDefault();
-    finishPluginStorageErasure(false);
-  });
-  pluginEraseDialog.addEventListener('click', event => {
-    if (event.target === pluginEraseDialog) finishPluginStorageErasure(false);
-  });
-
-  btnErasePluginStorage.addEventListener('click', async () => {
-    const confirmed = await confirmPluginStorageErasure();
-    if (!confirmed) return;
-
-    btnErasePluginStorage.disabled = true;
-    pluginEraseConfirm.disabled = true;
-    try {
-      await eraseAll();
-      await refreshInstalledPlugins();
-      setPluginsNotice('Pluggeding storage was cleared.', 'ok');
-    } catch (error) {
-      setPluginsNotice(error.message || 'Could not clear Pluggeding storage.', 'error');
-    } finally {
-      btnErasePluginStorage.disabled = false;
-      pluginEraseConfirm.disabled = false;
-    }
-  });
-
   const pluginRemoveDialog = document.getElementById('pluginRemoveDialog');
   const pluginRemoveName = document.getElementById('pluginRemoveName');
   const pluginRemoveCancel = document.getElementById('pluginRemoveCancel');
@@ -2320,10 +2261,10 @@ const pluginsNav = document.getElementById('navPlugins');
         image.src = iconUrl;
         image.alt = '';
         image.loading = 'lazy';
-        image.addEventListener('error', () => {
+        image.onerror = () => {
           image.remove();
           icon.textContent = '▧';
-        }, { once: true });
+        };
         icon.appendChild(image);
       } else {
         icon.textContent = '▧';
@@ -2360,14 +2301,8 @@ const pluginsNav = document.getElementById('navPlugins');
       permissions.type = 'button';
       permissions.className = 'plugin-permissions-btn';
       permissions.title = 'Edit permissions';
-      permissions.setAttribute('aria-label', `Edit permissions for ${plugin.manifest.name || plugin.key}`);
-      const permSvgDoc = new DOMParser().parseFromString(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"></circle><path d="M12 10.5v6"></path><path d="M12 7.5h.01"></path></svg>',
-        'image/svg+xml'
-      );
-      if (permSvgDoc.documentElement && permSvgDoc.documentElement.nodeName === 'svg') {
-        permissions.replaceChildren(document.importNode(permSvgDoc.documentElement, true));
-      }
+      permissions.setAttribute('aria-label', `Edit permissions de ${plugin.manifest.name || plugin.key}`);
+      permissions.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"></circle><path d="M12 10.5v6"></path><path d="M12 7.5h.01"></path></svg>';
       permissions.addEventListener('click', async () => {
         permissions.disabled = true;
         try {
