@@ -620,14 +620,16 @@ function broadcastSessionState(type, identityId) {
      */
     function normalizeIdentity(rawId) {
         if (!rawId || typeof rawId !== 'object' || Array.isArray(rawId)) return null
-        const id = typeof rawId.id === 'string' ? rawId.id.trim() : ''
-        const block = Number(rawId.block)
         const x = typeof rawId.x === 'string' ? rawId.x.trim() : ''
         const y = typeof rawId.y === 'string' ? rawId.y.trim() : ''
-        if (!HEX_ID_RE.test(id)) return null
+        const block = Number(rawId.block)
+        if (!PEER_COORD_RE.test(x) || !PEER_COORD_RE.test(y)) return null
         if (!Number.isInteger(block) || block < 0) return null
-        if (!B64U_COORD_RE.test(x) || !B64U_COORD_RE.test(y)) return null
-        return { id, block, x, y }
+        const canonicalId = `${x}.${y}`
+        const id = typeof rawId.id === 'string' ? rawId.id.trim() : ''
+        if (!isValidPeerKey(canonicalId)) return null
+        if (id && id !== canonicalId) return null
+        return { id: canonicalId, block, x, y }
     }
 
     /**
@@ -665,10 +667,13 @@ function broadcastSessionState(type, identityId) {
         for (const item of rawContacts) {
             if (!item || typeof item !== 'object' || Array.isArray(item)) continue
             const id = typeof item.id === 'string' ? item.id.trim() : ''
-            if (!HEX_ID_RE.test(id) || seen.has(id)) continue
+            if (!isValidPeerKey(id) || seen.has(id)) continue
             seen.add(id)
-            const x = B64U_COORD_RE.test(String(item.x || '')) ? String(item.x) : ''
-            const y = B64U_COORD_RE.test(String(item.y || '')) ? String(item.y) : ''
+            const [coordX, coordY] = id.split('.')
+            const rawX = typeof item.x === 'string' ? item.x.trim() : ''
+            const rawY = typeof item.y === 'string' ? item.y.trim() : ''
+            const x = PEER_COORD_RE.test(rawX) && rawX === coordX ? rawX : coordX
+            const y = PEER_COORD_RE.test(rawY) && rawY === coordY ? rawY : coordY
             const status = item.status === 'blocked' ? 'blocked' : 'accepted'
             const rawLinks = item.links && typeof item.links === 'object' && !Array.isArray(item.links) ? item.links : {}
             const pinned = item.pinned === true

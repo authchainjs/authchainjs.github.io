@@ -125,6 +125,35 @@ const exported = (function () {
         keys.add(key)
     }
 
+    /** Match one canonical 43-character base64url P-256 coordinate. */
+    const CANONICAL_COORD_RE = /^[A-Za-z0-9_-]{43}$/
+
+    /**
+     * Extract and validate canonical P-256 base64url coordinates (x, y) from an identity input.
+     * Accepts explicit { x, y } or a canonical `x.y` id string.
+     * @param {object} [input={}] - Identity descriptor.
+     * @returns {{ id: string, x: string, y: string }|null} Canonical coordinates or null when invalid.
+     */
+    function extractCanonicalCoords(input = {}) {
+        if (!input || typeof input !== 'object') return null
+        let x = typeof input.x === 'string' ? input.x.trim() : ''
+        let y = typeof input.y === 'string' ? input.y.trim() : ''
+        const id = typeof input.id === 'string' ? input.id.trim() : ''
+        if ((!x || !y) && id.includes('.')) {
+            const parts = id.split('.')
+            if (parts.length === 2) {
+                if (!x) x = parts[0]
+                if (!y) y = parts[1]
+            }
+        }
+        if (!CANONICAL_COORD_RE.test(x) || !CANONICAL_COORD_RE.test(y)) {
+            return null
+        }
+        const canonicalId = `${x}.${y}`
+        if (id && id !== canonicalId) return null
+        return { id: canonicalId, x, y }
+    }
+
     /**
      * Derive an AES-256-GCM key from a passphrase using PBKDF2 and SHA-256.
      */
@@ -960,20 +989,23 @@ const promise = (async () => {
         }
 
         /**
-     * Authenticate an identity against the node by signing and submitting its one-time challenge.
-          * @param {object} identity - Identity metadata and private signing key.
-     * @param {string} identity.id - Identity ID.
-     * @param {number} identity.block - Identity registration block.
-     * @param {string} identity.x - Public key x coordinate.
-     * @param {string} identity.y - Public key y coordinate.
-     * @param {CryptoKey} identity.privateKey - Private key used to sign the node challenge.
-     * @returns {Promise<object>} Authenticated identity and node-issued session token.
-*/
-    async loginWithBlockchain({ id, block, x, y, privateKey }) {
+         * Authenticate an identity by signing the node's one-time challenge.
+         * @param {object} identity - Canonical public-key coordinates and private signing key.
+         * @param {string} [identity.id] - Canonical `x.y` identity ID; used when coordinates are omitted.
+         * @param {string} [identity.x] - Public key x coordinate.
+         * @param {string} [identity.y] - Public key y coordinate.
+         * @param {CryptoKey} identity.privateKey - Private key used to sign the node challenge.
+         * @returns {Promise<object>} Server authentication result and session token.
+         */
+        async loginWithBlockchain({ id, x, y, privateKey }) {
+            const coords = extractCanonicalCoords({ id, x, y })
+            if (!coords) {
+                throw new Error('Canonical P-256 public key coordinates (x, y) are required for authentication.')
+            }
             const challengeRes = await fetch(`${this.serverUrl}/api/auth/challenge`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(x && y ? { x, y } : { id, block })
+                body: JSON.stringify({ x: coords.x, y: coords.y })
             })
             const challengeData = await challengeRes.json()
             if (!challengeRes.ok) {
@@ -995,53 +1027,67 @@ const promise = (async () => {
                 throw new Error(verifyData.error || 'Invalid signature.')
             }
 
+            const verifiedX = verifyData.publicKey && verifyData.publicKey.x
+            const verifiedY = verifyData.publicKey && verifyData.publicKey.y
+            if (verifiedX !== coords.x || verifiedY !== coords.y) {
+                throw new Error('The authenticated public key does not match the requested wallet identity.')
+            }
             this.identity = {
-                id: `${verifyData.publicKey.x}.${verifyData.publicKey.y}`,
+                id: coords.id,
                 block: verifyData.block,
-                x: verifyData.publicKey.x,
-                y: verifyData.publicKey.y
+                x: coords.x,
+                y: coords.y
             }
             this.token = verifyData.token
             return verifyData
         }
 
         /**
-     * Open the signaling WebSocket and initialize the authenticated real-time session.
-     */
-    connect(authOptions = {}) {
+         * Detach tracked WebSocket event listeners without using property handlers.
+         * @param {WebSocket|null} ws - Target WebSocket instance.
+         */
+        _detachWsListeners(ws) {
+            if (!ws || !this._wsListeners) return
+            const entry = this._wsListeners.get(ws)
+            if (!entry) return
+            ws.removeEventListener('open', entry.onOpen)
+            ws.removeEventListener('message', entry.onMessage)
+            ws.removeEventListener('error', entry.onError)
+            ws.removeEventListener('close', entry.onClose)
+            this._wsListeners.delete(ws)
+        }
+
+        /**
+         * Open the signaling WebSocket and initialize the authenticated real-time session.
+         * @param {object} [authOptions={}] - Authentication and connection options.
+         * @returns {Promise<object>} The authenticated session or signaling connection result.
+         */
+        connect(authOptions = {}) {
             this._manualDisconnect = false
+            if (!this._wsListeners) {
+                this._wsListeners = new WeakMap()
+            }
             if (this.ws) {
                 const prev = this.ws
                 this.ws = null
-                prev.onopen = null
-                prev.onmessage = null
-                prev.onerror = null
-                prev.onclose = null
-                try { prev.close() } catch (_) {}
+                const previousListeners = this._wsListeners.get(prev)
+                const cancelled = previousListeners && previousListeners.cancelPending
+                    ? previousListeners.cancelPending('Signaling connection superseded by a new attempt.')
+                    : false
+                if (!cancelled) {
+                    try { prev.close() } catch (_) { this._detachWsListeners(prev) }
+                }
             }
             return new Promise((resolve, reject) => {
                 const ws = new WebSocket(this.wsUrl)
                 this.ws = ws
                 let settled = false
-                let connectTimer = null
 
                 /**
- * Clear the connection timeout associated with the pending signaling attempt.
-
- */
-const clearConnectTimer = () => {
-                    if (connectTimer) {
-                        clearTimeout(connectTimer)
-                        connectTimer = null
-                    }
-                }
-
-                /**
- * Handle a connection setup failure and reject the pending connection operation.
- * @param {*} err - err value.
- */
-const fail = (err) => {
-                    clearConnectTimer()
+                 * Reject a pending connection and notify the configured error handler.
+                 * @param {Error} err - Connection failure.
+                 */
+                const fail = (err) => {
                     if (!settled) {
                         settled = true
                         reject(err)
@@ -1049,31 +1095,58 @@ const fail = (err) => {
                     this.onError(err)
                 }
 
-                connectTimer = setTimeout(() => {
-                    if (!settled) {
-                        try { ws.close() } catch (_) {}
-                        fail(new Error('Signaling connection timed out.'))
-                    }
-                }, 15000)
+                /**
+                 * Close a failed handshake and detach its WebSocket listeners.
+                 * @param {Error} err - Handshake failure.
+                 */
+                const abortHandshake = (err) => {
+                    if (settled) return
+                    if (this.ws === ws) this.ws = null
+                    this._detachWsListeners(ws)
+                    try { ws.close() } catch (_) {}
+                    fail(err)
+                }
 
-                ws.onopen = () => {
-                    if (authOptions.privateKey && (authOptions.id || authOptions.block !== undefined || (authOptions.x && authOptions.y))) {
-                        ws.send(JSON.stringify({
-                            action: 'challenge',
-                            id: (authOptions.x && authOptions.y) ? undefined : authOptions.id,
-                            block: (authOptions.x && authOptions.y) ? undefined : authOptions.block,
-                            x: authOptions.x,
-                            y: authOptions.y
-                        }))
-                    } else {
-                        ws.send(JSON.stringify({
-                            setupconn: true,
-                            targetpool: authOptions.targetpool || null
-                        }))
+                /**
+                 * Cancel a pending connection without reporting an intentional close as an error.
+                 * @param {string} reason - Cancellation reason.
+                 * @returns {boolean} True when a pending handshake was cancelled.
+                 */
+                const cancelPending = (reason) => {
+                    if (settled) return false
+                    settled = true
+                    if (this.ws === ws) this.ws = null
+                    this._detachWsListeners(ws)
+                    try { ws.close() } catch (_) {}
+                    reject(new Error(reason))
+                    return true
+                }
+
+                const onOpen = () => {
+                    try {
+                        if (authOptions.privateKey) {
+                            const coords = extractCanonicalCoords(authOptions)
+                            if (!coords) {
+                                abortHandshake(new Error('Canonical P-256 public key coordinates (x, y) are required for signaling authentication.'))
+                                return
+                            }
+                            ws.send(JSON.stringify({
+                                action: 'challenge',
+                                x: coords.x,
+                                y: coords.y
+                            }))
+                        } else {
+                            ws.send(JSON.stringify({
+                                setupconn: true,
+                                targetpool: authOptions.targetpool || null
+                            }))
+                        }
+                    } catch (err) {
+                        abortHandshake(err instanceof Error ? err : new Error('Failed to initialize signaling connection.'))
                     }
                 }
 
-                ws.onmessage = async (event) => {
+                const onMessage = async (event) => {
                     let msg
                     try {
                         msg = JSON.parse(event.data)
@@ -1091,45 +1164,46 @@ const fail = (err) => {
                                 announcePresence: Boolean(authOptions.announcePresence)
                             }))
                         } catch (err) {
-                            fail(err)
+                            abortHandshake(err)
                         }
                         return
                     }
 
                     if (msg.action === 'challengeError') {
-                        fail(new Error(msg.error || 'Identity not found.'))
+                        abortHandshake(new Error(msg.error || 'Identity not found.'))
                         return
                     }
 
                     if (msg.action === 'authError') {
-                        if (this.ws === ws) this.ws = null
-                        ws.onopen = null
-                        ws.onmessage = null
-                        ws.onerror = null
-                        ws.onclose = null
-                        try { ws.close() } catch (_) {}
-                        fail(new Error(msg.error || 'Signaling authentication failed.'))
+                        abortHandshake(new Error(msg.error || 'Signaling authentication failed.'))
                         return
                     }
 
                     if (msg.action === 'verifyResult') {
                         if (!msg.authenticated) {
-                            fail(new Error(msg.error || 'Cryptographic verification failed.'))
+                            abortHandshake(new Error(msg.error || 'Cryptographic verification failed.'))
                             return
                         }
+                        const requestedCoords = extractCanonicalCoords(authOptions)
+                        const verifiedX = msg.publicKey && msg.publicKey.x
+                        const verifiedY = msg.publicKey && msg.publicKey.y
+                        if (!requestedCoords || verifiedX !== requestedCoords.x || verifiedY !== requestedCoords.y) {
+                            abortHandshake(new Error('The authenticated public key does not match the requested wallet identity.'))
+                            return
+                        }
+                        const canonicalId = `${verifiedX}.${verifiedY}`
                         this.identity = {
-                            id: msg.id,
+                            id: canonicalId,
                             block: msg.block,
-                            x: msg.publicKey.x,
-                            y: msg.publicKey.y
+                            x: verifiedX,
+                            y: verifiedY
                         }
                         this.token = msg.token
                         this.socketId = msg.socketId || this.socketId
-                        this.broadcasterId = msg.id
+                        this.broadcasterId = canonicalId
                         if (!settled) {
-                            clearConnectTimer()
                             settled = true
-                            resolve({ authenticated: true, id: msg.id, block: msg.block, socketId: this.socketId, token: msg.token })
+                            resolve({ authenticated: true, id: canonicalId, block: msg.block, socketId: this.socketId, token: msg.token })
                         }
                         return
                     }
@@ -1150,7 +1224,6 @@ const fail = (err) => {
                         this.socketId = msg.socketId || this.socketId
                         ws.send(JSON.stringify({ open: true, auth: msg.auth }))
                         if (!settled) {
-                            clearConnectTimer()
                             settled = true
                             resolve({ authenticated: true, pool: msg.pool, backbones: this.backbones, socketId: this.socketId })
                         }
@@ -1225,27 +1298,37 @@ const fail = (err) => {
                     }
                 }
 
-                ws.onerror = () => fail(new Error('WebSocket connection error.'))
-                ws.onclose = (event) => {
-                    clearConnectTimer()
+                const onError = () => {
+                    const error = new Error('WebSocket connection error.')
+                    if (!settled) abortHandshake(error)
+                    else this.onError(error)
+                }
+                const onClose = (event) => {
+                    const wasCurrentSocket = this.ws === ws
+                    if (wasCurrentSocket) this.ws = null
+                    this._detachWsListeners(ws)
                     if (!settled) {
                         fail(new Error('WebSocket closed before authentication completed.'))
                         return
                     }
-                    if (this.ws === ws) {
-                        this.ws = null
-                        if (!this._manualDisconnect) {
-                            this.onDisconnect(event)
-                        }
+                    if (wasCurrentSocket && !this._manualDisconnect) {
+                        this.onDisconnect(event)
                     }
                 }
+
+                this._wsListeners.set(ws, { onOpen, onMessage, onError, onClose, cancelPending })
+                ws.addEventListener('open', onOpen)
+                ws.addEventListener('message', onMessage)
+                ws.addEventListener('error', onError)
+                ws.addEventListener('close', onClose)
             })
         }
 
         /**
-     * Publish the client's presence visibility state to the signaling server.
-          * @param {boolean} announce - True to announce presence; false to hide it.
-*/
+         * Publish the client's presence visibility state to the signaling server.
+         * @param {boolean} announce - True to announce presence; false to hide it.
+         * @returns {void} Sends the presence setting when the socket is open.
+         */
     setPresence(announce) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 return
@@ -1254,9 +1337,10 @@ const fail = (err) => {
         }
 
         /**
-     * Request presence information for a list of identity IDs.
-          * @param {string[]} ids - Identity IDs whose presence should be queried.
-*/
+         * Request presence information for a list of canonical identity IDs.
+         * @param {string[]} ids - Identity IDs whose presence should be queried.
+         * @returns {void} Sends the request when the socket is open.
+         */
     checkPresence(ids) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 return
@@ -2272,9 +2356,9 @@ _pruneIncomingChunks(remoteId = null) {
         }
 
         /**
-     * Close the signaling socket and all active peer connections.
-          * @returns {void} Closes signaling and peer connections and prevents automatic reconnect behavior.
-*/
+         * Close the signaling socket and all active peer connections.
+         * @returns {void} Closes signaling and peer connections and prevents automatic reconnect behavior.
+         */
     disconnect() {
             this._manualDisconnect = true
             this.pendingCandidates.clear()
@@ -2291,8 +2375,15 @@ _pruneIncomingChunks(remoteId = null) {
                 this._cleanupPeer(remoteId)
             }
             if (this.ws) {
-                try { this.ws.close() } catch (_) {}
+                const ws = this.ws
                 this.ws = null
+                const listeners = this._wsListeners && this._wsListeners.get(ws)
+                const cancelled = listeners && listeners.cancelPending
+                    ? listeners.cancelPending('Signaling connection was closed before authentication completed.')
+                    : false
+                if (!cancelled) {
+                    try { ws.close() } catch (_) { this._detachWsListeners(ws) }
+                }
             }
         }
     }
@@ -3527,10 +3618,11 @@ const cleanup = () => {
                 }, 300)
 
                 /**
- * Validate and process messages received from the authorization popup.
- * @param {*} event - event value.
- */
-const onMsg = async (event) => {
+                 * Validate and process messages received from the authorization popup.
+                 * @param {MessageEvent} event - Message event from the authorization popup.
+                 * @returns {Promise<void>} Resolves after the message has been processed.
+                 */
+                const onMsg = async (event) => {
                     if (event.origin !== portalOrigin || event.source !== popup) {
                         return
                     }
@@ -3552,8 +3644,6 @@ const onMsg = async (event) => {
                         if (mode !== 'sign' || settled) return
                         try {
                             if (
-                                typeof msg.id !== 'string' ||
-                                !msg.id ||
                                 typeof msg.nodeUrl !== 'string' ||
                                 !msg.nodeUrl ||
                                 !msg.publicKey ||
@@ -3563,17 +3653,26 @@ const onMsg = async (event) => {
                                 throw new Error('The wallet returned an invalid identity context.')
                             }
 
+                            const coords = extractCanonicalCoords({
+                                id: msg.id,
+                                x: msg.publicKey.x,
+                                y: msg.publicKey.y
+                            })
+                            if (!coords || (msg.id && msg.id !== coords.id)) {
+                                throw new Error('The wallet returned inconsistent public-key coordinates.')
+                            }
+
                             const previous = state.session || {}
-                            const identityChanged = previous.id !== msg.id
+                            const identityChanged = previous.id !== coords.id
                             const session = {
                                 ...previous,
-                                id: msg.id,
+                                id: coords.id,
                                 block: msg.block,
                                 publicKey: {
                                     kty: 'EC',
                                     crv: 'P-256',
-                                    x: msg.publicKey.x,
-                                    y: msg.publicKey.y
+                                    x: coords.x,
+                                    y: coords.y
                                 },
                                 serverUrl: msg.nodeUrl.replace(/\/+$/, ''),
                                 profile: msg.profile && typeof msg.profile === 'object' ? msg.profile : {},
@@ -3631,17 +3730,30 @@ const onMsg = async (event) => {
 
                     if (msg.type === 'AUTHCHAIN_IDENTITY_READY' && (mode === 'login' || mode === 'plugins')) {
                         try {
+                            const coords = extractCanonicalCoords({
+                                id: msg.id,
+                                x: msg.x,
+                                y: msg.y
+                            })
+                            if (!coords || (msg.id && msg.id !== coords.id)) {
+                                throw new Error('The wallet returned invalid public-key coordinates.')
+                            }
                             const nodeUrl = await resolveHealthyNode(msg.nodeUrl)
                             const chalRes = await fetch(`${nodeUrl}/api/auth/challenge`, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify(msg.x && msg.y ? { x: msg.x, y: msg.y } : { id: msg.id })
+                                body: JSON.stringify({ x: coords.x, y: coords.y })
                             })
                             const chalData = await chalRes.json()
                             if (!chalRes.ok) {
                                 throw new Error(chalData.error || 'Identity not found on the blockchain')
                             }
-                            pendingChallenge = { ...chalData, nodeUrl }
+                            pendingChallenge = {
+                                ...chalData,
+                                nodeUrl,
+                                identityId: coords.id,
+                                publicKey: { x: coords.x, y: coords.y }
+                            }
                             popup.postMessage({
                                 type: 'AUTHCHAIN_SIGN_CHALLENGE',
                                 challengeId: chalData.challengeId,
@@ -3674,6 +3786,18 @@ const onMsg = async (event) => {
                             const verifyData = await verifyRes.json()
                             if (!verifyRes.ok || !verifyData.authenticated) {
                                 throw new Error(verifyData.error || 'Cryptographic verification failed')
+                            }
+                            const verifiedX = verifyData.publicKey && verifyData.publicKey.x
+                            const verifiedY = verifyData.publicKey && verifyData.publicKey.y
+                            if (
+                                verifiedX !== pendingChallenge.publicKey.x ||
+                                verifiedY !== pendingChallenge.publicKey.y
+                            ) {
+                                throw new Error('The authenticated public key does not match the requested wallet identity.')
+                            }
+                            const canonicalId = `${verifiedX}.${verifiedY}`
+                            if (canonicalId !== pendingChallenge.identityId) {
+                                throw new Error('The authenticated identity does not match the requested wallet.')
                             }
 
                             let verifiedProfile = {}
@@ -3728,7 +3852,7 @@ const onMsg = async (event) => {
                             } catch (_) {}
 
                             const session = {
-                                id: verifyData.id,
+                                id: canonicalId,
                                 block: verifyData.block,
                                 publicKey: verifyData.publicKey,
                                 token: verifyData.token,
@@ -4415,7 +4539,7 @@ const onChatMsg = (event) => {
             /**
              * Open the P2P messenger as an embedded widget or a separate popup window.
              *
-             * @param {string} [targetId] - Optional hexadecimal identity ID to open directly.
+             * @param {string} [targetId] - Optional canonical `x.y` identity ID to open directly.
              * @param {object} [opts] - Messenger display options.
              * @param {boolean} [opts.popup=false] - Open a separate window instead of the embedded widget.
              * @returns {Promise<HTMLIFrameElement|Window>} Resolves when the messenger surface is opened. Embedded authorization is checked inside the messenger after storage access.

@@ -172,10 +172,10 @@ function showIncomingNotification(contact, isVideo, callId) {
       tag: `voice_${callId}`,
       renotify: true
     });
-    activeIncomingNotification.onclick = () => {
+    activeIncomingNotification.addEventListener('click', () => {
       try { window.focus(); } catch (_) {}
       closeIncomingNotification();
-    };
+    });
   } catch (_) {}
 }
 
@@ -634,10 +634,15 @@ const updateTime = () => {
  * Attach peer-connection and media-track handlers for the active voice or video call.
  * @param {*} peerId - peerId value.
  */
+const attachedVoicePcs = new WeakSet();
+const attachedVoiceTracks = new WeakSet();
+
 function attachVoicePeerHandlers(peerId) {
   const pc = state.client && state.client.peers.get(peerId);
   if (!pc) throw new Error('Peer connection is not available.');
-  pc.ontrack = (event) => {
+  if (attachedVoicePcs.has(pc)) return;
+  attachedVoicePcs.add(pc);
+  pc.addEventListener('track', (event) => {
     if (!state.voiceCall || state.voiceCall.peerId !== peerId) return;
     if (!event.track || event.track.readyState === 'ended') return;
 
@@ -670,16 +675,19 @@ function attachVoicePeerHandlers(peerId) {
       if (video.paused) {
         video.play().catch(() => {});
       }
-      event.track.onmute = () => {
-        if (state.voiceCall && state.voiceCall.peerId === peerId) {
-          updateVoiceCallUI(state.voiceCall.status === 'reconnecting' ? 'Reconnecting…' : 'Connected', { active: true });
-        }
-      };
-      event.track.onunmute = () => {
-        if (state.voiceCall && state.voiceCall.peerId === peerId) {
-          updateVoiceCallUI(state.voiceCall.status === 'reconnecting' ? 'Reconnecting…' : 'Connected', { active: true });
-        }
-      };
+      if (!attachedVoiceTracks.has(event.track)) {
+        attachedVoiceTracks.add(event.track);
+        event.track.addEventListener('mute', () => {
+          if (state.voiceCall && state.voiceCall.peerId === peerId) {
+            updateVoiceCallUI(state.voiceCall.status === 'reconnecting' ? 'Reconnecting…' : 'Connected', { active: true });
+          }
+        });
+        event.track.addEventListener('unmute', () => {
+          if (state.voiceCall && state.voiceCall.peerId === peerId) {
+            updateVoiceCallUI(state.voiceCall.status === 'reconnecting' ? 'Reconnecting…' : 'Connected', { active: true });
+          }
+        });
+      }
     }
 
     stopVoiceRingtone();
@@ -707,7 +715,7 @@ function attachVoicePeerHandlers(peerId) {
     startCallDurationTicker();
     updateVoiceCallUI('Connected', { active: true });
     sendMediaStateSignal();
-  };
+  });
 }
 
 /**
@@ -1696,19 +1704,19 @@ async function toggleSafetyPopover() {
 
  */
 export function wireCallControls() {
-  document.getElementById('btnVoiceCall').onclick = () => startVoiceCall('', 'audio');
-  document.getElementById('btnVideoCall').onclick = () => startVoiceCall('', 'video');
-  document.getElementById('btnVoiceAccept').onclick = acceptVoiceCall;
-  document.getElementById('btnVoiceCameraChoice').onclick = toggleIncomingCameraChoice;
-  document.getElementById('btnVoiceCamera').onclick = toggleVoiceCamera;
-  document.getElementById('btnVoiceSwitchCamera').onclick = switchVoiceCamera;
-  document.getElementById('btnVoiceReject').onclick = () => finishVoiceCall({
+  document.getElementById('btnVoiceCall').addEventListener('click', () => startVoiceCall('', 'audio'));
+  document.getElementById('btnVideoCall').addEventListener('click', () => startVoiceCall('', 'video'));
+  document.getElementById('btnVoiceAccept').addEventListener('click', acceptVoiceCall);
+  document.getElementById('btnVoiceCameraChoice').addEventListener('click', toggleIncomingCameraChoice);
+  document.getElementById('btnVoiceCamera').addEventListener('click', toggleVoiceCamera);
+  document.getElementById('btnVoiceSwitchCamera').addEventListener('click', switchVoiceCamera);
+  document.getElementById('btnVoiceReject').addEventListener('click', () => finishVoiceCall({
     notify: true,
     message: 'Call declined',
     tone: 'none',
     signalAction: 'reject',
     historyStatus: 'rejected'
-  });
+  }));
 
   /**
  * Handle the call-end control and terminate the active call.
@@ -1730,27 +1738,27 @@ const endHandler = () => {
     });
   };
 
-  document.getElementById('btnVoiceEnd').onclick = endHandler;
-  document.getElementById('btnVoiceMiniEnd').onclick = endHandler;
-  document.getElementById('btnVoiceMute').onclick = toggleMicrophoneMute;
-  document.getElementById('btnVoiceMiniMute').onclick = toggleMicrophoneMute;
-  document.getElementById('btnVoiceMinimize').onclick = () => setVoiceMinimized(true);
-  document.getElementById('btnVoiceRestore').onclick = () => setVoiceMinimized(false);
-  document.getElementById('voiceLocalPip').onclick = () => {
+  document.getElementById('btnVoiceEnd').addEventListener('click', endHandler);
+  document.getElementById('btnVoiceMiniEnd').addEventListener('click', endHandler);
+  document.getElementById('btnVoiceMute').addEventListener('click', toggleMicrophoneMute);
+  document.getElementById('btnVoiceMiniMute').addEventListener('click', toggleMicrophoneMute);
+  document.getElementById('btnVoiceMinimize').addEventListener('click', () => setVoiceMinimized(true));
+  document.getElementById('btnVoiceRestore').addEventListener('click', () => setVoiceMinimized(false));
+  document.getElementById('voiceLocalPip').addEventListener('click', () => {
     if (!state.voiceCall) return;
     state.voiceSwappedPip = !state.voiceSwappedPip;
     document.getElementById('voiceVideoStage').classList.toggle('swapped', state.voiceSwappedPip);
-  };
-  document.getElementById('btnVoiceDevices').onclick = openDevicesPopover;
-  document.getElementById('btnCloseDevices').onclick = () => document.getElementById('voiceDevicesPanel').classList.add('hidden');
-  document.getElementById('voiceMicSelect').onchange = e => applySelectedAudioInput(e.target.value);
-  document.getElementById('voiceCamSelect').onchange = e => applySelectedVideoInput(e.target.value);
-  document.getElementById('voiceSpeakerSelect').onchange = e => applySelectedAudioOutput(e.target.value);
+  });
+  document.getElementById('btnVoiceDevices').addEventListener('click', openDevicesPopover);
+  document.getElementById('btnCloseDevices').addEventListener('click', () => document.getElementById('voiceDevicesPanel').classList.add('hidden'));
+  document.getElementById('voiceMicSelect').addEventListener('change', e => applySelectedAudioInput(e.target.value));
+  document.getElementById('voiceCamSelect').addEventListener('change', e => applySelectedVideoInput(e.target.value));
+  document.getElementById('voiceSpeakerSelect').addEventListener('change', e => applySelectedAudioOutput(e.target.value));
 
-  document.getElementById('btnVoiceSafety').onclick = toggleSafetyPopover;
-  document.getElementById('btnCloseSafety').onclick = () => document.getElementById('voiceSafetyPanel').classList.add('hidden');
+  document.getElementById('btnVoiceSafety').addEventListener('click', toggleSafetyPopover);
+  document.getElementById('btnCloseSafety').addEventListener('click', () => document.getElementById('voiceSafetyPanel').classList.add('hidden'));
 
-  document.getElementById('btnUpgradeAcceptCam').onclick = () => respondToVideoUpgrade('accept-cam');
-  document.getElementById('btnUpgradeViewOnly').onclick = () => respondToVideoUpgrade('view-only');
-  document.getElementById('btnUpgradeDecline').onclick = () => respondToVideoUpgrade('decline');
+  document.getElementById('btnUpgradeAcceptCam').addEventListener('click', () => respondToVideoUpgrade('accept-cam'));
+  document.getElementById('btnUpgradeViewOnly').addEventListener('click', () => respondToVideoUpgrade('view-only'));
+  document.getElementById('btnUpgradeDecline').addEventListener('click', () => respondToVideoUpgrade('decline'));
 }
