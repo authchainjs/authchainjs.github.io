@@ -275,25 +275,33 @@ function renderChoiceView() {
     const manualBtn = document.createElement('button');
     manualBtn.type = 'button';
     manualBtn.className = 'wa-choice-btn';
-    manualBtn.innerHTML = `
-      <span class="wa-choice-icon" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-      </span>
-      <span class="wa-choice-label">Link or ID</span>
-      <span class="wa-choice-desc">Paste invite link or ID manually</span>
-    `;
+    const manualIcon = document.createElement('span');
+    manualIcon.className = 'wa-choice-icon';
+    manualIcon.setAttribute('aria-hidden', 'true');
+    setSvgContent(manualIcon, '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>');
+    const manualLabel = document.createElement('span');
+    manualLabel.className = 'wa-choice-label';
+    manualLabel.textContent = 'Link or ID';
+    const manualDesc = document.createElement('span');
+    manualDesc.className = 'wa-choice-desc';
+    manualDesc.textContent = 'Paste invite link or ID manually';
+    manualBtn.append(manualIcon, manualLabel, manualDesc);
     manualBtn.addEventListener('click', () => renderManualView());
 
     const qrBtn = document.createElement('button');
     qrBtn.type = 'button';
     qrBtn.className = 'wa-choice-btn';
-    qrBtn.innerHTML = `
-      <span class="wa-choice-icon" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h1M20 14h1"></path></svg>
-      </span>
-      <span class="wa-choice-label">Scan QR Code</span>
-      <span class="wa-choice-desc">Use camera to scan wallet card</span>
-    `;
+    const qrIcon = document.createElement('span');
+    qrIcon.className = 'wa-choice-icon';
+    qrIcon.setAttribute('aria-hidden', 'true');
+    setSvgContent(qrIcon, '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h1M20 14h1"></path></svg>');
+    const qrLabel = document.createElement('span');
+    qrLabel.className = 'wa-choice-label';
+    qrLabel.textContent = 'Scan QR Code';
+    const qrDesc = document.createElement('span');
+    qrDesc.className = 'wa-choice-desc';
+    qrDesc.textContent = 'Use camera to scan wallet card';
+    qrBtn.append(qrIcon, qrLabel, qrDesc);
     qrBtn.addEventListener('click', () => renderQrView());
 
     grid.appendChild(manualBtn);
