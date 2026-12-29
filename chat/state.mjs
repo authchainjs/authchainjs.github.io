@@ -422,9 +422,10 @@ export function ensureContactInWallet(peerId, extra = {}) {
 }
 
 /**
- * Resolve and validate the public key associated with a peer identity.
- * @param {*} peerId - peerId value.
- * @returns {Promise<*>} The asynchronous operation result.
+ * Resolve and validate the public key associated with a canonical peer identity.
+ * @param {string} peerId - Canonical `x.y` identity ID.
+ * @returns {Promise<{x: string, y: string}>} Validated public-key coordinates.
+ * @throws {Error} If the identity or its public key cannot be resolved.
  */
 export async function resolvePeerPublicKey(peerId) {
   if (!WalletStore.isValidPeerKey(peerId)) {
