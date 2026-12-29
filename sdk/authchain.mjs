@@ -1057,7 +1057,8 @@ const promise = (async () => {
 
         /**
          * Open the signaling WebSocket and initialize the authenticated real-time session.
-                connect(authOptions = {}) {
+         */
+        connect(authOptions = {}) {
             this._manualDisconnect = false
             if (!this._wsListeners) {
                 this._wsListeners = new WeakMap()
@@ -1075,8 +1076,7 @@ const promise = (async () => {
                 let connectTimer = null
 
                 /**
-                 * Handle a connection setup failure and reject the pending connection operation.
-                 * @param {*} err - err value.
+                 * Clear the timeout associated with the pending signaling connection.
                  */
                 const clearConnectTimer = () => {
                     if (connectTimer) {
@@ -1085,6 +1085,10 @@ const promise = (async () => {
                     }
                 }
 
+                /**
+                 * Handle a connection setup failure and reject the pending connection operation.
+                 * @param {*} err - Connection failure.
+                 */
                 const fail = (err) => {
                     clearConnectTimer()
                     if (!settled) {
