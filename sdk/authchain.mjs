@@ -1080,22 +1080,12 @@ const promise = (async () => {
                 const ws = new WebSocket(this.wsUrl)
                 this.ws = ws
                 let settled = false
-                let connectTimer = null
-
-                /** Clear the timeout for the pending signaling handshake. */
-                const clearConnectTimer = () => {
-                    if (connectTimer) {
-                        clearTimeout(connectTimer)
-                        connectTimer = null
-                    }
-                }
 
                 /**
                  * Reject a pending connection and notify the configured error handler.
                  * @param {Error} err - Connection failure.
                  */
                 const fail = (err) => {
-                    clearConnectTimer()
                     if (!settled) {
                         settled = true
                         reject(err)
@@ -1109,7 +1099,6 @@ const promise = (async () => {
                  */
                 const abortHandshake = (err) => {
                     if (settled) return
-                    clearConnectTimer()
                     if (this.ws === ws) this.ws = null
                     this._detachWsListeners(ws)
                     try { ws.close() } catch (_) {}
@@ -1123,7 +1112,6 @@ const promise = (async () => {
                  */
                 const cancelPending = (reason) => {
                     if (settled) return false
-                    clearConnectTimer()
                     settled = true
                     if (this.ws === ws) this.ws = null
                     this._detachWsListeners(ws)
@@ -1132,11 +1120,7 @@ const promise = (async () => {
                     return true
                 }
 
-                connectTimer = setTimeout(() => {
-                    abortHandshake(new Error('Signaling connection timed out.'))
-                }, 15000)
-
-                const onOpen = () => {
+remove handshake timeout                const onOpen = () => {
                     try {
                         if (authOptions.privateKey) {
                             const coords = extractCanonicalCoords(authOptions)
@@ -1320,7 +1304,6 @@ const promise = (async () => {
                     else this.onError(error)
                 }
                 const onClose = (event) => {
-                    clearConnectTimer()
                     const wasCurrentSocket = this.ws === ws
                     if (wasCurrentSocket) this.ws = null
                     this._detachWsListeners(ws)
