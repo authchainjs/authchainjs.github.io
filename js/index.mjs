@@ -1782,14 +1782,18 @@ setTurnCredentialStore(WalletStore)
       }
       let settled = false;
       let ws = null;
+      let timer = null;
+      const onOpen = () => finish();
+      const onError = () => finish(new Error('Signaling WebSocket connection failed.'));
+      const onClose = () => finish(new Error('Signaling WebSocket closed before opening.'));
       const finish = (err) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
         if (ws) {
-          ws.onopen = null;
-          ws.onerror = null;
-          ws.onclose = null;
+          ws.removeEventListener('open', onOpen);
+          ws.removeEventListener('error', onError);
+          ws.removeEventListener('close', onClose);
           try {
             if (ws.readyState === WebSocket.OPEN) {
               ws.close(1000);
@@ -1801,16 +1805,16 @@ setTurnCredentialStore(WalletStore)
         if (err) reject(err);
         else resolve();
       };
-      const timer = setTimeout(() => finish(new Error('Signaling connection timed out.')), timeoutMs);
+      timer = setTimeout(() => finish(new Error('Signaling connection timed out.')), timeoutMs);
       try {
         ws = new WebSocket(wsUrl);
       } catch (_) {
         finish(new Error('Signaling WebSocket connection failed.'));
         return;
       }
-      ws.addEventListener('open', () => finish());
-      ws.addEventListener('error', () => finish(new Error('Signaling WebSocket connection failed.')), { once: true });
-      ws.addEventListener('close', () => finish(new Error('Signaling WebSocket closed before opening.')));
+      ws.addEventListener('open', onOpen);
+      ws.addEventListener('error', onError);
+      ws.addEventListener('close', onClose);
     });
   }
 
