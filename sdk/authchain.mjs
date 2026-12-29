@@ -1068,7 +1068,13 @@ const promise = (async () => {
             if (this.ws) {
                 const prev = this.ws
                 this.ws = null
-                try { prev.close() } catch (_) { this._detachWsListeners(prev) }
+                const previousListeners = this._wsListeners.get(prev)
+                const cancelled = previousListeners && previousListeners.cancelPending
+                    ? previousListeners.cancelPending('Signaling connection superseded by a new attempt.')
+                    : false
+                if (!cancelled) {
+                    try { prev.close() } catch (_) { this._detachWsListeners(prev) }
+                }
             }
             return new Promise((resolve, reject) => {
                 const ws = new WebSocket(this.wsUrl)
@@ -1108,6 +1114,22 @@ const promise = (async () => {
                     this._detachWsListeners(ws)
                     try { ws.close() } catch (_) {}
                     fail(err)
+                }
+
+                /**
+                 * Cancel a pending connection without reporting an intentional close as an error.
+                 * @param {string} reason - Cancellation reason.
+                 * @returns {boolean} True when a pending handshake was cancelled.
+                 */
+                const cancelPending = (reason) => {
+                    if (settled) return false
+                    clearConnectTimer()
+                    settled = true
+                    if (this.ws === ws) this.ws = null
+                    this._detachWsListeners(ws)
+                    try { ws.close() } catch (_) {}
+                    reject(new Error(reason))
+                    return true
                 }
 
                 connectTimer = setTimeout(() => {
@@ -1311,7 +1333,7 @@ const promise = (async () => {
                     }
                 }
 
-                this._wsListeners.set(ws, { onOpen, onMessage, onError, onClose })
+                this._wsListeners.set(ws, { onOpen, onMessage, onError, onClose, cancelPending })
                 ws.addEventListener('open', onOpen)
                 ws.addEventListener('message', onMessage)
                 ws.addEventListener('error', onError)
@@ -2372,7 +2394,13 @@ _pruneIncomingChunks(remoteId = null) {
             if (this.ws) {
                 const ws = this.ws
                 this.ws = null
-                try { ws.close() } catch (_) { this._detachWsListeners(ws) }
+                const listeners = this._wsListeners && this._wsListeners.get(ws)
+                const cancelled = listeners && listeners.cancelPending
+                    ? listeners.cancelPending('Signaling connection was closed before authentication completed.')
+                    : false
+                if (!cancelled) {
+                    try { ws.close() } catch (_) { this._detachWsListeners(ws) }
+                }
             }
         }
     }
