@@ -1057,6 +1057,8 @@ const promise = (async () => {
 
         /**
          * Open the signaling WebSocket and initialize the authenticated real-time session.
+         * @param {object} [authOptions={}] - Authentication and connection options.
+         * @returns {Promise<object>} The authenticated session or signaling connection result.
          */
         connect(authOptions = {}) {
             this._manualDisconnect = false
@@ -1075,10 +1077,7 @@ const promise = (async () => {
                 let settled = false
                 let connectTimer = null
 
-                /**
-                 * Handle a connection setup failure and reject the pending connection operation.
-                 * @param {*} err - err value.
-                 */
+                /** Clear the timeout for the pending signaling handshake. */
                 const clearConnectTimer = () => {
                     if (connectTimer) {
                         clearTimeout(connectTimer)
@@ -1086,6 +1085,10 @@ const promise = (async () => {
                     }
                 }
 
+                /**
+                 * Reject a pending connection and notify the configured error handler.
+                 * @param {Error} err - Connection failure.
+                 */
                 const fail = (err) => {
                     clearConnectTimer()
                     if (!settled) {
@@ -1095,6 +1098,10 @@ const promise = (async () => {
                     this.onError(err)
                 }
 
+                /**
+                 * Close a failed handshake and detach its WebSocket listeners.
+                 * @param {Error} err - Handshake failure.
+                 */
                 const abortHandshake = (err) => {
                     if (settled) return
                     clearConnectTimer()
@@ -1313,9 +1320,10 @@ const promise = (async () => {
         }
 
         /**
-     * Publish the client's presence visibility state to the signaling server.
-          * @param {boolean} announce - True to announce presence; false to hide it.
-*/
+         * Publish the client's presence visibility state to the signaling server.
+         * @param {boolean} announce - True to announce presence; false to hide it.
+         * @returns {void} Sends the presence setting when the socket is open.
+         */
     setPresence(announce) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 return
@@ -1324,9 +1332,10 @@ const promise = (async () => {
         }
 
         /**
-     * Request presence information for a list of identity IDs.
-          * @param {string[]} ids - Identity IDs whose presence should be queried.
-*/
+         * Request presence information for a list of canonical identity IDs.
+         * @param {string[]} ids - Identity IDs whose presence should be queried.
+         * @returns {void} Sends the request when the socket is open.
+         */
     checkPresence(ids) {
             if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
                 return
@@ -2342,9 +2351,9 @@ _pruneIncomingChunks(remoteId = null) {
         }
 
         /**
-     * Close the signaling socket and all active peer connections.
-          * @returns {void} Closes signaling and peer connections and prevents automatic reconnect behavior.
-*/
+         * Close the signaling socket and all active peer connections.
+         * @returns {void} Closes signaling and peer connections and prevents automatic reconnect behavior.
+         */
     disconnect() {
             this._manualDisconnect = true
             this.pendingCandidates.clear()
