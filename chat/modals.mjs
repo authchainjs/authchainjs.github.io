@@ -22,6 +22,7 @@ import {
   openConfirmDialog,
   openOverlay,
   resolvePeerPublicKey,
+  setSvgContent,
   setToast,
   state
 } from './state.mjs';
@@ -858,7 +859,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   backBtn.className = 'wa-mg-icon-btn';
   backBtn.setAttribute('aria-label', 'Back to contact profile');
   backBtn.title = 'Back';
-  backBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>';
+  setSvgContent(backBtn, '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>');
   backBtn.addEventListener('click', () => openContactInfo());
 
   const headerText = document.createElement('div');
@@ -983,7 +984,7 @@ export function openConversationMediaModal(peerId, contactName = '') {
   audioBarPlayBtn.type = 'button';
   audioBarPlayBtn.className = 'wa-mg-audio-bar-btn';
   audioBarPlayBtn.setAttribute('aria-label', 'Play or pause audio');
-  audioBarPlayBtn.innerHTML = AUDIO_PLAY_ICON_SVG;
+  setSvgContent(audioBarPlayBtn, AUDIO_PLAY_ICON_SVG);
 
   const audioBarMain = document.createElement('div');
   audioBarMain.className = 'wa-mg-audio-bar-main';
@@ -1104,7 +1105,7 @@ function syncAudioUiState() {
     if (hasTrack) {
       audioBarTitle.textContent = activeAudioEntry.fileName || 'Audio';
       const playing = isRealAudioLoaded() && !galleryAudioEl.paused && !galleryAudioEl.ended;
-      audioBarPlayBtn.innerHTML = playing ? AUDIO_PAUSE_ICON_SVG : AUDIO_PLAY_ICON_SVG;
+      setSvgContent(audioBarPlayBtn, playing ? AUDIO_PAUSE_ICON_SVG : AUDIO_PLAY_ICON_SVG);
       audioBarPlayBtn.setAttribute('aria-label', playing ? 'Pause audio' : 'Play audio');
       const dur = Number.isFinite(galleryAudioEl.duration) && galleryAudioEl.duration > 0 ? galleryAudioEl.duration : 0;
       const cur = Number.isFinite(galleryAudioEl.currentTime) ? galleryAudioEl.currentTime : 0;
@@ -1123,7 +1124,7 @@ function syncAudioUiState() {
       tile.classList.toggle('active-audio', isActive);
       const iconBox = tile.querySelector('.wa-mg-audio-tile-icon');
       if (iconBox) {
-        iconBox.innerHTML = isPlaying ? AUDIO_PAUSE_ICON_SVG : AUDIO_PLAY_ICON_SVG;
+        setSvgContent(iconBox, isPlaying ? AUDIO_PAUSE_ICON_SVG : AUDIO_PLAY_ICON_SVG);
       }
       const corner = tile.querySelector('.wa-mg-square-corner.audio');
       if (corner) {
@@ -1902,7 +1903,7 @@ function renderActiveTab() {
           const playBadge = document.createElement('span');
           playBadge.className = 'wa-mg-square-play';
           playBadge.setAttribute('aria-hidden', 'true');
-          playBadge.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>';
+          setSvgContent(playBadge, '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>');
 
           const corner = document.createElement('div');
           corner.className = 'wa-mg-square-corner';
@@ -1950,7 +1951,7 @@ function renderActiveTab() {
           const centerIcon = document.createElement('div');
           centerIcon.className = 'wa-mg-audio-tile-icon';
           centerIcon.setAttribute('aria-hidden', 'true');
-          centerIcon.innerHTML = AUDIO_PLAY_ICON_SVG;
+          setSvgContent(centerIcon, AUDIO_PLAY_ICON_SVG);
 
           const audioLabel = document.createElement('div');
           audioLabel.className = 'wa-mg-audio-tile-name';
@@ -2032,7 +2033,7 @@ function renderActiveTab() {
             const iconBox = document.createElement('div');
             iconBox.className = 'wa-mg-doc-ext is-link wa-mg-link-fallback';
             iconBox.setAttribute('aria-hidden', 'true');
-            iconBox.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>';
+            setSvgContent(iconBox, '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>');
             row.appendChild(iconBox);
           }
 
@@ -2416,7 +2417,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   audioBtn.title = 'Voice call';
   audioBtn.setAttribute('aria-label', 'Start voice call');
   audioBtn.disabled = callsDisabled;
-  audioBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg>';
+  setSvgContent(audioBtn, '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.62a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.29 1.72.5 2.62.62A2 2 0 0 1 22 16.92z"></path></svg>');
   audioBtn.addEventListener('click', () => {
     closeOverlay();
     actions.startVoiceCall(peerId, 'audio').catch(() => {});
@@ -2428,7 +2429,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   videoBtn.title = 'Video call';
   videoBtn.setAttribute('aria-label', 'Start video call');
   videoBtn.disabled = callsDisabled;
-  videoBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="m16 10 5-3v10l-5-3z"></path></svg>';
+  setSvgContent(videoBtn, '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="m16 10 5-3v10l-5-3z"></path></svg>');
   videoBtn.addEventListener('click', () => {
     closeOverlay();
     actions.startVoiceCall(peerId, 'video').catch(() => {});
@@ -2439,7 +2440,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   shareBtn.className = 'wa-icon-btn';
   shareBtn.title = 'Share contact';
   shareBtn.setAttribute('aria-label', 'Share contact');
-  shareBtn.innerHTML = SHARE_ICON_SVG;
+  setSvgContent(shareBtn, SHARE_ICON_SVG);
   shareBtn.addEventListener('click', () => {
     if (navigator.share) {
       navigator.share({ title: name, text: `${name}\n${peerId}` }).catch(() => {});
@@ -2530,7 +2531,7 @@ const openAvatar = () => openImageViewer(avatarSrc, WalletStore.sanitizeFileName
   const pinLabelSpan = document.createElement('span');
   const pinBadgeIcon = document.createElement('span');
   pinBadgeIcon.setAttribute('aria-hidden', 'true');
-  pinBadgeIcon.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>';
+  setSvgContent(pinBadgeIcon, '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>');
   let isPinned = Boolean(contact && contact.pinned);
   /**
  * Synchronize the contact conversation's pin control with its current pinned state.
