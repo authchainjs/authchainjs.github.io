@@ -1607,7 +1607,6 @@ setTurnCredentialStore(WalletStore)
 
             const matchesBackup = result
               && result.authenticated === true
-              && String(result.id || '').trim() === normalized.identity.id
               && Number(result.block) === Number(normalized.identity.block)
               && result.publicKey
               && result.publicKey.x === normalized.identity.x
