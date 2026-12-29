@@ -26,7 +26,7 @@ function createInstanceId() {
  * Checks whether IndexedDB is available in the current global scope.
  * @return {boolean}
  */
-const hasIndexedDB = () => typeof globalThis !== 'undefined' && !!globalThis.indexedDB;
+const hasIndexedDB = indexedDBFactory => !!indexedDBFactory;
 /**
  * Checks whether a value is a plain object (not null and not an array).
  * @param {*} value
@@ -125,15 +125,20 @@ class IDBStorage {
      * @param {string} name - Database name.
      * @param {number} [version=1] - Database version; invalid values fall back to 1.
      * @param {Function|boolean} [logging=false] - Logger function, or false to disable logs.
+     * @param {IDBFactory} [indexedDBFactory] - IndexedDB factory for this instance; defaults to the current global factory.
      * @throws {TypeError} If the name is empty.
      * @throws {Error} If IndexedDB is not available.
      * @description Each instance opens its own connection. A BroadcastChannel, when available, only shares state and change notifications between instances of the same database.
      */
-    constructor(name, version = 1, logging = false) {
+    constructor(name, version = 1, logging = false, indexedDBFactory) {
         if (typeof name !== 'string' || !name.trim()) {
             throw new TypeError('[IDBStorage] A non-empty database name is required.');
         }
-        if (!hasIndexedDB()) throw new Error('[IDBStorage] IndexedDB is not available in this environment.');
+
+        this.indexedDB = indexedDBFactory || (typeof globalThis !== 'undefined' ? globalThis.indexedDB : null);
+        if (!hasIndexedDB(this.indexedDB) || typeof this.indexedDB.open !== 'function') {
+            throw new Error('[IDBStorage] IndexedDB is not available in this environment.');
+        }
 
         this.name = name;
         this.version = Number.isInteger(version) && version > 0 ? version : 1;
@@ -390,7 +395,7 @@ class IDBStorage {
 
         this._opening = new Promise((resolve, reject) => {
             let settled = false;
-            const request = globalThis.indexedDB.open(this.name, this.version);
+            const request = this.indexedDB.open(this.name, this.version);
 
             request.onupgradeneeded = event => {
                 const db = event.target.result;
@@ -896,7 +901,7 @@ class IDBStorage {
      */
     async exists(dbname = this.name) {
         if (typeof dbname !== 'string' || !dbname.trim()) dbname = this.name;
-        const idb = globalThis.indexedDB;
+        const idb = this.indexedDB;
         if (typeof idb.databases === 'function') {
             const databases = await idb.databases();
             return databases.some(database => database.name === dbname);
@@ -929,7 +934,7 @@ class IDBStorage {
     async _deleteDatabase(dbname) {
         if (dbname === this.name) this.close('database-delete-requested');
         return new Promise((resolve, reject) => {
-            const request = globalThis.indexedDB.deleteDatabase(dbname);
+            const request = this.indexedDB.deleteDatabase(dbname);
             request.onsuccess = () => {
                 if (dbname === this.name) this._broadcast('db-deleted');
                 resolve(true);
@@ -964,10 +969,10 @@ class IDBStorage {
      * @throws {Error} If indexedDB.databases() is not supported by the browser.
      */
     async eraseAll() {
-        if (typeof globalThis.indexedDB.databases !== 'function') {
+        if (typeof this.indexedDB.databases !== 'function') {
             throw new Error('eraseAll() is not supported by this browser because indexedDB.databases() is unavailable.');
         }
-        const databases = await globalThis.indexedDB.databases();
+        const databases = await this.indexedDB.databases();
         const deleted = [];
         for (const database of databases) {
             if (database.name) {
@@ -1009,12 +1014,13 @@ class IDBStorage {
  * Minimalistic IndexedDB Storage Handler (MISH).
  * @param {string} one Database name.
  * @param {number} two Database version (positive integer).
- * @param {Function} tree Optional logging callback.
+ * @param {Function|boolean} tree Optional logging callback, or false to disable logs.
+ * @param {IDBFactory} indexedDBFactory Optional IndexedDB factory for this instance.
  * @returns {object} Public database storage API.
  */
-export default function MISH(one, two, tree) {
-    if (!(this instanceof MISH)) return new MISH(one, two, tree);
-    const handler = new IDBStorage(one, two, tree);
+export default function MISH(one, two, tree, indexedDBFactory) {
+    if (!(this instanceof MISH)) return new MISH(one, two, tree, indexedDBFactory);
+    const handler = new IDBStorage(one, two, tree, indexedDBFactory);
     return {
 /**
  * Open.
