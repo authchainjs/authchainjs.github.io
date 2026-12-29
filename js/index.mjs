@@ -1839,10 +1839,7 @@ setTurnCredentialStore(WalletStore)
 
     statusEl.textContent = 'Connecting to selected node...';
     nodeEl.textContent = '—';
-    peersListEl.querySelectorAll('li').forEach(li => {
-      li.style.opacity = '0.55';
-      li.style.pointerEvents = 'none';
-    });
+    peersListEl.querySelectorAll('li').forEach(li => li.classList.add('is-busy'));
 
     try {
       const selected = await WalletStore.connectNode(targetUrl, async selectedUrl => {
@@ -1886,18 +1883,13 @@ setTurnCredentialStore(WalletStore)
         lenEl.textContent = '—';
         lastEl.textContent = '—';
         peersListEl.querySelectorAll('li').forEach(li => {
-          li.style.opacity = '1';
-          li.style.pointerEvents = 'auto';
-          li.style.borderColor = 'transparent';
-          li.style.backgroundColor = 'transparent';
+          li.classList.remove('is-connected');
           const state = li.querySelector('[data-node-status]');
-          if (state) {
-            state.textContent = 'Disconnected';
-            state.style.color = '#9ca3af';
-          }
+          if (state) state.textContent = 'Disconnected';
         });
       }
     } finally {
+      peersListEl.querySelectorAll('li').forEach(li => li.classList.remove('is-busy'));
       networkSwitchInProgress = false;
     }
   }
@@ -1927,23 +1919,12 @@ setTurnCredentialStore(WalletStore)
 
     peers.forEach(peer => {
       const peerUrl = WalletStore.sanitizeNodeUrl(peer && peer.url);
-      const li = document.createElement('li');
-      li.className = 'mono';
-      li.style.display = 'flex';
-      li.style.alignItems = 'center';
-      li.style.justifyContent = 'space-between';
-      li.style.gap = '10px';
-      li.style.padding = '8px 10px';
-      li.style.border = '1px solid transparent';
-      li.style.borderRadius = '8px';
-      li.style.cursor = peerUrl ? 'pointer' : 'default';
-      li.style.transition = 'border-color 0.15s ease, background-color 0.15s ease';
-
       const connected = Boolean(activeUrl && peerUrl && peerUrl === activeUrl);
-      if (connected) {
-        li.style.borderColor = '#16a34a';
-        li.style.backgroundColor = 'rgba(22, 163, 74, 0.07)';
-      }
+      const li = document.createElement('li');
+      li.className = 'mono net-peer-item';
+      if (peerUrl) li.classList.add('is-selectable');
+      if (connected) li.classList.add('is-connected');
+
       if (peerUrl) {
         li.setAttribute('role', 'button');
         li.tabIndex = 0;
@@ -1956,24 +1937,16 @@ setTurnCredentialStore(WalletStore)
             selectPeer();
           }
         });
-        li.addEventListener('mouseenter', () => {
-          if (!connected) li.style.backgroundColor = 'rgba(148, 163, 184, 0.08)';
-        });
-        li.addEventListener('mouseleave', () => {
-          if (!connected) li.style.backgroundColor = 'transparent';
-        });
       }
 
       const address = document.createElement('span');
+      address.className = 'net-peer-address';
       address.textContent = String(peerUrl || (peer && peer.nodeId) || 'Federation backbone');
-      address.style.overflowWrap = 'anywhere';
 
       const state = document.createElement('span');
+      state.className = 'net-peer-status';
       state.dataset.nodeStatus = 'true';
       state.textContent = connected ? 'Connected' : 'Disconnected';
-      state.style.whiteSpace = 'nowrap';
-      state.style.fontWeight = '600';
-      state.style.color = connected ? '#16a34a' : '#9ca3af';
 
       li.append(address, state);
       peersListEl.appendChild(li);
