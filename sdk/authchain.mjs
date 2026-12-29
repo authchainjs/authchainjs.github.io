@@ -1300,13 +1300,14 @@ const promise = (async () => {
                 }
                 const onClose = (event) => {
                     clearConnectTimer()
-                    if (this.ws === ws) this.ws = null
+                    const wasCurrentSocket = this.ws === ws
+                    if (wasCurrentSocket) this.ws = null
                     this._detachWsListeners(ws)
                     if (!settled) {
                         fail(new Error('WebSocket closed before authentication completed.'))
                         return
                     }
-                    if (!this._manualDisconnect) {
+                    if (wasCurrentSocket && !this._manualDisconnect) {
                         this.onDisconnect(event)
                     }
                 }
