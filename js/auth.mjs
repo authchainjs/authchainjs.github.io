@@ -500,7 +500,8 @@ document.getElementById('btnOnboardCreate').addEventListener('click', async () =
       });
     }, { preferredUrl: nodeUrl });
     const reg = registration.result;
-    w.identity = { id: `${reg.x}.${reg.y}`, block: reg.block, x: reg.x, y: reg.y };
+    const canonicalId = `${reg.x}.${reg.y}`;
+    w.identity = { id: canonicalId, block: reg.block, x: reg.x, y: reg.y };
     w.encryptedPrivateKey = gen.encryptedPrivateKey;
     if (nickname) w.profile.nickname = nickname;
     if (pendingObAvatar) w.profile.avatar = pendingObAvatar;
@@ -515,7 +516,7 @@ document.getElementById('btnOnboardCreate').addEventListener('click', async () =
       y: gen.y
     };
     if (typeof WalletStore.saveSessionKeys === 'function') {
-      await WalletStore.saveSessionKeys(reg.id, activeSigningBundle).catch(() => {});
+      await WalletStore.saveSessionKeys(canonicalId, activeSigningBundle).catch(() => {});
     }
     showMsg(`Identity created in Block #${reg.block}! Review the data and plugins you want to share.`, 'ok');
     await showModeView();
