@@ -1899,7 +1899,7 @@ setTurnCredentialStore(WalletStore)
     }
 
     networkSwitchInProgress = true;
-    networkRefreshSeq += 1;
+    const switchSeq = ++networkRefreshSeq;
     closeActiveSignalingVerifier();
 
     statusEl.textContent = 'Connecting to selected node...';
@@ -1907,6 +1907,7 @@ setTurnCredentialStore(WalletStore)
     peersListEl.querySelectorAll('li').forEach(li => li.classList.add('is-busy'));
 
     try {
+      let selectedChainStatus = null;
       const selected = await WalletStore.connectNode(targetUrl, async selectedUrl => {
         const wallet = WalletStore.loadWallet();
         const identityId = String(wallet && wallet.identity && wallet.identity.id || '').trim();
@@ -1930,20 +1931,36 @@ setTurnCredentialStore(WalletStore)
             }
             verifier.disconnect();
           }
-          return;
-        }
-
-        try {
-          await verifySignalingWebSocket(verifier.wsUrl);
-        } finally {
-          if (activeSignalingVerifier === verifier) {
-            activeSignalingVerifier = null;
+        } else {
+          try {
+            await verifySignalingWebSocket(verifier.wsUrl);
+          } finally {
+            if (activeSignalingVerifier === verifier) {
+              activeSignalingVerifier = null;
+            }
           }
         }
+
+        if (switchSeq !== networkRefreshSeq) {
+          throw new Error('Network check superseded.');
+        }
+        selectedChainStatus = await fetchChainStatus(selectedUrl);
+        if (switchSeq !== networkRefreshSeq) {
+          throw new Error('Network check superseded.');
+        }
       });
-      statusEl.textContent = 'Connected — updating network information...';
+
+      if (switchSeq !== networkRefreshSeq) return;
+      statusEl.textContent = 'Network online';
       nodeEl.textContent = selected;
-      await refreshNetworkInfo({ nodeUrl: selected });
+      lenEl.textContent = String(typeof selectedChainStatus?.length === 'number' ? selectedChainStatus.length : 0);
+      lastEl.textContent = selectedChainStatus?.lastBlockHash
+        ? `${String(selectedChainStatus.lastBlockHash).slice(0, 16)}...`
+        : '—';
+
+      const updatedBackbones = await WalletStore.backbones.list().catch(() => []);
+      if (switchSeq !== networkRefreshSeq) return;
+      renderBackboneList(selected, updatedBackbones);
     } catch (error) {
       const failure = error && error.message
         ? error.message
