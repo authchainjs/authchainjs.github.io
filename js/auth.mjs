@@ -488,16 +488,18 @@ document.getElementById('btnOnboardCreate').onclick = async () => {
     const w = WalletStore.loadWallet();
     if (nodeUrl && !w.nodes.includes(nodeUrl)) w.nodes.unshift(nodeUrl);
     WalletStore.saveWallet(w);
-    const resolvedNode = await WalletStore.resolveNodeUrl(nodeUrl);
     showMsg('Creating local identity...', 'info');
     const gen = await AuthChainClient.generateKeyPair({ passphrase });
-    const client = new AuthChainClient({ serverUrl: resolvedNode });
-    const reg = await client.registerPublicKey({
-      x: gen.x,
-      y: gen.y,
-      privateKey: gen.keyPair.privateKey,
-      onChallenge: () => showMsg('Registering public key on the network...', 'info')
-    });
+    const registration = await WalletStore.connectWithFallback(async (candidateUrl) => {
+      const client = new AuthChainClient({ serverUrl: candidateUrl });
+      return client.registerPublicKey({
+        x: gen.x,
+        y: gen.y,
+        privateKey: gen.keyPair.privateKey,
+        onChallenge: () => showMsg('Registering public key on the network...', 'info')
+      });
+    }, { preferredUrl: nodeUrl });
+    const reg = registration.result;
     w.identity = { id: `${reg.x}.${reg.y}`, block: reg.block, x: reg.x, y: reg.y };
     w.encryptedPrivateKey = gen.encryptedPrivateKey;
     if (nickname) w.profile.nickname = nickname;
