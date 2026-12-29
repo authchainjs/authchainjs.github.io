@@ -149,7 +149,9 @@ const exported = (function () {
         if (!CANONICAL_COORD_RE.test(x) || !CANONICAL_COORD_RE.test(y)) {
             return null
         }
-        return { id: `${x}.${y}`, x, y }
+        const canonicalId = `${x}.${y}`
+        if (id && id !== canonicalId) return null
+        return { id: canonicalId, x, y }
     }
 
     /**
