@@ -42,9 +42,8 @@ function contactIdFromScope() {
  * @return {Promise<boolean>}
  */
 async function messengerDbExists() {
-  if (typeof indexedDB.databases !== 'function') return true
-  const databases = await indexedDB.databases()
-  return databases.some(database => database.name === DB_NAME)
+  const handler = MISH(DB_NAME, DB_VERSION)
+  return handler.exists()
 }
 
 /**
