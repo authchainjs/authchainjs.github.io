@@ -842,16 +842,19 @@ export async function syncContactsPresence() {
 }
 
 /**
- * Initialize and connect the messenger's signaling client.
-
+ * Authenticate the messenger signaling client using the wallet's canonical public-key coordinates.
+ * Confirm the selected backbone only after the signaling authentication succeeds.
+ * @returns {Promise<boolean>} True when the signaling session is authenticated.
  */
 export async function connectSignalingClient() {
   if (!state.client || !state.keyBundle || !state.wallet.identity || state.isManuallyLocked || state.sessionSupersededByOtherTab) return false;
   await state.client.connect({
-    id: state.wallet.identity.id,
+    x: state.wallet.identity.x,
+    y: state.wallet.identity.y,
     privateKey: state.keyBundle.signingKey,
     announcePresence: Boolean(state.wallet.settings && state.wallet.settings.announcePresence)
   });
+  await WalletStore.confirmConnectedBackbone(state.activeNodeUrl);
   state.reconnectAttempt = 0;
   state.isReconnecting = false;
   syncSelfStatusUI();
@@ -861,7 +864,7 @@ export async function connectSignalingClient() {
 
 let nodeSwitchSeq = 0;
 
-function clearTransientSignalingState() {
+function clearTransientSignalingState()function clearTransientSignalingState() {
   if (state.reconnectTimer) {
     clearTimeout(state.reconnectTimer);
     state.reconnectTimer = null;
@@ -895,7 +898,7 @@ export async function reclaimSessionInThisTab() {
 }
 
 /**
- * Schedule a signaling reconnection attempt, rotating to another healthy backbone when needed.
+ * Retry the current signaling connection, then rotate through stored backbones after a real failure.
  * @param {boolean} [immediate=false] - Whether to retry immediately without exponential backoff.
  */
 export function scheduleReconnect(immediate = false) {
@@ -920,21 +923,19 @@ export function scheduleReconnect(immediate = false) {
     try {
       await connectSignalingClient();
     } catch (_) {
-      if (seq !== nodeSwitchSeq || state.isManuallyLocked || !state.keyBundle || state.sessionSupersededByOtherTab) {
-        return;
-      }
+      if (seq !== nodeSwitchSeq || state.isManuallyLocked || !state.keyBundle || state.sessionSupersededByOtherTab) return;
       state.reconnectAttempt = Math.min(state.reconnectAttempt + 1, 4);
       try {
-        const nextUrl = await WalletStore.resolveNodeUrl({
-          verifyActive: true,
-          excludeUrl: state.reconnectAttempt >= 2 ? state.activeNodeUrl : ''
+        const candidates = await WalletStore.getBackboneCandidates({
+          excludeUrl: state.activeNodeUrl
         });
-        if (seq !== nodeSwitchSeq || state.isManuallyLocked || !state.keyBundle || state.sessionSupersededByOtherTab) {
-          return;
-        }
-        if (nextUrl && nextUrl !== state.activeNodeUrl) {
-          await switchActiveNode(nextUrl).catch(() => {});
-          return;
+        for (const nextUrl of candidates) {
+          if (seq !== nodeSwitchSeq || state.isManuallyLocked || !state.keyBundle || state.sessionSupersededByOtherTab) return;
+          if (!nextUrl) continue;
+          try {
+            await switchActiveNode(nextUrl);
+            return;
+          } catch (_) {}
         }
       } catch (_) {}
       scheduleReconnect(false);
@@ -943,15 +944,14 @@ export function scheduleReconnect(immediate = false) {
 }
 
 /**
- * Switch the messenger signaling client directly to the supplied backend URL (or disconnect when empty).
- * @param {string} rawNodeUrl - Target backend base URL, or empty string to disconnect.
+ * Switch the messenger to the requested backbone, then try the remaining candidates after a real connection failure.
+ * @param {string} rawNodeUrl - Preferred backend base URL, or empty string to disconnect.
+ * @returns {Promise<void>} Resolves after a signaling connection succeeds.
  */
 export async function switchActiveNode(rawNodeUrl) {
   const seq = ++nodeSwitchSeq;
   const targetUrl = rawNodeUrl ? WalletStore.sanitizeNodeUrl(rawNodeUrl) : '';
-  if (rawNodeUrl && !targetUrl) {
-    throw new Error('The selected AuthChainJS node URL is invalid.');
-  }
+  if (rawNodeUrl && !targetUrl) throw new Error('The selected AuthChainJS node URL is invalid.');
 
   if (!state.keyBundle || state.isManuallyLocked || state.sessionSupersededByOtherTab) {
     state.activeNodeUrl = targetUrl;
@@ -963,7 +963,6 @@ export async function switchActiveNode(rawNodeUrl) {
     try { state.client.disconnect(); } catch (_) {}
     state.client = null;
   }
-
   if (!targetUrl) {
     state.activeNodeUrl = '';
     syncSelfStatusUI();
@@ -973,26 +972,36 @@ export async function switchActiveNode(rawNodeUrl) {
     return;
   }
 
-  state.activeNodeUrl = targetUrl;
-  state.client = createSignalingClient(targetUrl);
-  syncSelfStatusUI();
-  syncCallButtons();
-  renderContactsSidebar();
-  syncActivePeerMetaUI();
-
-  try {
-    await connectSignalingClient();
-  } catch (error) {
-    if (seq === nodeSwitchSeq && state.activeNodeUrl === targetUrl) {
-      scheduleReconnect(false);
+  const candidates = await WalletStore.getBackboneCandidates({ preferredUrl: targetUrl });
+  let lastError = null;
+  for (const candidateUrl of candidates) {
+    if (seq !== nodeSwitchSeq || state.isManuallyLocked || !state.keyBundle || state.sessionSupersededByOtherTab) return;
+    if (!candidateUrl) continue;
+    if (state.client) {
+      try { state.client.disconnect(); } catch (_) {}
+      state.client = null;
     }
-    throw error;
+    state.activeNodeUrl = candidateUrl;
+    state.client = createSignalingClient(candidateUrl);
+    syncSelfStatusUI();
+    syncCallButtons();
+    renderContactsSidebar();
+    syncActivePeerMetaUI();
+    try {
+      await connectSignalingClient();
+      return;
+    } catch (error) {
+      lastError = error;
+    }
   }
+
+  if (seq === nodeSwitchSeq && state.client) scheduleReconnect(false);
+  throw lastError || new Error('No AuthChainJS backbone is currently available.');
 }
 
 /**
  * Enter the messenger using the authenticated identity bundle supplied by the wallet.
- * @param {*} bundle - bundle value.
+ * @param {*} bundle - Authenticated signing-key bundle.
  */
 export async function enterMessengerWithBundle(bundle) {
   state.isManuallyLocked = false;
@@ -1011,11 +1020,8 @@ export async function enterMessengerWithBundle(bundle) {
 
   await hydrateMessageCaches();
   await renderContactsSidebar();
-  if (state.activePeerId) {
-    selectPeer(state.activePeerId);
-  } else {
-    await renderThread();
-  }
+  if (state.activePeerId) selectPeer(state.activePeerId);
+  else await renderThread();
   window.history.replaceState(window.history.state, '', window.location.pathname);
   notifyHostUnreadCount({ force: true });
 
@@ -1026,27 +1032,34 @@ export async function enterMessengerWithBundle(bundle) {
     state.client = null;
   }
 
-  let resolvedNodeUrl = '';
+  let candidates = [];
   try {
-    resolvedNodeUrl = await WalletStore.resolveNodeUrl();
-  } catch (_) {
-    resolvedNodeUrl = (typeof WalletStore.getActiveNodeUrl === 'function' && WalletStore.getActiveNodeUrl()) || WalletStore.DEFAULT_BACKBONE_URL;
-  }
+    const preferredUrl = (typeof WalletStore.getActiveNodeUrl === 'function' && WalletStore.getActiveNodeUrl()) || '';
+    candidates = await WalletStore.getBackboneCandidates({ preferredUrl });
+  } catch (_) {}
+  if (!candidates.length) candidates = [WalletStore.DEFAULT_BACKBONE_URL];
 
   if (enterSeq === nodeSwitchSeq && state.keyBundle && !state.isManuallyLocked && !state.sessionSupersededByOtherTab) {
-    state.activeNodeUrl = resolvedNodeUrl;
     prefetchContactPublicKeys();
-
-    state.client = createSignalingClient(state.activeNodeUrl);
-
-    syncSelfStatusUI();
-    syncCallButtons();
-    try {
-      await connectSignalingClient();
-    } catch (_) {
-      if (enterSeq === nodeSwitchSeq) {
-        scheduleReconnect(false);
+    let connected = false;
+    for (const candidateUrl of candidates) {
+      if (enterSeq !== nodeSwitchSeq || !state.keyBundle || state.isManuallyLocked || state.sessionSupersededByOtherTab) break;
+      if (state.client) {
+        try { state.client.disconnect(); } catch (_) {}
+        state.client = null;
       }
+      state.activeNodeUrl = candidateUrl;
+      state.client = createSignalingClient(candidateUrl);
+      syncSelfStatusUI();
+      syncCallButtons();
+      try {
+        await connectSignalingClient();
+        connected = true;
+        break;
+      } catch (_) {}
+    }
+    if (!connected && enterSeq === nodeSwitchSeq && state.keyBundle && !state.isManuallyLocked && !state.sessionSupersededByOtherTab) {
+      scheduleReconnect(false);
     }
   }
 
