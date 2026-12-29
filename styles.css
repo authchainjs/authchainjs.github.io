@@ -4571,7 +4571,16 @@ body {
   gap: 16px;
   text-align: center;
 }
-.wa-audio-artwork { font-size: 56px; }
+.wa-audio-artwork {
+  width: min(58vw, 220px);
+  height: min(58vw, 220px);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--wa-surface, rgba(255, 255, 255, 0.08));
+  color: var(--wa-accent, #38bdf8);
+  font-size: 56px;
+}
 .wa-lightbox-status {
   font-size: 14px;
   color: rgba(255, 255, 255, 0.85);
