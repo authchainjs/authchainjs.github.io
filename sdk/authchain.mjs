@@ -1120,7 +1120,7 @@ const promise = (async () => {
                     return true
                 }
 
-remove handshake timeout                const onOpen = () => {
+                const onOpen = () => {
                     try {
                         if (authOptions.privateKey) {
                             const coords = extractCanonicalCoords(authOptions)
