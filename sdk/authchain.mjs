@@ -1025,13 +1025,16 @@ const promise = (async () => {
                 throw new Error(verifyData.error || 'Invalid signature.')
             }
 
-            const verifiedX = verifyData.publicKey && verifyData.publicKey.x ? verifyData.publicKey.x : coords.x
-            const verifiedY = verifyData.publicKey && verifyData.publicKey.y ? verifyData.publicKey.y : coords.y
+            const verifiedX = verifyData.publicKey && verifyData.publicKey.x
+            const verifiedY = verifyData.publicKey && verifyData.publicKey.y
+            if (verifiedX !== coords.x || verifiedY !== coords.y) {
+                throw new Error('The authenticated public key does not match the requested wallet identity.')
+            }
             this.identity = {
-                id: `${verifiedX}.${verifiedY}`,
+                id: coords.id,
                 block: verifyData.block,
-                x: verifiedX,
-                y: verifiedY
+                x: coords.x,
+                y: coords.y
             }
             this.token = verifyData.token
             return verifyData
