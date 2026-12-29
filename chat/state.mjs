@@ -271,19 +271,14 @@ export function setToast(msg) {
   }
 }
 
-/**
- * Render an avatar image or a text-based fallback inside the supplied element.
- * @param {*} boxEl - boxEl value.
- * @param {*} avatarUrl - avatarUrl value.
- * @param {*} fallbackText - fallbackText value.
- * @returns {*} The operation result, when applicable.
- */
+/** Cache dynamic Constructable Stylesheets by logical rule key. */
 const dynamicRuleSheets = new Map();
 
 /**
  * Apply dynamic CSS rules safely via Constructable Stylesheets without inserting <style> tags or element.style.
  * @param {string} key - Logical rule slot key.
  * @param {string} cssText - CSS rule text to apply.
+ * @returns {void} Updates the stylesheet associated with the key when supported.
  */
 export function setDynamicCssRule(key, cssText) {
   if (typeof document === 'undefined' || typeof CSSStyleSheet === 'undefined' || !('adoptedStyleSheets' in document)) {
@@ -316,6 +311,13 @@ export function setSvgContent(el, svgMarkup) {
   }
 }
 
+/**
+ * Render an avatar image or a text-based fallback inside the supplied element.
+ * @param {HTMLElement} boxEl - Element that receives the avatar.
+ * @param {string} avatarUrl - Candidate avatar URL.
+ * @param {string} fallbackText - Text displayed when no avatar can be loaded.
+ * @returns {void}
+ */
 export function setAvatarContent(boxEl, avatarUrl, fallbackText) {
   boxEl.textContent = '';
   const safe = WalletStore.sanitizeAvatarUrl(avatarUrl || '');
