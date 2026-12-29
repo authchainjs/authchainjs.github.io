@@ -1057,16 +1057,15 @@ const promise = (async () => {
 
         /**
          * Open the signaling WebSocket and initialize the authenticated real-time session.
-         */
-    connect(authOptions = {}) {
+                connect(authOptions = {}) {
             this._manualDisconnect = false
+            if (!this._wsListeners) {
+                this._wsListeners = new WeakMap()
+            }
             if (this.ws) {
                 const prev = this.ws
                 this.ws = null
-                prev.onopen = null
-                prev.onmessage = null
-                prev.onerror = null
-                prev.onclose = null
+                this._detachWsListeners(prev)
                 try { prev.close() } catch (_) {}
             }
             return new Promise((resolve, reject) => {
@@ -1076,21 +1075,17 @@ const promise = (async () => {
                 let connectTimer = null
 
                 /**
- * Clear the connection timeout associated with the pending signaling attempt.
-
- */
-const clearConnectTimer = () => {
+                 * Handle a connection setup failure and reject the pending connection operation.
+                 * @param {*} err - err value.
+                 */
+                const clearConnectTimer = () => {
                     if (connectTimer) {
                         clearTimeout(connectTimer)
                         connectTimer = null
                     }
                 }
 
-                /**
- * Handle a connection setup failure and reject the pending connection operation.
- * @param {*} err - err value.
- */
-const fail = (err) => {
+                const fail = (err) => {
                     clearConnectTimer()
                     if (!settled) {
                         settled = true
@@ -1106,14 +1101,19 @@ const fail = (err) => {
                     }
                 }, 15000)
 
-                ws.onopen = () => {
-                    if (authOptions.privateKey && (authOptions.id || authOptions.block !== undefined || (authOptions.x && authOptions.y))) {
+                const onOpen = () => {
+                    if (authOptions.privateKey) {
+                        const coords = extractCanonicalCoords(authOptions)
+                        if (!coords) {
+                            this._detachWsListeners(ws)
+                            try { ws.close() } catch (_) {}
+                            fail(new Error('Canonical P-256 public key coordinates (x, y) are required for signaling authentication.'))
+                            return
+                        }
                         ws.send(JSON.stringify({
                             action: 'challenge',
-                            id: (authOptions.x && authOptions.y) ? undefined : authOptions.id,
-                            block: (authOptions.x && authOptions.y) ? undefined : authOptions.block,
-                            x: authOptions.x,
-                            y: authOptions.y
+                            x: coords.x,
+                            y: coords.y
                         }))
                     } else {
                         ws.send(JSON.stringify({
@@ -1123,7 +1123,7 @@ const fail = (err) => {
                     }
                 }
 
-                ws.onmessage = async (event) => {
+                const onMessage = async (event) => {
                     let msg
                     try {
                         msg = JSON.parse(event.data)
@@ -1153,10 +1153,7 @@ const fail = (err) => {
 
                     if (msg.action === 'authError') {
                         if (this.ws === ws) this.ws = null
-                        ws.onopen = null
-                        ws.onmessage = null
-                        ws.onerror = null
-                        ws.onclose = null
+                        this._detachWsListeners(ws)
                         try { ws.close() } catch (_) {}
                         fail(new Error(msg.error || 'Signaling authentication failed.'))
                         return
@@ -1167,19 +1164,22 @@ const fail = (err) => {
                             fail(new Error(msg.error || 'Cryptographic verification failed.'))
                             return
                         }
+                        const verifiedX = msg.publicKey && msg.publicKey.x ? msg.publicKey.x : authOptions.x
+                        const verifiedY = msg.publicKey && msg.publicKey.y ? msg.publicKey.y : authOptions.y
+                        const canonicalId = (verifiedX && verifiedY) ? `${verifiedX}.${verifiedY}` : msg.id
                         this.identity = {
-                            id: msg.id,
+                            id: canonicalId,
                             block: msg.block,
-                            x: msg.publicKey.x,
-                            y: msg.publicKey.y
+                            x: verifiedX,
+                            y: verifiedY
                         }
                         this.token = msg.token
                         this.socketId = msg.socketId || this.socketId
-                        this.broadcasterId = msg.id
+                        this.broadcasterId = canonicalId
                         if (!settled) {
                             clearConnectTimer()
                             settled = true
-                            resolve({ authenticated: true, id: msg.id, block: msg.block, socketId: this.socketId, token: msg.token })
+                            resolve({ authenticated: true, id: canonicalId, block: msg.block, socketId: this.socketId, token: msg.token })
                         }
                         return
                     }
@@ -1275,8 +1275,8 @@ const fail = (err) => {
                     }
                 }
 
-                ws.onerror = () => fail(new Error('WebSocket connection error.'))
-                ws.onclose = (event) => {
+                const onError = () => fail(new Error('WebSocket connection error.'))
+                const onClose = (event) => {
                     clearConnectTimer()
                     if (!settled) {
                         fail(new Error('WebSocket closed before authentication completed.'))
@@ -1289,6 +1289,12 @@ const fail = (err) => {
                         }
                     }
                 }
+
+                this._wsListeners.set(ws, { onOpen, onMessage, onError, onClose })
+                ws.addEventListener('open', onOpen)
+                ws.addEventListener('message', onMessage)
+                ws.addEventListener('error', onError)
+                ws.addEventListener('close', onClose)
             })
         }
 
@@ -1948,7 +1954,7 @@ const mergeIceServers = (turnServers) => {
             }, 12000)
             this.peerConnectTimers.set(remoteId, stallTimer)
 
-            pc.onicecandidate = (event) => {
+            pc.addEventListener('icecandidate', (event) => {
                 if (event.candidate && this.ws && this.ws.readyState === WebSocket.OPEN) {
                     this.ws.send(JSON.stringify({
                         data: {
@@ -1958,13 +1964,9 @@ const mergeIceServers = (turnServers) => {
                         }
                     }))
                 }
-            }
-
-            pc.ondatachannel = (event) => {
+            });pc.addEventListener('datachannel', (event) => {
                 this._wireDataChannel(remoteId, event.channel)
-            }
-
-            /**
+            });/**
  * Clear the peer-disconnection grace timer for the current connection.
 
  */
@@ -1998,7 +2000,7 @@ const scheduleDisconnectGrace = () => {
                 this.iceDisconnectTimers.set(remoteId, timer)
             }
 
-            pc.onconnectionstatechange = () => {
+            pc.addEventListener('connectionstatechange', () => {
                 if (this.peers.get(remoteId) !== pc) return
                 const conn = pc.connectionState
                 const ice = pc.iceConnectionState
@@ -2037,9 +2039,7 @@ const scheduleDisconnectGrace = () => {
                     this._cleanupPeer(remoteId)
                     this.onDataChannelClose(remoteId)
                 }
-            }
-
-            pc.oniceconnectionstatechange = () => {
+            });pc.addEventListener('iceconnectionstatechange', () => {
                 if (this.peers.get(remoteId) !== pc) return
                 const conn = pc.connectionState
                 const ice = pc.iceConnectionState
@@ -2071,9 +2071,7 @@ const scheduleDisconnectGrace = () => {
                         this.onDataChannelClose(remoteId)
                     }
                 }
-            }
-
-            return pc
+            });return pc
         }
 
         /**
@@ -2084,13 +2082,12 @@ const scheduleDisconnectGrace = () => {
             channel.binaryType = 'arraybuffer'
             try { channel.bufferedAmountLowThreshold = 256 * 1024 } catch (_) {}
             this.dataChannels.set(remoteId, channel)
-            channel.onopen = () => {
+            channel.addEventListener('open', () => {
                 if (this.dataChannels.get(remoteId) !== channel) return
                 const t = this.peerConnectTimers.get(remoteId)
                 if (t) { clearTimeout(t); this.peerConnectTimers.delete(remoteId) }
                 this.onDataChannelOpen(remoteId, channel)
-            }
-            channel.onmessage = async (event) => {
+            });channel.addEventListener('message', async (event) => {
                 if (typeof event.data !== 'string') {
                     let rawBytes = null
                     if (event.data instanceof ArrayBuffer) {
@@ -2180,14 +2177,12 @@ const scheduleDisconnectGrace = () => {
                     return
                 }
                 this.onDataMessage(remoteId, parsed, event.data)
-            }
-            channel.onclose = () => {
+            });channel.addEventListener('close', () => {
                 if (this.dataChannels.get(remoteId) === channel) {
                     this.dataChannels.delete(remoteId)
                     this.onDataChannelClose(remoteId)
                 }
-            }
-        }
+            });}
 
         /**
      * Add an ICE candidate immediately or queue it until the remote description is ready.
@@ -3389,10 +3384,9 @@ const onKeydown = event => {
 
             const avatarImg = shadow.querySelector('#avatarSlot img')
             if (avatarImg) {
-                avatarImg.onerror = () => {
+                avatarImg.addEventListener('error', () => {
                     shadow.getElementById('avatarSlot').textContent = initials
-                }
-            }
+                }, { once: true });}
 
             shadow.querySelectorAll('[data-plugin-index]').forEach(button => {
                 button.addEventListener('click', async () => {
@@ -4153,18 +4147,16 @@ const onChatMsg = (event) => {
             popoutBtn.title = 'Open in a new tab'
             popoutBtn.setAttribute('aria-label', 'Open in a new tab')
             popoutBtn.textContent = '↗'
-            popoutBtn.onclick = () => {
+            popoutBtn.addEventListener('click', () => {
                 const popup = openChatPopoutWindow(state.chatWidgetTargetId)
                 if (popup) closeChatWidget()
-            }
-
-            const closeBtn = document.createElement('button')
+            });const closeBtn = document.createElement('button')
             closeBtn.type = 'button'
             closeBtn.className = 'icon-btn'
             closeBtn.title = 'Close chat'
             closeBtn.setAttribute('aria-label', 'Close chat')
             closeBtn.textContent = '✕'
-            closeBtn.onclick = () => closeChatWidget()
+            closeBtn.addEventListener('click', () => closeChatWidget()
 
             actions.appendChild(popoutBtn)
             actions.appendChild(closeBtn)
@@ -4174,7 +4166,7 @@ const onChatMsg = (event) => {
             const iframe = document.createElement('iframe')
             iframe.className = 'frame'
             iframe.title = 'AuthChainJS Messenger'
-            iframe.setAttribute('allow', 'microphone; camera; storage-access')
+            iframe.setAttribute('allow', 'microphone); camera; storage-access')
             iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
             iframe.src = `${state.portalUrl}/chat.html?${query.toString()}`
 
