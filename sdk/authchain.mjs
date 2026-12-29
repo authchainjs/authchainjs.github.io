@@ -128,6 +128,35 @@ const exported = (function () {
     /**
      * Derive an AES-256-GCM key from a passphrase using PBKDF2 and SHA-256.
      */
+    const CANONICAL_COORD_RE = /^[A-Za-z0-9_-]{43}$/
+
+    /**
+     * Extract and validate canonical P-256 base64url coordinates (x, y) from an identity input.
+     * Accepts explicit { x, y } or a canonical `x.y` id string.
+     * @param {object} [input={}] - Identity descriptor.
+     * @returns {{ id: string, x: string, y: string }|null} Canonical coordinates or null when invalid.
+     */
+    function extractCanonicalCoords(input = {}) {
+        if (!input || typeof input !== 'object') return null
+        let x = typeof input.x === 'string' ? input.x.trim() : ''
+        let y = typeof input.y === 'string' ? input.y.trim() : ''
+        const id = typeof input.id === 'string' ? input.id.trim() : ''
+        if ((!x || !y) && id.includes('.')) {
+            const parts = id.split('.')
+            if (parts.length === 2) {
+                if (!x) x = parts[0]
+                if (!y) y = parts[1]
+            }
+        }
+        if (!CANONICAL_COORD_RE.test(x) || !CANONICAL_COORD_RE.test(y)) {
+            return null
+        }
+        return { id: `${x}.${y}`, x, y }
+    }
+
+    /**
+     * Derive an AES-256-GCM key from a passphrase using PBKDF2 and SHA-256.
+     */
     async function deriveProtectionKey(passphrase, saltBytes, iterations = PBKDF2_MIN_ITERATIONS) {
         const crypto = getCrypto()
         const baseKey = await crypto.subtle.importKey(
@@ -969,11 +998,15 @@ const promise = (async () => {
      * @param {CryptoKey} identity.privateKey - Private key used to sign the node challenge.
      * @returns {Promise<object>} Authenticated identity and node-issued session token.
 */
-    async loginWithBlockchain({ id, block, x, y, privateKey }) {
+    async loginWithBlockchain({ id, x, y, privateKey }) {
+            const coords = extractCanonicalCoords({ id, x, y })
+            if (!coords) {
+                throw new Error('Canonical P-256 public key coordinates (x, y) are required for authentication.')
+            }
             const challengeRes = await fetch(`${this.serverUrl}/api/auth/challenge`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(x && y ? { x, y } : { id, block })
+                body: JSON.stringify({ x: coords.x, y: coords.y })
             })
             const challengeData = await challengeRes.json()
             if (!challengeRes.ok) {
@@ -995,19 +1028,36 @@ const promise = (async () => {
                 throw new Error(verifyData.error || 'Invalid signature.')
             }
 
+            const verifiedX = verifyData.publicKey && verifyData.publicKey.x ? verifyData.publicKey.x : coords.x
+            const verifiedY = verifyData.publicKey && verifyData.publicKey.y ? verifyData.publicKey.y : coords.y
             this.identity = {
-                id: `${verifyData.publicKey.x}.${verifyData.publicKey.y}`,
+                id: `${verifiedX}.${verifiedY}`,
                 block: verifyData.block,
-                x: verifyData.publicKey.x,
-                y: verifyData.publicKey.y
+                x: verifiedX,
+                y: verifiedY
             }
             this.token = verifyData.token
             return verifyData
         }
 
         /**
-     * Open the signaling WebSocket and initialize the authenticated real-time session.
-     */
+         * Detach tracked WebSocket event listeners without using property handlers.
+         * @param {WebSocket|null} ws - Target WebSocket instance.
+         */
+        _detachWsListeners(ws) {
+            if (!ws || !this._wsListeners) return
+            const entry = this._wsListeners.get(ws)
+            if (!entry) return
+            ws.removeEventListener('open', entry.onOpen)
+            ws.removeEventListener('message', entry.onMessage)
+            ws.removeEventListener('error', entry.onError)
+            ws.removeEventListener('close', entry.onClose)
+            this._wsListeners.delete(ws)
+        }
+
+        /**
+         * Open the signaling WebSocket and initialize the authenticated real-time session.
+         */
     connect(authOptions = {}) {
             this._manualDisconnect = false
             if (this.ws) {
