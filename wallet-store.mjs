@@ -243,7 +243,7 @@ function broadcastSessionState(type, identityId) {
           * @param {*} id - Candidate identity identifier.
      * @returns {boolean} True when the value matches the supported hexadecimal identity format.
 */
-    function isValidPeerKey(id) {
+    function isValidHexId(id) {
         return typeof id === 'string' && HEX_ID_RE.test(id.trim())
     }
 
