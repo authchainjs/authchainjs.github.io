@@ -2555,6 +2555,7 @@ _pruneIncomingChunks(remoteId = null) {
                     picture.className = 'authchain-wallet-picture'
 
                     const image = document.createElement('img')
+                    image.crossOrigin = 'anonymous'
                     image.src = 'https://authchainjs.github.io/assets/authchainjs.webp'
                     image.alt = 'AuthChainJS wallet'
                     image.width = 24
