@@ -48,6 +48,7 @@ function broadcastSessionState(type, identityId) {
     let messengerDb = null
     let messengerConnection = null
     let messengerConnecting = null
+    let messengerConnectionRevision = 0
     let activeNodeUrl = ''
     let lastNodeEventTs = 0
     let lastNodeEventTabId = ''
@@ -1683,20 +1684,35 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
     async function openDb() {
         if (messengerConnection && messengerConnection.opened) return messengerConnection
         if (!messengerConnecting) {
-            messengerConnecting = getMessengerDb().open(MESSENGER_SCHEMA)
-                .then(connection => { messengerConnection = connection; return connection })
-                .finally(() => { messengerConnecting = null })
+            const revision = messengerConnectionRevision
+            const dbInstance = getMessengerDb()
+            const pending = dbInstance.open(MESSENGER_SCHEMA)
+                .then(connection => {
+                    if (revision !== messengerConnectionRevision || dbInstance !== messengerDb) {
+                        dbInstance.close('stale-storage-backend')
+                        return openDb()
+                    }
+                    messengerConnection = connection
+                    return connection
+                })
+                .finally(() => {
+                    if (messengerConnecting === pending) messengerConnecting = null
+                })
+            messengerConnecting = pending
         }
         return messengerConnecting
     }
 
     /**
-     * Close the messenger connection, if one is open.
+     * Close and discard the messenger database instance, invalidating pending opens.
      */
     function closeMessengerDb(reason = 'manual') {
+        const dbInstance = messengerDb
+        messengerConnectionRevision++
         messengerConnection = null
         messengerConnecting = null
-        if (messengerDb) messengerDb.close(reason)
+        messengerDb = null
+        if (dbInstance) dbInstance.close(reason)
     }
 
     /**
