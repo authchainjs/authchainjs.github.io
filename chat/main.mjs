@@ -150,7 +150,7 @@ if (!isExplicitEmbed) {
 })();
 
 /**
- * Display temporary storage diagnostics inside the embedded messenger.
+ * Display temporary storage diagnostics in the standalone or embedded messenger.
  * @returns {{ log: Function, refreshDatabase: Function, snapshot: Function }}
  */
 function createStorageDiagnostics() {
@@ -180,19 +180,33 @@ function createStorageDiagnostics() {
   async function refreshDatabase() {
     try {
       const messages = await WalletStore.messages.listAll();
-      log('04 — IndexedDB message store', {
-        opened: true,
-        recordsFound: messages.length
+      const messageIds = messages
+        .map(message => message && message.msgId)
+        .filter(messageId => typeof messageId === 'string' && messageId.length > 0)
+        .sort();
+      const digestInput = new TextEncoder().encode(messageIds.join('\\n'));
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', digestInput);
+      const fingerprint = Array.from(new Uint8Array(digest))
+        .map(byte => byte.toString(16).padStart(2, '0'))
+        .join('');
+
+      log('04 — IndexedDB message store fingerprint', {
+        databaseName: 'authchain_messenger_db',
+        databaseVersion: 1,
+        recordsFound: messages.length,
+        recordsWithMessageId: messageIds.length,
+        fingerprintAlgorithm: 'SHA-256(msgId list sorted lexicographically)',
+        fingerprint
       });
     } catch (error) {
-      log('04 — IndexedDB message store', {
+      log('04 — IndexedDB message store fingerprint', {
         opened: false,
         error: error && error.message ? error.message : String(error)
       });
     }
   }
 
-  if (isEmbedded && !isBackgroundMode && document.body) {
+  if (!isBackgroundMode && document.body) {
     panel = document.createElement('details');
     panel.open = true;
     panel.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:2147483647;width:min(420px,calc(100vw - 16px));max-height:55vh;background:#101820;color:#e8f0f2;border:1px solid #607d8b;border-radius:8px;padding:8px;font:12px/1.4 monospace;box-shadow:0 4px 20px #0008;';
@@ -466,14 +480,16 @@ async function bootMessenger({ skipEmbedCheck = false } = {}) {
   }
 
   state.wallet = WalletStore.loadWallet();
-  if (isEmbedded) {
-    const activeBackend = WalletStore.getStorageBackend();
-    storageDiagnostics.log('03 — Active storage backend', {
-      indexedDBAvailable: Boolean(activeBackend.indexedDB),
-      localStorageAvailable: Boolean(activeBackend.localStorage)
-    });
-    await storageDiagnostics.refreshDatabase();
-  }
+  const activeBackend = WalletStore.getStorageBackend();
+  storageDiagnostics.log('03 — Messenger storage context', {
+    origin: window.location.origin,
+    embedded: isEmbedded,
+    explicitEmbed: isExplicitEmbed,
+    backgroundMode: isBackgroundMode,
+    indexedDBAvailable: Boolean(activeBackend.indexedDB),
+    localStorageAvailable: Boolean(activeBackend.localStorage)
+  });
+  await storageDiagnostics.refreshDatabase();
   reportEmbeddedHostAuthorization(state.wallet);
   if (!state.wallet.identity || !state.wallet.encryptedPrivateKey) {
     if (isBackgroundMode) {
