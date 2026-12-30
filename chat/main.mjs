@@ -208,14 +208,33 @@ function createStorageDiagnostics() {
     copy.textContent = 'Copy diagnostics';
     copy.style.cssText = 'margin-top:8px;padding:7px 10px;border:0;border-radius:4px;background:#c9e4de;color:#102a2a;font-weight:700;';
     copy.addEventListener('click', async () => {
+      const diagnosticText = snapshot();
+      output.value = diagnosticText;
       output.focus();
       output.select();
+      output.setSelectionRange(0, diagnosticText.length);
+
       try {
-        await navigator.clipboard.writeText(snapshot());
-        copy.textContent = 'Copied';
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(diagnosticText);
+          copy.textContent = 'Copied';
+          return;
+        }
       } catch (_) {
-        copy.textContent = 'Text selected — copy it';
+        // Continue with the selection-based fallback.
       }
+
+      try {
+        const copied = document.execCommand('copy');
+        if (copied) {
+          copy.textContent = 'Copied';
+          return;
+        }
+      } catch (_) {
+        // Keep the diagnostic text selected for manual copying.
+      }
+
+      copy.textContent = 'Text selected — long-press to copy';
     });
     panel.append(heading, output, copy);
     document.body.appendChild(panel);
