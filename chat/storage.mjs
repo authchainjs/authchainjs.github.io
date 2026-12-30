@@ -217,7 +217,11 @@ export async function decryptMessageFromStorage(message, peerId = '', { metadata
  */
 export async function saveMessageToStorage(message) {
   const encrypted = await encryptMessageForStorage(message);
-  return WalletStore.messages.save(encrypted);
+  const result = await WalletStore.messages.save(encrypted);
+  if (result && encrypted && encrypted.peerId) {
+    broadcastSyncEvent({ type: 'storage-sync', peerId: encrypted.peerId });
+  }
+  return result;
 }
 
 /**
@@ -227,7 +231,11 @@ export async function saveMessageToStorage(message) {
  */
 export async function saveMessageAndQueueToStorage(message, outboxItem) {
   const encrypted = await encryptMessageForStorage(message);
-  return WalletStore.messages.saveAndQueue(encrypted, outboxItem);
+  const result = await WalletStore.messages.saveAndQueue(encrypted, outboxItem);
+  if (result && encrypted && encrypted.peerId) {
+    broadcastSyncEvent({ type: 'storage-sync', peerId: encrypted.peerId });
+  }
+  return result;
 }
 
 /**
