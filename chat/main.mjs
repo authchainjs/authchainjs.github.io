@@ -150,6 +150,83 @@ if (!isExplicitEmbed) {
 })();
 
 /**
+ * Display temporary storage diagnostics inside the embedded messenger.
+ * @returns {{ log: Function, refreshDatabase: Function, snapshot: Function }}
+ */
+function createStorageDiagnostics() {
+  const entries = [];
+  let panel = null;
+  let output = null;
+
+  function render() {
+    if (output) output.value = entries.map(entry => {
+      return `[${entry.time}] ${entry.label}\n${entry.details}`;
+    }).join('\n\n');
+  }
+
+  function log(label, details) {
+    entries.push({
+      time: new Date().toLocaleTimeString(),
+      label,
+      details: typeof details === 'string' ? details : JSON.stringify(details, null, 2)
+    });
+    render();
+  }
+
+  function snapshot() {
+    return entries.map(entry => `[${entry.time}] ${entry.label}\n${entry.details}`).join('\n\n');
+  }
+
+  async function refreshDatabase() {
+    try {
+      const messages = await WalletStore.messages.listAll();
+      log('04 — IndexedDB message store', {
+        opened: true,
+        recordsFound: messages.length
+      });
+    } catch (error) {
+      log('04 — IndexedDB message store', {
+        opened: false,
+        error: error && error.message ? error.message : String(error)
+      });
+    }
+  }
+
+  if (isEmbedded && !isBackgroundMode && document.body) {
+    panel = document.createElement('details');
+    panel.open = true;
+    panel.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:2147483647;width:min(420px,calc(100vw - 16px));max-height:55vh;background:#101820;color:#e8f0f2;border:1px solid #607d8b;border-radius:8px;padding:8px;font:12px/1.4 monospace;box-shadow:0 4px 20px #0008;';
+    const heading = document.createElement('summary');
+    heading.textContent = 'AuthChainJS · Storage diagnostics';
+    heading.style.cssText = 'cursor:pointer;font-weight:700;padding:4px;';
+    output = document.createElement('textarea');
+    output.readOnly = true;
+    output.setAttribute('aria-label', 'Storage diagnostic results');
+    output.style.cssText = 'display:block;box-sizing:border-box;width:100%;height:190px;margin-top:8px;background:#17232d;color:#d8f3dc;border:1px solid #526777;border-radius:4px;padding:8px;font:11px/1.4 monospace;white-space:pre;overflow:auto;';
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.textContent = 'Copy diagnostics';
+    copy.style.cssText = 'margin-top:8px;padding:7px 10px;border:0;border-radius:4px;background:#c9e4de;color:#102a2a;font-weight:700;';
+    copy.addEventListener('click', async () => {
+      output.focus();
+      output.select();
+      try {
+        await navigator.clipboard.writeText(snapshot());
+        copy.textContent = 'Copied';
+      } catch (_) {
+        copy.textContent = 'Text selected — copy it';
+      }
+    });
+    panel.append(heading, output, copy);
+    document.body.appendChild(panel);
+  }
+
+  return { log, refreshDatabase, snapshot };
+}
+
+const storageDiagnostics = createStorageDiagnostics();
+
+/**
  * Resolve a usable browser storage handle for the embedded messenger context.
 
  */
@@ -163,20 +240,40 @@ async function tryGetStorageHandle() {
       localStorage: true,
       indexedDB: true
     });
+    storageDiagnostics.log('02 — Storage Access API request', {
+      request: 'cookies, localStorage, indexedDB',
+      returnedHandle: Boolean(handle),
+      localStorageReceived: Boolean(handle && handle.localStorage),
+      indexedDBReceived: Boolean(handle && handle.indexedDB)
+    });
     if (handle && handle.localStorage && handle.indexedDB) {
       return handle;
     }
   } catch (err) {
+    storageDiagnostics.log('02 — Storage Access API request', {
+      request: 'cookies, localStorage, indexedDB',
+      errorName: err && err.name,
+      error: err && err.message
+    });
     if (err && err.name === 'NotAllowedError') {
       return { denied: true };
     }
   }
   try {
     const handle = await document.requestStorageAccess({ all: true });
+    storageDiagnostics.log('02 — Storage Access API fallback', {
+      returnedHandle: Boolean(handle),
+      localStorageReceived: Boolean(handle && handle.localStorage),
+      indexedDBReceived: Boolean(handle && handle.indexedDB)
+    });
     if (handle && handle.localStorage && handle.indexedDB) {
       return handle;
     }
   } catch (err) {
+    storageDiagnostics.log('02 — Storage Access API fallback', {
+      errorName: err && err.name,
+      error: err && err.message
+    });
     if (err && err.name === 'NotAllowedError') {
       return { denied: true };
     }
@@ -296,7 +393,18 @@ async function bootMessenger({ skipEmbedCheck = false } = {}) {
     if (typeof document.hasStorageAccess === 'function') {
       try {
         shouldTrySilentAccess = await document.hasStorageAccess();
-      } catch (_) {}
+        storageDiagnostics.log('01 — Initial storage access', {
+          hasStorageAccess: shouldTrySilentAccess
+        });
+      } catch (error) {
+        storageDiagnostics.log('01 — Initial storage access', {
+          error: error && error.message ? error.message : String(error)
+        });
+      }
+    } else {
+      storageDiagnostics.log('01 — Initial storage access', {
+        hasStorageAccessApi: false
+      });
     }
 
     if (!shouldTrySilentAccess && navigator.permissions && typeof navigator.permissions.query === 'function') {
@@ -317,6 +425,12 @@ async function bootMessenger({ skipEmbedCheck = false } = {}) {
       const handle = await tryGetStorageHandle();
       if (handle && handle.localStorage && handle.indexedDB) {
         WalletStore.setStorageBackend({ localStorage: handle.localStorage, indexedDB: handle.indexedDB });
+        const configuredBackend = WalletStore.getStorageBackend();
+        storageDiagnostics.log('03 — IndexedDB factory configuration', {
+          factoryReceived: Boolean(handle.indexedDB),
+          factoryConfigured: Boolean(configuredBackend.indexedDB),
+          sameReference: configuredBackend.indexedDB === handle.indexedDB
+        });
         silentGranted = true;
       }
     }
@@ -333,6 +447,14 @@ async function bootMessenger({ skipEmbedCheck = false } = {}) {
   }
 
   state.wallet = WalletStore.loadWallet();
+  if (isEmbedded) {
+    const activeBackend = WalletStore.getStorageBackend();
+    storageDiagnostics.log('03 — Active storage backend', {
+      indexedDBAvailable: Boolean(activeBackend.indexedDB),
+      localStorageAvailable: Boolean(activeBackend.localStorage)
+    });
+    await storageDiagnostics.refreshDatabase();
+  }
   reportEmbeddedHostAuthorization(state.wallet);
   if (!state.wallet.identity || !state.wallet.encryptedPrivateKey) {
     if (isBackgroundMode) {
@@ -388,6 +510,12 @@ document.getElementById('btnGrantStorageAccess').addEventListener('click', async
   if (handle && handle.localStorage && handle.indexedDB) {
     if (typeof WalletStore.setStorageBackend === 'function') {
       WalletStore.setStorageBackend({ localStorage: handle.localStorage, indexedDB: handle.indexedDB });
+      const configuredBackend = WalletStore.getStorageBackend();
+      storageDiagnostics.log('03 — IndexedDB factory configuration', {
+        factoryReceived: Boolean(handle.indexedDB),
+        factoryConfigured: Boolean(configuredBackend.indexedDB),
+        sameReference: configuredBackend.indexedDB === handle.indexedDB
+      });
     }
     await bootMessenger({ skipEmbedCheck: true });
     return;
