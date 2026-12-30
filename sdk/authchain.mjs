@@ -4248,7 +4248,7 @@ const onChatMsg = (event) => {
             const iframe = document.createElement('iframe')
             iframe.className = 'frame'
             iframe.title = 'AuthChainJS Messenger'
-            iframe.setAttribute('allow', 'microphone; camera; storage-access')
+            iframe.setAttribute('allow', 'microphone; camera; storage-access; clipboard-write')
             iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
             iframe.src = `${state.portalUrl}/chat.html?${query.toString()}`
 
