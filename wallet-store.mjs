@@ -1668,8 +1668,11 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
      * Return the library instance for the messenger database (created once).
      */
     function getMessengerDb() {
-        if (!getIndexedDbApi()) throw new Error('IndexedDB is unavailable.')
-        if (!messengerDb) messengerDb = MISH(DB_NAME, DB_VERSION, undefined, customIndexedDB)
+        const indexedDbApi = getIndexedDbApi()
+        if (!indexedDbApi) throw new Error('IndexedDB is unavailable.')
+        if (!messengerDb) {
+            messengerDb = MISH(DB_NAME, DB_VERSION, undefined, indexedDbApi)
+        }
         return messengerDb
     }
 
