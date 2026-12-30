@@ -7,622 +7,622 @@
 <!doctype html>
 <html lang="en-US">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" type="image/webp" href="./assets/authchainjs.webp" />
-  <link rel="icon" href="./authchainjs.ico" sizes="any" />
-  <title>AuthChainJS — Wallet</title>
-  <meta name="description" content="Create and manage your sovereign digital identity with AuthChainJS. A self-custody wallet for identity, secure access, and connected services." />
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="AuthChainJS" />
-  <meta property="og:title" content="AuthChainJS — Sovereign Identity Wallet" />
-  <meta property="og:description" content="Create and manage your sovereign digital identity with AuthChainJS. A self-custody wallet for identity, secure access, and connected services." />
-  <meta property="og:url" content="https://authchainjs.github.io/" />
-  <meta property="og:image" content="https://authchainjs.github.io/assets/authchainjs-graph.webp" />
-  <meta property="og:image:secure_url" content="https://authchainjs.github.io/assets/authchainjs-graph.webp" />
-  <meta property="og:image:type" content="image/webp" />
-  <meta property="og:image:width" content="1280" />
-  <meta property="og:image:height" content="768" />
-  <meta property="og:image:alt" content="AuthChainJS — Sovereign Identity Wallet" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="AuthChainJS — Sovereign Identity Wallet" />
-  <meta name="twitter:description" content="Create and manage your sovereign digital identity with AuthChainJS. A self-custody wallet for identity, secure access, and connected services." />
-  <meta name="twitter:image" content="https://authchainjs.github.io/assets/authchainjs-graph.webp" />
-  <meta name="twitter:image:alt" content="AuthChainJS — Sovereign Identity Wallet" />
-  <link rel="stylesheet" href="./styles.css" />
-  <link rel="stylesheet" href="./wallet.css" />
-  <link rel="stylesheet" href="./identity-hub.css" />
-  <link rel="stylesheet" href="./css/authchain.css">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/webp" href="./assets/authchainjs.webp" />
+    <link rel="icon" href="./authchainjs.ico" sizes="any" />
+    <title>AuthChainJS — Wallet</title>
+    <meta name="description" content="Create and manage your sovereign digital identity with AuthChainJS. A self-custody wallet for identity, secure access, and connected services." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="AuthChainJS" />
+    <meta property="og:title" content="AuthChainJS — Sovereign Identity Wallet" />
+    <meta property="og:description" content="Create and manage your sovereign digital identity with AuthChainJS. A self-custody wallet for identity, secure access, and connected services." />
+    <meta property="og:url" content="https://authchainjs.github.io/" />
+    <meta property="og:image" content="https://authchainjs.github.io/assets/authchainjs-graph.webp" />
+    <meta property="og:image:secure_url" content="https://authchainjs.github.io/assets/authchainjs-graph.webp" />
+    <meta property="og:image:type" content="image/webp" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="768" />
+    <meta property="og:image:alt" content="AuthChainJS — Sovereign Identity Wallet" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="AuthChainJS — Sovereign Identity Wallet" />
+    <meta name="twitter:description" content="Create and manage your sovereign digital identity with AuthChainJS. A self-custody wallet for identity, secure access, and connected services." />
+    <meta name="twitter:image" content="https://authchainjs.github.io/assets/authchainjs-graph.webp" />
+    <meta name="twitter:image:alt" content="AuthChainJS — Sovereign Identity Wallet" />
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./wallet.css" />
+    <link rel="stylesheet" href="./identity-hub.css" />
+    <link rel="stylesheet" href="./css/authchain.css">
 </head>
 <body>
 <div class="wallet-app" id="walletApp">
 
-  <header class="wallet-topbar">
-    <button type="button" id="btnToggleSidebar" class="wallet-icon-btn wallet-menu-btn" aria-controls="walletSidebar" aria-expanded="false" aria-label="Open menu">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
-    </button>
-    <div class="wallet-brand">
-      <img src="./assets/authchainjs.webp" alt="" width="28" height="28" />
-      <span>AuthChainJS</span>
-    </div>
-    <span class="wallet-topbar-meta" id="headerIdentityMeta">No identity</span>
-  </header>
-
-
-  <div id="walletUnlockGate" class="wa-unlock-screen wallet-session-gate" hidden>
-    <div class="wa-unlock-card">
-      <div class="wa-unlock-head">
-        <div class="wa-avatar lg" id="walletUnlockAvatar"></div>
-        <div>
-          <h1 class="inl-c16d10fd">Unlock wallet</h1>
-          <p class="inl-147add3c" id="walletUnlockIdentityName">Your identity</p>
+    <header class="wallet-topbar">
+        <button type="button" id="btnToggleSidebar" class="wallet-icon-btn wallet-menu-btn" aria-controls="walletSidebar" aria-expanded="false" aria-label="Open menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
+        <div class="wallet-brand">
+            <img src="./assets/authchainjs.webp" alt="" width="28" height="28" />
+            <span>AuthChainJS</span>
         </div>
-      </div>
-      <div id="walletUnlockNotice" class="wallet-session-notice" role="status" aria-live="polite" hidden></div>
-      <form id="walletUnlockForm" novalidate>
-        <div class="field">
-          <label for="walletUnlockPassphrase">Passphrase</label>
-          <div class="password-input-wrap">
-            <input id="walletUnlockPassphrase" type="password" autocomplete="current-password" placeholder="Enter your passphrase" required />
-            <button type="button" id="btnToggleWalletPass" class="password-eye-btn" aria-label="Show passphrase" aria-pressed="false">
-              <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4-7-11-7-11 7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-              <svg class="icon-eye-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+        <span class="wallet-topbar-meta" id="headerIdentityMeta">No identity</span>
+    </header>
+
+
+    <div id="walletUnlockGate" class="wa-unlock-screen wallet-session-gate" hidden>
+        <div class="wa-unlock-card">
+            <div class="wa-unlock-head">
+                <div class="wa-avatar lg" id="walletUnlockAvatar"></div>
+                <div>
+                    <h1 class="inl-c16d10fd">Unlock wallet</h1>
+                    <p class="inl-147add3c" id="walletUnlockIdentityName">Your identity</p>
+                </div>
+            </div>
+            <div id="walletUnlockNotice" class="wallet-session-notice" role="status" aria-live="polite" hidden></div>
+            <form id="walletUnlockForm" novalidate>
+                <div class="field">
+                    <label for="walletUnlockPassphrase">Passphrase</label>
+                    <div class="password-input-wrap">
+                        <input id="walletUnlockPassphrase" type="password" autocomplete="current-password" placeholder="Enter your passphrase" required />
+                        <button type="button" id="btnToggleWalletPass" class="password-eye-btn" aria-label="Show passphrase" aria-pressed="false">
+                            <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4-7-11-7-11 7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                            <svg class="icon-eye-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+                        </button>
+                    </div>
+                </div>
+                <button type="submit" id="btnUnlockWallet" class="btn btn-primary wallet-session-submit inl-7cb3d6d8">Unlock wallet</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="sidebarBackdrop" class="wallet-backdrop" hidden></div>
+
+    <aside id="walletSidebar" class="wallet-sidebar" aria-label="Wallet navigation">
+        <nav class="wallet-nav">
+            <button type="button" class="nav-item is-active" data-section="wallet" aria-current="page">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
+                <span>Wallet</span>
             </button>
-          </div>
-        </div>
-        <button type="submit" id="btnUnlockWallet" class="btn btn-primary wallet-session-submit inl-7cb3d6d8">Unlock wallet</button>
-      </form>
-    </div>
-  </div>
+            <button type="button" class="nav-item" data-section="profile" id="navProfile" hidden>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M5 21a7 7 0 0 1 14 0"></path></svg>
+                <span>Profile</span>
+            </button>
+            <a class="nav-item" href="./chat.html">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                <span>Messenger</span>
+            </a>
+            <button type="button" class="nav-item" data-section="plugins" id="navPlugins">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v4"></path><path d="M12 18v4"></path><path d="M4.93 4.93l2.83 2.83"></path><path d="M16.24 16.24l2.83 2.83"></path><path d="M2 12h4"></path><path d="M18 12h4"></path><path d="M4.93 19.07l2.83-2.83"></path><path d="M16.24 7.76l2.83-2.83"></path><circle cx="12" cy="12" r="4"></circle></svg>
+                <span>Connections</span>
+            </button>
+            <button type="button" class="nav-item" data-section="settings">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                <span>Settings</span>
+            </button>
+            <button type="button" class="nav-item" data-section="network">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                <span>Network</span>
+            </button>
+            <button type="button" class="nav-item" data-section="about">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.6 9a2.5 2.5 0 1 1 4.7 1c-.9 1-2.3 1.3-2.3 3"></path><path d="M12 17h.01"></path></svg>
+                <span>About</span>
+            </button>
+        </nav>
+    </aside>
 
-  <div id="sidebarBackdrop" class="wallet-backdrop" hidden></div>
+    <main class="wallet-main">
+        <div id="globalNotice" class="notice" role="status" aria-live="polite" hidden></div>
 
-  <aside id="walletSidebar" class="wallet-sidebar" aria-label="Wallet navigation">
-    <nav class="wallet-nav">
-      <button type="button" class="nav-item is-active" data-section="wallet" aria-current="page">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
-        <span>Wallet</span>
-      </button>
-      <button type="button" class="nav-item" data-section="profile" id="navProfile" hidden>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M5 21a7 7 0 0 1 14 0"></path></svg>
-        <span>Profile</span>
-      </button>
-      <a class="nav-item" href="./chat.html">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-        <span>Messenger</span>
-      </a>
-      <button type="button" class="nav-item" data-section="plugins" id="navPlugins">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v4"></path><path d="M12 18v4"></path><path d="M4.93 4.93l2.83 2.83"></path><path d="M16.24 16.24l2.83 2.83"></path><path d="M2 12h4"></path><path d="M18 12h4"></path><path d="M4.93 19.07l2.83-2.83"></path><path d="M16.24 7.76l2.83-2.83"></path><circle cx="12" cy="12" r="4"></circle></svg>
-        <span>Connections</span>
-      </button>
-      <button type="button" class="nav-item" data-section="settings">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-        <span>Settings</span>
-      </button>
-      <button type="button" class="nav-item" data-section="network">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-        <span>Network</span>
-      </button>
-      <button type="button" class="nav-item" data-section="about">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.6 9a2.5 2.5 0 1 1 4.7 1c-.9 1-2.3 1.3-2.3 3"></path><path d="M12 17h.01"></path></svg>
-        <span>About</span>
-      </button>
-    </nav>
-  </aside>
+        <!-- WALLET -->
+        <section id="sectionWallet" class="wallet-section" data-panel="wallet">
 
-  <main class="wallet-main">
-    <div id="globalNotice" class="notice" role="status" aria-live="polite" hidden></div>
-
-    <!-- WALLET -->
-    <section id="sectionWallet" class="wallet-section" data-panel="wallet">
-
-      <!-- No identity: creation -->
-      <div id="createWalletView">
-        <div class="id-card id-card--preview">
-          <div class="id-card-head">
-            <span class="id-card-tagline">Your Sovereign Identity</span>
-            <img class="id-card-logo" src="./assets/authchainjs.webp" alt="AuthChainJS" width="36" height="36" />
-          </div>
-          <div class="id-card-profile id-card-profile--create">
-            <label id="btnPickCreateAvatar" for="walletAvatarFileInput" class="id-avatar-btn" aria-label="Choose avatar">
-              <span class="id-avatar" id="createAvatarBox"></span><span class="id-avatar-camera" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h-4l-2 3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2-3z"></path><circle cx="12" cy="13" r="3"></circle></svg></span>
-            </label>
-            <div class="id-card-names id-alias-edit">
-              <input id="createWalletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="edit your alias here" aria-label="Alias" autocomplete="off" spellcheck="false" />
-            </div>
-          </div>
-          <form id="createWalletForm" class="wallet-form wallet-form--inside-card" novalidate>
-            <div class="field material-field">
-              <div class="password-input-wrap">
-                <input id="newPassphrase" type="password" autocomplete="new-password" placeholder=" " required minlength="6" maxlength="256" aria-label="Passphrase" />
-                <label for="newPassphrase">Passphrase</label>
-                <button type="button" id="btnTogglePass" class="password-eye-btn" aria-label="Show passphrase" aria-pressed="false">
-                  <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                  <svg class="icon-eye-off" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle><path d="M3 3 21 21"></path></svg>
-                </button>
-              </div>
-              <small id="newPassphraseHint" class="passphrase-hint" data-state="neutral">At least 6 characters</small>
-            </div>
-            <button type="submit" id="btnCreateWallet" class="btn btn-primary btn-block">Create wallet</button>
-          </form>
-          <div class="id-card-foot">
-            <p class="id-number">•••• •••• ••••</p>
-            <p class="id-date">Created on the network after confirmation</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- With identity: card -->
-      <div id="activeWalletView" hidden>
-        <article id="activeCard" class="id-card" aria-label="Identity card; tap to turn" role="button" tabindex="0" aria-pressed="false">
-          <div class="id-card-inner">
-            <div class="id-card-face id-card-front">
-          <div class="id-card-head">
-            <span class="id-card-tagline">Your Sovereign Identity</span>
-            <img class="id-card-logo" src="./assets/authchainjs.webp" alt="AuthChainJS" />
-          </div>
-          <div class="id-card-middle">
-            <div class="id-card-profile">
-              <label id="btnPickActiveAvatar" for="walletAvatarFileInput" class="id-avatar-btn" aria-label="Change avatar">
-                <span class="id-avatar" id="walletAvatarBox"></span><span class="id-avatar-camera" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h-4l-2 3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2-3z"></path><circle cx="12" cy="13" r="3"></circle></svg></span>
-              </label>
-              <div class="id-card-names id-alias-edit">
-                <input id="walletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="edit your alias here" aria-label="Alias" autocomplete="off" spellcheck="false" />
-              </div>
-            </div>
-            <div class="id-card-qr-wrap">
-              <button type="button" id="btnCardQr" class="id-card-qr-btn" aria-label="Show chat invite QR code fullscreen" title="Click to enlarge QR code" hidden>
-                <img id="cardQrImage" class="id-card-qr-img" alt="Chat invite QR code" />
-              </button>
-            </div>
-          </div>
-          <div class="id-card-foot">
-            <p id="walletCreatedAt" class="id-date">—</p>
-            <p id="walletIdDisplay" class="id-number" aria-label="Identity ID">—</p>
-          </div>
-          <span id="cardFeedback" class="card-feedback" aria-live="polite"></span>
-            </div>
-            <div class="id-card-face id-card-back" aria-label="Back of identity card">
-              <div class="card-back-head">
-                <span class="card-back-eyebrow">AUTHCHAINJS</span>
-                <span class="card-back-title">Sovereign identity</span>
-              </div>
-              <div class="card-back-content">
-                <div class="card-back-qr-wrap">
-                  <img id="cardBackQrImage" class="card-back-qr" alt="Signed identity card QR code" hidden />
+            <!-- No identity: creation -->
+            <div id="createWalletView">
+                <div class="id-card id-card--preview">
+                    <div class="id-card-head">
+                        <span class="id-card-tagline">Your Sovereign Identity</span>
+                        <img class="id-card-logo" src="./assets/authchainjs.webp" alt="AuthChainJS" width="36" height="36" />
+                    </div>
+                    <div class="id-card-profile id-card-profile--create">
+                        <label id="btnPickCreateAvatar" for="walletAvatarFileInput" class="id-avatar-btn" aria-label="Choose avatar">
+                            <span class="id-avatar" id="createAvatarBox"></span><span class="id-avatar-camera" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h-4l-2 3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2-3z"></path><circle cx="12" cy="13" r="3"></circle></svg></span>
+                        </label>
+                        <div class="id-card-names id-alias-edit">
+                            <input id="createWalletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="edit your alias here" aria-label="Alias" autocomplete="off" spellcheck="false" />
+                        </div>
+                    </div>
+                    <form id="createWalletForm" class="wallet-form wallet-form--inside-card" novalidate>
+                        <div class="field material-field">
+                            <div class="password-input-wrap">
+                                <input id="newPassphrase" type="password" autocomplete="new-password" placeholder=" " required minlength="6" maxlength="256" aria-label="Passphrase" />
+                                <label for="newPassphrase">Passphrase</label>
+                                <button type="button" id="btnTogglePass" class="password-eye-btn" aria-label="Show passphrase" aria-pressed="false">
+                                    <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                    <svg class="icon-eye-off" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle><path d="M3 3 21 21"></path></svg>
+                                </button>
+                            </div>
+                            <small id="newPassphraseHint" class="passphrase-hint" data-state="neutral">At least 6 characters</small>
+                        </div>
+                        <button type="submit" id="btnCreateWallet" class="btn btn-primary btn-block">Create wallet</button>
+                    </form>
+                    <div class="id-card-foot">
+                        <p class="id-number">•••• •••• ••••</p>
+                        <p class="id-date">Created on the network after confirmation</p>
+                    </div>
                 </div>
-              </div>
-              <div class="card-back-foot">
-                <span>Digitally signed identity payload</span>
-              </div>
             </div>
-          </div>
-        </article>
 
-        <div class="identity-card-print-action">
-          <button type="button" id="btnPrintIdentityCard" class="btn btn-primary">
-            <svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-            <span>Print identity card</span>
-          </button>
-        </div>
+            <!-- With identity: card -->
+            <div id="activeWalletView" hidden>
+                <article id="activeCard" class="id-card" aria-label="Identity card; tap to turn" role="button" tabindex="0" aria-pressed="false">
+                    <div class="id-card-inner">
+                        <div class="id-card-face id-card-front">
+                    <div class="id-card-head">
+                        <span class="id-card-tagline">Your Sovereign Identity</span>
+                        <img class="id-card-logo" src="./assets/authchainjs.webp" alt="AuthChainJS" />
+                    </div>
+                    <div class="id-card-middle">
+                        <div class="id-card-profile">
+                            <label id="btnPickActiveAvatar" for="walletAvatarFileInput" class="id-avatar-btn" aria-label="Change avatar">
+                                <span class="id-avatar" id="walletAvatarBox"></span><span class="id-avatar-camera" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h-4l-2 3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2-3z"></path><circle cx="12" cy="13" r="3"></circle></svg></span>
+                            </label>
+                            <div class="id-card-names id-alias-edit">
+                                <input id="walletAliasInput" type="text" class="id-name-input" maxlength="80" placeholder="edit your alias here" aria-label="Alias" autocomplete="off" spellcheck="false" />
+                            </div>
+                        </div>
+                        <div class="id-card-qr-wrap">
+                            <button type="button" id="btnCardQr" class="id-card-qr-btn" aria-label="Show chat invite QR code fullscreen" title="Click to enlarge QR code" hidden>
+                                <img id="cardQrImage" class="id-card-qr-img" alt="Chat invite QR code" />
+                            </button>
+                        </div>
+                    </div>
+                    <div class="id-card-foot">
+                        <p id="walletCreatedAt" class="id-date">—</p>
+                        <p id="walletIdDisplay" class="id-number" aria-label="Identity ID">—</p>
+                    </div>
+                    <span id="cardFeedback" class="card-feedback" aria-live="polite"></span>
+                        </div>
+                        <div class="id-card-face id-card-back" aria-label="Back of identity card">
+                            <div class="card-back-head">
+                                <span class="card-back-eyebrow">AUTHCHAINJS</span>
+                                <span class="card-back-title">Sovereign identity</span>
+                            </div>
+                            <div class="card-back-content">
+                                <div class="card-back-qr-wrap">
+                                    <img id="cardBackQrImage" class="card-back-qr" alt="Signed identity card QR code" hidden />
+                                </div>
+                            </div>
+                            <div class="card-back-foot">
+                                <span>Digitally signed identity payload</span>
+                            </div>
+                        </div>
+                    </div>
+                </article>
 
-        <section class="identity-hub" aria-labelledby="identityHubTitle">
-          <div class="identity-hub-heading">
-            <span class="identity-hub-eyebrow">SOVEREIGN IDENTITY</span>
-            <h2 id="identityHubTitle">Your identity hub</h2>
-            <p>Your identity, connections and network at a glance.</p>
-          </div>
-
-          <div class="identity-hub-grid">
-            <article class="hub-panel hub-panel--security">
-              <div class="hub-panel-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"></path><path d="m8.5 12 2.2 2.2 4.8-4.8"></path></svg>
-              </div>
-              <div class="hub-panel-content">
-                <span class="hub-panel-kicker">SELF-CUSTODY</span>
-                <h3>Security</h3>
-                <p>Your identity and encrypted wallet backup stay under your control.</p>
-                <button type="button" class="hub-panel-action" data-section="settings">Manage wallet <span aria-hidden="true">→</span></button>
-              </div>
-            </article>
-
-            <article class="hub-panel hub-panel--connections">
-              <div class="hub-panel-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"></path><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"></path></svg>
-              </div>
-              <div class="hub-panel-content">
-                <span class="hub-panel-kicker">CONNECTED SERVICES</span>
-                <h3>Connections</h3>
-                <p>Review the plugins and services authorized to work with this wallet.</p>
-                <button type="button" class="hub-panel-action" data-section="plugins">Manage connections <span aria-hidden="true">→</span></button>
-              </div>
-            </article>
-
-            <article class="hub-panel hub-panel--contacts">
-              <div class="hub-panel-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20a6.5 6.5 0 0 1 13 0"></path><path d="M16 5.2a3.5 3.5 0 0 1 0 6.6M18 14a5.5 5.5 0 0 1 3.5 5"></path></svg>
-              </div>
-              <div class="hub-panel-content">
-                <span class="hub-panel-kicker">PEER TO PEER</span>
-                <h3>Contacts</h3>
-                <p>Continue your direct conversations and calls with other identities.</p>
-                <a class="hub-panel-action" href="./chat.html">Open messenger <span aria-hidden="true">→</span></a>
-              </div>
-            </article>
-
-            <article class="hub-panel hub-panel--activity">
-              <div class="hub-panel-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"></path></svg>
-              </div>
-              <div class="hub-panel-content">
-                <span class="hub-panel-kicker">NETWORK OVERVIEW</span>
-                <h3>Activity</h3>
-                <p>Check network availability, federation peers and the latest chain information.</p>
-                <button type="button" class="hub-panel-action" data-section="network">View network status <span aria-hidden="true">→</span></button>
-              </div>
-            </article>
-          </div>
-        </section>
-
-      </div>
-
-      <dialog id="qrFullscreenDialog" class="qr-fullscreen-dialog" aria-labelledby="qrFullscreenTitle">
-        <div class="qr-fullscreen-panel">
-          <div class="qr-fullscreen-head">
-            <div class="qr-fullscreen-user">
-              <span class="qr-fullscreen-avatar" id="qrFullscreenAvatar"></span>
-              <div class="inl-367da999">
-                <h3 id="qrFullscreenTitle" class="qr-fullscreen-title">AuthChainJS Chat</h3>
-                <p class="qr-fullscreen-sub">Scan to open a P2P chat with this identity</p>
-              </div>
-            </div>
-            <button type="button" id="qrFullscreenCloseBtn" class="qr-fullscreen-close" aria-label="Close QR code">&times;</button>
-          </div>
-          <div class="qr-fullscreen-frame">
-            <img id="qrFullscreenImg" alt="Fullscreen chat invite QR code" />
-          </div>
-          <p id="qrFullscreenId" class="qr-fullscreen-id">—</p>
-          <p id="qrFullscreenFeedback" class="qr-fullscreen-feedback" role="status" aria-live="polite"></p>
-          <div class="qr-fullscreen-actions">
-            <button type="button" id="qrFullscreenCopyBtn" class="btn btn-primary">Copy invite link</button>
-            <button type="button" id="qrFullscreenDoneBtn" class="btn">Close</button>
-          </div>
-        </div>
-      </dialog>
-
-      <input id="walletAvatarFileInput" class="wallet-file-input" type="file" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-hidden="true" />
-    </section>
-
-    <!-- PROFILE -->
-    <section id="sectionProfile" class="wallet-section profile-section" data-panel="profile" hidden>
-      <form id="walletProfileForm" class="wallet-profile-card" novalidate>
-        <div class="wallet-profile-head">
-          <h2 class="wallet-profile-title">Public profile</h2>
-          <p class="wallet-profile-sub">Shown in your P2P chat contact profile when defined.</p>
-        </div>
-        <div class="field">
-          <label for="walletBioInput">Bio</label>
-          <textarea id="walletBioInput" rows="4" maxlength="300" placeholder="Tell something about yourself..."></textarea>
-          <span class="profile-field-hint">Up to 300 characters</span>
-        </div>
-        <div class="field">
-          <label for="walletPublicEmailInput">Public email</label>
-          <input id="walletPublicEmailInput" type="email" maxlength="120" autocomplete="email" placeholder="you@example.com" />
-        </div>
-        <div class="wallet-profile-links">
-          <div class="field">
-            <label for="walletLinkWebsite">Website</label>
-            <input id="walletLinkWebsite" type="url" maxlength="256" placeholder="https://yoursite.com" />
-          </div>
-          <div class="field">
-            <label for="walletLinkGithub">GitHub</label>
-            <div class="profile-url-prefix"><span>https://github.com/</span><input id="walletLinkGithub" type="text" maxlength="100" autocomplete="off" placeholder="username" aria-label="GitHub username" /></div>
-          </div>
-          <div class="field profile-social-field">
-            <label>Social networks</label>
-            <div id="profileSocialFields" class="profile-social-fields"><div class="profile-social-row"><input id="walletLinkSocial" type="url" maxlength="256" placeholder="https://social.example/@username" aria-label="Social network URL" /></div></div>
-            <button type="button" id="btnAddProfileSocial" class="profile-social-add" aria-label="Add another social network">＋ Add social network</button>
-          </div>
-        </div>
-        <div class="wallet-profile-foot">
-          <span id="profileFeedback" class="wallet-profile-feedback" role="status" aria-live="polite">Changes are saved automatically.</span>
-        </div>
-      </form>
-    </section>
-
-    <!-- PLUGINS -->
-    <section id="sectionPlugins" class="wallet-section" data-panel="plugins" hidden>
-      <h2 class="section-title">Applications &amp; Plugins</h2>
-      <p class="plugins-intro">Manage and run the plugins installed in this wallet.</p>
-      <div id="pluginsLoading" class="plugins-state" role="status">Loading installed plugins...</div>
-      <div id="pluginsEmpty" class="plugins-state" hidden>
-        <h3>No plugins installed</h3>
-        <p>Authorize your first plugins in the Pluggeding portal to start using them in this wallet.</p>
-        <button type="button" id="btnAddPluginsEmpty" class="btn btn-primary">Authorize plugins</button>
-      </div>
-      <div id="pluginsInstalled" hidden>
-        <details class="plugins-accordion">
-          <summary class="plugins-accordion-summary">
-            <span id="pluginsCount">Installed plugins (0)</span>
-            <span class="plugins-accordion-indicator" aria-hidden="true"></span>
-          </summary>
-          <div id="pluginsList" class="plugins-list"></div>
-        </details>
-        <div class="plugins-add-actions">
-          <button type="button" id="btnAddPlugins" class="btn btn-primary">
-            <svg class="plugins-add-plus" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M12 5v14"></path>
-              <path d="M5 12h14"></path>
-            </svg>
-            <span>Add plugins</span>
-          </button>
-          <a class="btn btn-primary plugins-add-link" href="https://pluggeding.github.io/" target="_blank" rel="noopener noreferrer">
-            <span>Pluggeding</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M14 3h7v7"></path>
-              <path d="M10 14 21 3"></path>
-              <path d="M19 13v5a2 2 0 0 1-2 2H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h5"></path>
-            </svg>
-          </a>
-          <button type="button" id="btnErasePluginStorage" class="btn btn-danger plugin-erase-btn">
-            <span>Clear storage</span>
-          </button>
-        </div>
-      </div>
-
-      <section class="hosts-management" aria-labelledby="hostsManagementTitle">
-        <div class="hosts-management-heading">
-          <h3 id="hostsManagementTitle">Authorized Hosts</h3>
-          <p>Websites that have permission to use your AuthChainJS identity.</p>
-        </div>
-        <div id="hostsEmpty" class="hosts-empty" hidden>No active host authorizations.</div>
-        <div id="hostsList" class="hosts-list"></div>
-      </section>
-    </section>
-
-    <dialog id="hostRevokeDialog" class="clear-wallet-dialog" aria-labelledby="hostRevokeDialogTitle">
-      <div class="clear-wallet-dialog-content">
-        <div class="clear-wallet-dialog-heading">
-          <h3 id="hostRevokeDialogTitle">Revoke host authorization</h3>
-          <button type="button" id="btnCloseHostRevokeDialog" class="clear-wallet-dialog-close" aria-label="Close">×</button>
-        </div>
-        <div class="clear-wallet-dialog-divider"></div>
-        <p>Are you sure you want to revoke this host?</p>
-        <p class="clear-wallet-dialog-warning">The host will lose all previously granted scopes and plugins. Its origin record will remain so the wallet can recognize that it was revoked. The host may request authorization again later.</p>
-        <p id="hostRevokeOrigin" class="host-revoke-origin"></p>
-        <p id="hostRevokeDialogError" class="clear-wallet-dialog-error" role="alert" hidden></p>
-        <div class="clear-wallet-dialog-actions">
-          <button type="button" id="btnCancelHostRevoke" class="clear-wallet-cancel">Cancel</button>
-          <button type="button" id="btnConfirmHostRevoke" class="clear-wallet-confirm">Revoke</button>
-        </div>
-      </div>
-    </dialog>
-
-    <dialog id="pluginRemoveDialog" class="plugin-remove-dialog" aria-labelledby="pluginRemoveTitle">
-      <div class="plugin-remove-dialog-content">
-        <div class="plugin-remove-dialog-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="m19 6-1 14H6L5 6"></path><path d="M10 11v5M14 11v5"></path></svg>
-        </div>
-        <h3 id="pluginRemoveTitle">Remove plugin?</h3>
-        <p>The plugin <strong id="pluginRemoveName"></strong> will be removed from this wallet, including its associated local data. This will not remove the plugin from the catalog.</p>
-        <div class="plugin-remove-dialog-actions">
-          <button type="button" class="btn" id="pluginRemoveCancel">Cancel</button>
-          <button type="button" class="btn btn-danger" id="pluginRemoveConfirm">Remove plugin</button>
-        </div>
-      </div>
-    </dialog>
-
-    <dialog id="pluginEraseDialog" class="plugin-remove-dialog" aria-labelledby="pluginEraseTitle">
-      <div class="plugin-remove-dialog-content">
-        <div class="plugin-remove-dialog-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="m19 6-1 14H6L5 6"></path><path d="M10 11v5M14 11v5"></path></svg>
-        </div>
-        <h3 id="pluginEraseTitle">Clear plugin storage?</h3>
-        <p>This will permanently delete the Pluggeding database, including installed plugin records and locally stored plugin data. This action cannot be undone.</p>
-        <div class="plugin-remove-dialog-actions">
-          <button type="button" class="btn" id="pluginEraseCancel">Cancel</button>
-          <button type="button" class="btn btn-danger" id="pluginEraseConfirm">Clear storage</button>
-        </div>
-      </div>
-    </dialog>
-
-    <!-- SETTINGS -->
-    <section id="sectionSettings" class="wallet-section" data-panel="settings" hidden>
-      <h2 class="section-title">Settings</h2>
-      <div class="settings-stack">
-        <section class="settings-card" aria-labelledby="sessionSettingsTitle">
-          <div class="settings-card-heading">
-            <h3 id="sessionSettingsTitle">Session</h3>
-            <p>Choose how long an unlocked wallet session remains active.</p>
-          </div>
-          <div class="session-duration-control">
-            <input id="sessionDurationRange" type="range" min="0" max="7" step="1" value="1" aria-label="Wallet session duration" />
-            <div class="session-duration-labels" aria-hidden="true">
-              <span>6h</span>
-              <span>12h</span>
-              <span>48h</span>
-            </div>
-            <p id="sessionDurationValue" class="session-duration-value">12 hours</p>
-          </div>
-        </section>
-
-        <section class="settings-card" aria-labelledby="changePasswordTitle">
-          <div class="settings-card-heading">
-            <h3 id="changePasswordTitle">Change password</h3>
-            <p>Verify your current password before choosing a new one.</p>
-          </div>
-          <form id="changePasswordForm" class="settings-password-form" novalidate>
-            <div class="field">
-              <label for="currentWalletPassphrase">Current password</label>
-              <div class="password-input-wrap">
-                <input id="currentWalletPassphrase" type="password" autocomplete="current-password" placeholder="Enter current password" required />
-                <button type="button" id="btnToggleCurrentWalletPass" class="password-eye-btn" aria-label="Show password" aria-pressed="false">
-                  <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                  <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
-                </button>
-              </div>
-              <small id="currentWalletPassphraseError" class="settings-field-error" hidden></small>
-            </div>
-            <button type="button" id="btnVerifyCurrentWalletPassphrase" class="btn">Verify current password</button>
-
-            <div id="newWalletPassphraseFields" hidden>
-              <div class="field">
-                <label for="newWalletPassphrase">New password</label>
-                <div class="password-input-wrap">
-                  <input id="newWalletPassphrase" type="password" autocomplete="new-password" placeholder="At least 6 characters" minlength="6" maxlength="256" />
-                  <button type="button" id="btnToggleNewWalletPass" class="password-eye-btn" aria-label="Show password" aria-pressed="false">
-                    <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                    <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7s-4 7-11 7a10.94 10.94 0 0 1-5.94-1.76"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
-                  </button>
+                <div class="identity-card-print-action">
+                    <button type="button" id="btnPrintIdentityCard" class="btn btn-primary">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                        <span>Print identity card</span>
+                    </button>
                 </div>
-                <small id="newWalletPassphraseError" class="settings-field-error" hidden></small>
-              </div>
-              <div class="field">
-                <label for="confirmWalletPassphrase">Confirm new password</label>
-                <div class="password-input-wrap">
-                  <input id="confirmWalletPassphrase" type="password" autocomplete="new-password" placeholder="Repeat new password" />
-                  <button type="button" id="btnToggleConfirmWalletPass" class="password-eye-btn" aria-label="Show password" aria-pressed="false">
-                    <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                    <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7s-4 7-11 7a10.94 10.94 0 0 1-5.94-1.76"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
-                  </button>
+
+                <section class="identity-hub" aria-labelledby="identityHubTitle">
+                    <div class="identity-hub-heading">
+                        <span class="identity-hub-eyebrow">SOVEREIGN IDENTITY</span>
+                        <h2 id="identityHubTitle">Your identity hub</h2>
+                        <p>Your identity, connections and network at a glance.</p>
+                    </div>
+
+                    <div class="identity-hub-grid">
+                        <article class="hub-panel hub-panel--security">
+                            <div class="hub-panel-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"></path><path d="m8.5 12 2.2 2.2 4.8-4.8"></path></svg>
+                            </div>
+                            <div class="hub-panel-content">
+                                <span class="hub-panel-kicker">SELF-CUSTODY</span>
+                                <h3>Security</h3>
+                                <p>Your identity and encrypted wallet backup stay under your control.</p>
+                                <button type="button" class="hub-panel-action" data-section="settings">Manage wallet <span aria-hidden="true">→</span></button>
+                            </div>
+                        </article>
+
+                        <article class="hub-panel hub-panel--connections">
+                            <div class="hub-panel-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"></path><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"></path></svg>
+                            </div>
+                            <div class="hub-panel-content">
+                                <span class="hub-panel-kicker">CONNECTED SERVICES</span>
+                                <h3>Connections</h3>
+                                <p>Review the plugins and services authorized to work with this wallet.</p>
+                                <button type="button" class="hub-panel-action" data-section="plugins">Manage connections <span aria-hidden="true">→</span></button>
+                            </div>
+                        </article>
+
+                        <article class="hub-panel hub-panel--contacts">
+                            <div class="hub-panel-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20a6.5 6.5 0 0 1 13 0"></path><path d="M16 5.2a3.5 3.5 0 0 1 0 6.6M18 14a5.5 5.5 0 0 1 3.5 5"></path></svg>
+                            </div>
+                            <div class="hub-panel-content">
+                                <span class="hub-panel-kicker">PEER TO PEER</span>
+                                <h3>Contacts</h3>
+                                <p>Continue your direct conversations and calls with other identities.</p>
+                                <a class="hub-panel-action" href="./chat.html">Open messenger <span aria-hidden="true">→</span></a>
+                            </div>
+                        </article>
+
+                        <article class="hub-panel hub-panel--activity">
+                            <div class="hub-panel-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"></path></svg>
+                            </div>
+                            <div class="hub-panel-content">
+                                <span class="hub-panel-kicker">NETWORK OVERVIEW</span>
+                                <h3>Activity</h3>
+                                <p>Check network availability, federation peers and the latest chain information.</p>
+                                <button type="button" class="hub-panel-action" data-section="network">View network status <span aria-hidden="true">→</span></button>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+
+            </div>
+
+            <dialog id="qrFullscreenDialog" class="qr-fullscreen-dialog" aria-labelledby="qrFullscreenTitle">
+                <div class="qr-fullscreen-panel">
+                    <div class="qr-fullscreen-head">
+                        <div class="qr-fullscreen-user">
+                            <span class="qr-fullscreen-avatar" id="qrFullscreenAvatar"></span>
+                            <div class="inl-367da999">
+                                <h3 id="qrFullscreenTitle" class="qr-fullscreen-title">AuthChainJS Chat</h3>
+                                <p class="qr-fullscreen-sub">Scan to open a P2P chat with this identity</p>
+                            </div>
+                        </div>
+                        <button type="button" id="qrFullscreenCloseBtn" class="qr-fullscreen-close" aria-label="Close QR code">&times;</button>
+                    </div>
+                    <div class="qr-fullscreen-frame">
+                        <img id="qrFullscreenImg" alt="Fullscreen chat invite QR code" />
+                    </div>
+                    <p id="qrFullscreenId" class="qr-fullscreen-id">—</p>
+                    <p id="qrFullscreenFeedback" class="qr-fullscreen-feedback" role="status" aria-live="polite"></p>
+                    <div class="qr-fullscreen-actions">
+                        <button type="button" id="qrFullscreenCopyBtn" class="btn btn-primary">Copy invite link</button>
+                        <button type="button" id="qrFullscreenDoneBtn" class="btn">Close</button>
+                    </div>
                 </div>
-                <small id="confirmWalletPassphraseError" class="settings-field-error" hidden></small>
-              </div>
-              <button type="submit" id="btnChangeWalletPassphrase" class="btn btn-primary">Change password</button>
+            </dialog>
+
+            <input id="walletAvatarFileInput" class="wallet-file-input" type="file" accept="image/png,image/jpeg,image/webp" tabindex="-1" aria-hidden="true" />
+        </section>
+
+        <!-- PROFILE -->
+        <section id="sectionProfile" class="wallet-section profile-section" data-panel="profile" hidden>
+            <form id="walletProfileForm" class="wallet-profile-card" novalidate>
+                <div class="wallet-profile-head">
+                    <h2 class="wallet-profile-title">Public profile</h2>
+                    <p class="wallet-profile-sub">Shown in your P2P chat contact profile when defined.</p>
+                </div>
+                <div class="field">
+                    <label for="walletBioInput">Bio</label>
+                    <textarea id="walletBioInput" rows="4" maxlength="300" placeholder="Tell something about yourself..."></textarea>
+                    <span class="profile-field-hint">Up to 300 characters</span>
+                </div>
+                <div class="field">
+                    <label for="walletPublicEmailInput">Public email</label>
+                    <input id="walletPublicEmailInput" type="email" maxlength="120" autocomplete="email" placeholder="you@example.com" />
+                </div>
+                <div class="wallet-profile-links">
+                    <div class="field">
+                        <label for="walletLinkWebsite">Website</label>
+                        <input id="walletLinkWebsite" type="url" maxlength="256" placeholder="https://yoursite.com" />
+                    </div>
+                    <div class="field">
+                        <label for="walletLinkGithub">GitHub</label>
+                        <div class="profile-url-prefix"><span>https://github.com/</span><input id="walletLinkGithub" type="text" maxlength="100" autocomplete="off" placeholder="username" aria-label="GitHub username" /></div>
+                    </div>
+                    <div class="field profile-social-field">
+                        <label>Social networks</label>
+                        <div id="profileSocialFields" class="profile-social-fields"><div class="profile-social-row"><input id="walletLinkSocial" type="url" maxlength="256" placeholder="https://social.example/@username" aria-label="Social network URL" /></div></div>
+                        <button type="button" id="btnAddProfileSocial" class="profile-social-add" aria-label="Add another social network">＋ Add social network</button>
+                    </div>
+                </div>
+                <div class="wallet-profile-foot">
+                    <span id="profileFeedback" class="wallet-profile-feedback" role="status" aria-live="polite">Changes are saved automatically.</span>
+                </div>
+            </form>
+        </section>
+
+        <!-- PLUGINS -->
+        <section id="sectionPlugins" class="wallet-section" data-panel="plugins" hidden>
+            <h2 class="section-title">Applications &amp; Plugins</h2>
+            <p class="plugins-intro">Manage and run the plugins installed in this wallet.</p>
+            <div id="pluginsLoading" class="plugins-state" role="status">Loading installed plugins...</div>
+            <div id="pluginsEmpty" class="plugins-state" hidden>
+                <h3>No plugins installed</h3>
+                <p>Authorize your first plugins in the Pluggeding portal to start using them in this wallet.</p>
+                <button type="button" id="btnAddPluginsEmpty" class="btn btn-primary">Authorize plugins</button>
             </div>
-          </form>
-        </section>
-
-        <section class="settings-card" aria-labelledby="walletSecurityTitle">
-          <div class="settings-card-heading">
-            <h3 id="walletSecurityTitle">Security</h3>
-            <p>Never share your password and protect access to your wallet. The private key protected by your password is essential to prove control of your AuthChainJS identity.</p>
-          </div>
-          <div class="clear-wallet-panel">
-            <div>
-              <strong>Clear wallet</strong>
-              <p>Remove the wallet data stored on this device.</p>
+            <div id="pluginsInstalled" hidden>
+                <details class="plugins-accordion">
+                    <summary class="plugins-accordion-summary">
+                        <span id="pluginsCount">Installed plugins (0)</span>
+                        <span class="plugins-accordion-indicator" aria-hidden="true"></span>
+                    </summary>
+                    <div id="pluginsList" class="plugins-list"></div>
+                </details>
+                <div class="plugins-add-actions">
+                    <button type="button" id="btnAddPlugins" class="btn btn-primary">
+                        <svg class="plugins-add-plus" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M12 5v14"></path>
+                            <path d="M5 12h14"></path>
+                        </svg>
+                        <span>Add plugins</span>
+                    </button>
+                    <a class="btn btn-primary plugins-add-link" href="https://pluggeding.github.io/" target="_blank" rel="noopener noreferrer">
+                        <span>Pluggeding</span>
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M14 3h7v7"></path>
+                            <path d="M10 14 21 3"></path>
+                            <path d="M19 13v5a2 2 0 0 1-2 2H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h5"></path>
+                        </svg>
+                    </a>
+                    <button type="button" id="btnErasePluginStorage" class="btn btn-danger plugin-erase-btn">
+                        <span>Clear storage</span>
+                    </button>
+                </div>
             </div>
-            <button type="button" id="btnWipeWallet" class="clear-wallet-action">Clear wallet</button>
-          </div>
+
+            <section class="hosts-management" aria-labelledby="hostsManagementTitle">
+                <div class="hosts-management-heading">
+                    <h3 id="hostsManagementTitle">Authorized Hosts</h3>
+                    <p>Websites that have permission to use your AuthChainJS identity.</p>
+                </div>
+                <div id="hostsEmpty" class="hosts-empty" hidden>No active host authorizations.</div>
+                <div id="hostsList" class="hosts-list"></div>
+            </section>
         </section>
 
-        <section class="settings-card" aria-labelledby="walletBackupTitle">
-          <div class="settings-card-heading">
-            <h3 id="walletBackupTitle">Wallet backup</h3>
-            <p>Keep an up-to-date backup so you can restore your wallet if needed.</p>
-          </div>
-          <div class="wallet-backup-actions">
-            <button type="button" id="btnExportBackup" class="btn">Export wallet</button>
-            <button type="button" id="btnImportWallet" class="btn">Import wallet</button>
-            <input id="walletImportInput" type="file" accept="application/json,.json" hidden tabindex="-1" aria-hidden="true" />
-          </div>
-          <div class="wallet-last-export">
-            <h4>Last export</h4>
-            <p id="lastWalletExportValue">No export recorded on this browser.</p>
-            <p id="lastWalletExportFile" class="wallet-last-export-file" hidden></p>
-          </div>
-          <p class="wallet-backup-note">Create backups regularly and keep the exported file in a safe place. The browser can record when an export was initiated, but cannot confirm where the file was saved.</p>
+        <dialog id="hostRevokeDialog" class="clear-wallet-dialog" aria-labelledby="hostRevokeDialogTitle">
+            <div class="clear-wallet-dialog-content">
+                <div class="clear-wallet-dialog-heading">
+                    <h3 id="hostRevokeDialogTitle">Revoke host authorization</h3>
+                    <button type="button" id="btnCloseHostRevokeDialog" class="clear-wallet-dialog-close" aria-label="Close">×</button>
+                </div>
+                <div class="clear-wallet-dialog-divider"></div>
+                <p>Are you sure you want to revoke this host?</p>
+                <p class="clear-wallet-dialog-warning">The host will lose all previously granted scopes and plugins. Its origin record will remain so the wallet can recognize that it was revoked. The host may request authorization again later.</p>
+                <p id="hostRevokeOrigin" class="host-revoke-origin"></p>
+                <p id="hostRevokeDialogError" class="clear-wallet-dialog-error" role="alert" hidden></p>
+                <div class="clear-wallet-dialog-actions">
+                    <button type="button" id="btnCancelHostRevoke" class="clear-wallet-cancel">Cancel</button>
+                    <button type="button" id="btnConfirmHostRevoke" class="clear-wallet-confirm">Revoke</button>
+                </div>
+            </div>
+        </dialog>
+
+        <dialog id="pluginRemoveDialog" class="plugin-remove-dialog" aria-labelledby="pluginRemoveTitle">
+            <div class="plugin-remove-dialog-content">
+                <div class="plugin-remove-dialog-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="m19 6-1 14H6L5 6"></path><path d="M10 11v5M14 11v5"></path></svg>
+                </div>
+                <h3 id="pluginRemoveTitle">Remove plugin?</h3>
+                <p>The plugin <strong id="pluginRemoveName"></strong> will be removed from this wallet, including its associated local data. This will not remove the plugin from the catalog.</p>
+                <div class="plugin-remove-dialog-actions">
+                    <button type="button" class="btn" id="pluginRemoveCancel">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="pluginRemoveConfirm">Remove plugin</button>
+                </div>
+            </div>
+        </dialog>
+
+        <dialog id="pluginEraseDialog" class="plugin-remove-dialog" aria-labelledby="pluginEraseTitle">
+            <div class="plugin-remove-dialog-content">
+                <div class="plugin-remove-dialog-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="m19 6-1 14H6L5 6"></path><path d="M10 11v5M14 11v5"></path></svg>
+                </div>
+                <h3 id="pluginEraseTitle">Clear plugin storage?</h3>
+                <p>This will permanently delete the Pluggeding database, including installed plugin records and locally stored plugin data. This action cannot be undone.</p>
+                <div class="plugin-remove-dialog-actions">
+                    <button type="button" class="btn" id="pluginEraseCancel">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="pluginEraseConfirm">Clear storage</button>
+                </div>
+            </div>
+        </dialog>
+
+        <!-- SETTINGS -->
+        <section id="sectionSettings" class="wallet-section" data-panel="settings" hidden>
+            <h2 class="section-title">Settings</h2>
+            <div class="settings-stack">
+                <section class="settings-card" aria-labelledby="sessionSettingsTitle">
+                    <div class="settings-card-heading">
+                        <h3 id="sessionSettingsTitle">Session</h3>
+                        <p>Choose how long an unlocked wallet session remains active.</p>
+                    </div>
+                    <div class="session-duration-control">
+                        <input id="sessionDurationRange" type="range" min="0" max="7" step="1" value="1" aria-label="Wallet session duration" />
+                        <div class="session-duration-labels" aria-hidden="true">
+                            <span>6h</span>
+                            <span>12h</span>
+                            <span>48h</span>
+                        </div>
+                        <p id="sessionDurationValue" class="session-duration-value">12 hours</p>
+                    </div>
+                </section>
+
+                <section class="settings-card" aria-labelledby="changePasswordTitle">
+                    <div class="settings-card-heading">
+                        <h3 id="changePasswordTitle">Change password</h3>
+                        <p>Verify your current password before choosing a new one.</p>
+                    </div>
+                    <form id="changePasswordForm" class="settings-password-form" novalidate>
+                        <div class="field">
+                            <label for="currentWalletPassphrase">Current password</label>
+                            <div class="password-input-wrap">
+                                <input id="currentWalletPassphrase" type="password" autocomplete="current-password" placeholder="Enter current password" required />
+                                <button type="button" id="btnToggleCurrentWalletPass" class="password-eye-btn" aria-label="Show password" aria-pressed="false">
+                                    <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                    <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a21.8 21.8 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+                                </button>
+                            </div>
+                            <small id="currentWalletPassphraseError" class="settings-field-error" hidden></small>
+                        </div>
+                        <button type="button" id="btnVerifyCurrentWalletPassphrase" class="btn">Verify current password</button>
+
+                        <div id="newWalletPassphraseFields" hidden>
+                            <div class="field">
+                                <label for="newWalletPassphrase">New password</label>
+                                <div class="password-input-wrap">
+                                    <input id="newWalletPassphrase" type="password" autocomplete="new-password" placeholder="At least 6 characters" minlength="6" maxlength="256" />
+                                    <button type="button" id="btnToggleNewWalletPass" class="password-eye-btn" aria-label="Show password" aria-pressed="false">
+                                        <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                        <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7s-4 7-11 7a10.94 10.94 0 0 1-5.94-1.76"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+                                    </button>
+                                </div>
+                                <small id="newWalletPassphraseError" class="settings-field-error" hidden></small>
+                            </div>
+                            <div class="field">
+                                <label for="confirmWalletPassphrase">Confirm new password</label>
+                                <div class="password-input-wrap">
+                                    <input id="confirmWalletPassphrase" type="password" autocomplete="new-password" placeholder="Repeat new password" />
+                                    <button type="button" id="btnToggleConfirmWalletPass" class="password-eye-btn" aria-label="Show password" aria-pressed="false">
+                                        <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                        <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7s-4 7-11 7a10.94 10.94 0 0 1-5.94-1.76"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+                                    </button>
+                                </div>
+                                <small id="confirmWalletPassphraseError" class="settings-field-error" hidden></small>
+                            </div>
+                            <button type="submit" id="btnChangeWalletPassphrase" class="btn btn-primary">Change password</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="settings-card" aria-labelledby="walletSecurityTitle">
+                    <div class="settings-card-heading">
+                        <h3 id="walletSecurityTitle">Security</h3>
+                        <p>Never share your password and protect access to your wallet. The private key protected by your password is essential to prove control of your AuthChainJS identity.</p>
+                    </div>
+                    <div class="clear-wallet-panel">
+                        <div>
+                            <strong>Clear wallet</strong>
+                            <p>Remove the wallet data stored on this device.</p>
+                        </div>
+                        <button type="button" id="btnWipeWallet" class="clear-wallet-action">Clear wallet</button>
+                    </div>
+                </section>
+
+                <section class="settings-card" aria-labelledby="walletBackupTitle">
+                    <div class="settings-card-heading">
+                        <h3 id="walletBackupTitle">Wallet backup</h3>
+                        <p>Keep an up-to-date backup so you can restore your wallet if needed.</p>
+                    </div>
+                    <div class="wallet-backup-actions">
+                        <button type="button" id="btnExportBackup" class="btn">Export wallet</button>
+                        <button type="button" id="btnImportWallet" class="btn">Import wallet</button>
+                        <input id="walletImportInput" type="file" accept="application/json,.json" hidden tabindex="-1" aria-hidden="true" />
+                    </div>
+                    <div class="wallet-last-export">
+                        <h4>Last export</h4>
+                        <p id="lastWalletExportValue">No export recorded on this browser.</p>
+                        <p id="lastWalletExportFile" class="wallet-last-export-file" hidden></p>
+                    </div>
+                    <p class="wallet-backup-note">Create backups regularly and keep the exported file in a safe place. The browser can record when an export was initiated, but cannot confirm where the file was saved.</p>
+                </section>
+            </div>
         </section>
-      </div>
-    </section>
 
-    <dialog id="importWalletPassphraseDialog" class="clear-wallet-dialog" aria-labelledby="importWalletPassphraseTitle">
-      <div class="clear-wallet-dialog-content">
-        <form id="importWalletPassphraseForm">
-          <div class="clear-wallet-dialog-heading">
-            <h3 id="importWalletPassphraseTitle">Verify wallet backup</h3>
-            <button type="button" id="btnCloseImportWalletPassphrase" class="clear-wallet-dialog-close" aria-label="Close">×</button>
-          </div>
-          <div class="clear-wallet-dialog-divider"></div>
-          <p>Enter the passphrase to unlock the backup and verify its identity on the AuthChainJS network.</p>
-          <div class="field">
-            <label for="importWalletPassphrase">Passphrase</label>
-            <input id="importWalletPassphrase" type="password" autocomplete="current-password" placeholder="Enter your passphrase" required />
-          </div>
-          <p id="importWalletPassphraseError" class="clear-wallet-dialog-error" role="alert" hidden></p>
-          <div class="clear-wallet-dialog-actions">
-            <button type="button" id="btnCancelImportWalletPassphrase" class="clear-wallet-cancel">Cancel</button>
-            <button type="submit" class="clear-wallet-confirm">Verify and import</button>
-          </div>
-        </form>
-      </div>
-    </dialog>
+        <dialog id="importWalletPassphraseDialog" class="clear-wallet-dialog" aria-labelledby="importWalletPassphraseTitle">
+            <div class="clear-wallet-dialog-content">
+                <form id="importWalletPassphraseForm">
+                    <div class="clear-wallet-dialog-heading">
+                        <h3 id="importWalletPassphraseTitle">Verify wallet backup</h3>
+                        <button type="button" id="btnCloseImportWalletPassphrase" class="clear-wallet-dialog-close" aria-label="Close">×</button>
+                    </div>
+                    <div class="clear-wallet-dialog-divider"></div>
+                    <p>Enter the passphrase to unlock the backup and verify its identity on the AuthChainJS network.</p>
+                    <div class="field">
+                        <label for="importWalletPassphrase">Passphrase</label>
+                        <input id="importWalletPassphrase" type="password" autocomplete="current-password" placeholder="Enter your passphrase" required />
+                    </div>
+                    <p id="importWalletPassphraseError" class="clear-wallet-dialog-error" role="alert" hidden></p>
+                    <div class="clear-wallet-dialog-actions">
+                        <button type="button" id="btnCancelImportWalletPassphrase" class="clear-wallet-cancel">Cancel</button>
+                        <button type="submit" class="clear-wallet-confirm">Verify and import</button>
+                    </div>
+                </form>
+            </div>
+        </dialog>
 
-    <dialog id="clearWalletDialog" class="clear-wallet-dialog" aria-labelledby="clearWalletDialogTitle">
-      <div class="clear-wallet-dialog-content">
-        <div class="clear-wallet-dialog-heading">
-          <h3 id="clearWalletDialogTitle">Clear wallet</h3>
-          <button type="button" id="btnCloseClearWalletDialog" class="clear-wallet-dialog-close" aria-label="Close">×</button>
-        </div>
-        <div class="clear-wallet-dialog-divider"></div>
-        <p>Are you sure you want to clear your wallet?</p>
-        <p class="clear-wallet-dialog-warning">This action will permanently delete the wallet data stored on this device. Make sure you have a backup before continuing.</p>
-        <p id="clearWalletDialogError" class="clear-wallet-dialog-error" role="alert" hidden></p>
-        <div class="clear-wallet-dialog-actions">
-          <button type="button" id="btnCancelClearWallet" class="clear-wallet-cancel">Cancel</button>
-          <button type="button" id="btnConfirmClearWallet" class="clear-wallet-confirm">Clear wallet</button>
-        </div>
-      </div>
-    </dialog>
+        <dialog id="clearWalletDialog" class="clear-wallet-dialog" aria-labelledby="clearWalletDialogTitle">
+            <div class="clear-wallet-dialog-content">
+                <div class="clear-wallet-dialog-heading">
+                    <h3 id="clearWalletDialogTitle">Clear wallet</h3>
+                    <button type="button" id="btnCloseClearWalletDialog" class="clear-wallet-dialog-close" aria-label="Close">×</button>
+                </div>
+                <div class="clear-wallet-dialog-divider"></div>
+                <p>Are you sure you want to clear your wallet?</p>
+                <p class="clear-wallet-dialog-warning">This action will permanently delete the wallet data stored on this device. Make sure you have a backup before continuing.</p>
+                <p id="clearWalletDialogError" class="clear-wallet-dialog-error" role="alert" hidden></p>
+                <div class="clear-wallet-dialog-actions">
+                    <button type="button" id="btnCancelClearWallet" class="clear-wallet-cancel">Cancel</button>
+                    <button type="button" id="btnConfirmClearWallet" class="clear-wallet-confirm">Clear wallet</button>
+                </div>
+            </div>
+        </dialog>
 
-    <!-- NETWORK -->
-    <section id="sectionNetwork" class="wallet-section" data-panel="network" hidden>
-      <h2 class="section-title">Network</h2>
-      <div class="net-stat-list">
-        <div class="net-stat">
-          <div class="net-label">Network status</div>
-          <div class="inl-ae7439a7">
-            <div class="net-value" id="netStatusText">Checking network...</div>
-            <button type="button" id="btnRefreshNet" class="btn inl-1df98a22">Refresh</button>
-          </div>
-        </div>
-        <div class="net-stat">
-          <div class="net-label">Connected node</div>
-          <div class="net-value mono" id="netNodeText">—</div>
-        </div>
-        <div class="net-stat">
-          <div class="net-label">Registered blocks</div>
-          <div class="net-value mono" id="netChainLength">—</div>
-        </div>
-        <div class="net-stat">
-          <div class="net-label">Latest block</div>
-          <div class="net-value mono" id="netLastBlock">—</div>
-        </div>
-        <div class="net-stat">
-          <div class="net-label">Federation peers</div>
-          <div class="net-value mono" id="netPeersCount">0</div>
-          <ul id="netPeersList" class="net-peers-list"></ul>
-        </div>
-        <section class="net-stat" aria-labelledby="turnTestTitle">
-          <div class="inl-ae7439a7">
-            <h3 id="turnTestTitle" class="net-label inl-1da9facb">WebRTC STUN / TURN</h3>
-            <button type="button" id="btnTestTurn" class="btn inl-1df98a22">Test</button>
-          </div>
-          <div id="turnTestStatus" class="meta-line inl-d8a81eac" role="status" aria-live="polite" hidden></div>
-        </section>
-      </div>
-    </section>
-
-    <!-- ABOUT -->
-    <section id="sectionAbout" class="wallet-section" data-panel="about" hidden>
-      <h2 class="section-title">About</h2>
-      <div class="about-card">
-        <section class="about-block" aria-labelledby="aboutProjectTitle">
-          <h3 id="aboutProjectTitle">AuthChainJS</h3>
-          <p>AuthChainJS is a cryptographic wallet and sovereign identity system built around proof of possession of a private key. Identity is established through cryptographic proof: users control their own keys and can demonstrate ownership without relying on a centralized account provider.</p>
-          <p>Its blockchain records identity and network events without using a cryptocurrency or requiring a token economy. A federated network of independent nodes maintains and distributes the blockchain, providing a decentralized foundation for identity verification.</p>
-          <p>AuthChainJS also provides authentication infrastructure that websites, blogs, e-commerce platforms, and other applications can integrate to verify identities and authorize actions through cryptographic proofs.</p>
+        <!-- NETWORK -->
+        <section id="sectionNetwork" class="wallet-section" data-panel="network" hidden>
+            <h2 class="section-title">Network</h2>
+            <div class="net-stat-list">
+                <div class="net-stat">
+                    <div class="net-label">Network status</div>
+                    <div class="inl-ae7439a7">
+                        <div class="net-value" id="netStatusText">Checking network...</div>
+                        <button type="button" id="btnRefreshNet" class="btn inl-1df98a22">Refresh</button>
+                    </div>
+                </div>
+                <div class="net-stat">
+                    <div class="net-label">Connected node</div>
+                    <div class="net-value mono" id="netNodeText">—</div>
+                </div>
+                <div class="net-stat">
+                    <div class="net-label">Registered blocks</div>
+                    <div class="net-value mono" id="netChainLength">—</div>
+                </div>
+                <div class="net-stat">
+                    <div class="net-label">Latest block</div>
+                    <div class="net-value mono" id="netLastBlock">—</div>
+                </div>
+                <div class="net-stat">
+                    <div class="net-label">Federation peers</div>
+                    <div class="net-value mono" id="netPeersCount">0</div>
+                    <ul id="netPeersList" class="net-peers-list"></ul>
+                </div>
+                <section class="net-stat" aria-labelledby="turnTestTitle">
+                    <div class="inl-ae7439a7">
+                        <h3 id="turnTestTitle" class="net-label inl-1da9facb">WebRTC STUN / TURN</h3>
+                        <button type="button" id="btnTestTurn" class="btn inl-1df98a22">Test</button>
+                    </div>
+                    <div id="turnTestStatus" class="meta-line inl-d8a81eac" role="status" aria-live="polite" hidden></div>
+                </section>
+            </div>
         </section>
 
-        <section class="about-block" aria-labelledby="aboutCopyrightTitle">
-          <h3 id="aboutCopyrightTitle">Copyright &amp; License</h3>
-          <p>Copyright &copy; 2018–2026 Lauro Moraes. All rights reserved.</p>
-          <p>Project repository: <a href="https://github.com/authchainjs/authchainjs.github.io" target="_blank" rel="noopener noreferrer">github.com/authchainjs/authchainjs.github.io</a></p>
-          <p>Author: <a href="https://github.com/subversivo58" target="_blank" rel="noopener noreferrer">Lauro Moraes</a></p>
-          <details class="about-license-disclosure">
-            <summary>MIT License</summary>
-            <pre class="about-license-text">MIT License
+        <!-- ABOUT -->
+        <section id="sectionAbout" class="wallet-section" data-panel="about" hidden>
+            <h2 class="section-title">About</h2>
+            <div class="about-card">
+                <section class="about-block" aria-labelledby="aboutProjectTitle">
+                    <h3 id="aboutProjectTitle">AuthChainJS</h3>
+                    <p>AuthChainJS is a cryptographic wallet and sovereign identity system built around proof of possession of a private key. Identity is established through cryptographic proof: users control their own keys and can demonstrate ownership without relying on a centralized account provider.</p>
+                    <p>Its blockchain records identity and network events without using a cryptocurrency or requiring a token economy. A federated network of independent nodes maintains and distributes the blockchain, providing a decentralized foundation for identity verification.</p>
+                    <p>AuthChainJS also provides authentication infrastructure that websites, blogs, e-commerce platforms, and other applications can integrate to verify identities and authorize actions through cryptographic proofs.</p>
+                </section>
+
+                <section class="about-block" aria-labelledby="aboutCopyrightTitle">
+                    <h3 id="aboutCopyrightTitle">Copyright &amp; License</h3>
+                    <p>Copyright &copy; 2018–2026 Lauro Moraes. All rights reserved.</p>
+                    <p>Project repository: <a href="https://github.com/authchainjs/authchainjs.github.io" target="_blank" rel="noopener noreferrer">github.com/authchainjs/authchainjs.github.io</a></p>
+                    <p>Author: <a href="https://github.com/subversivo58" target="_blank" rel="noopener noreferrer">Lauro Moraes</a></p>
+                    <details class="about-license-disclosure">
+                        <summary>MIT License</summary>
+                        <pre class="about-license-text">MIT License
 
 Copyright (c) 2018 - 2026 Lauro Moraes https://github.com/subversivo58
 
@@ -643,19 +643,19 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.</pre>
-          </details>
-        </section>
+                    </details>
+                </section>
 
-        <section class="about-block" aria-labelledby="aboutThirdPartyTitle">
-          <h3 id="aboutThirdPartyTitle">Third-party licenses</h3>
-          <div class="about-third-party">
-            <h4>jsQR 1.4.0</h4>
-            <p>QR Code decoding library by Cosmo Wolfe and contributors. AuthChainJS uses jsQR as a fallback when the browser's native <code>BarcodeDetector</code> API is unavailable or cannot decode QR codes.</p>
-            <p>Source: <a href="https://github.com/cozmo/jsQR" target="_blank" rel="noopener noreferrer">github.com/cozmo/jsQR</a></p>
-            <p>License: Apache License, Version 2.0 — <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener noreferrer">official license text</a>.</p>
-            <details class="about-license-disclosure">
-              <summary>Apache License 2.0</summary>
-              <pre class="about-license-text">Apache License
+                <section class="about-block" aria-labelledby="aboutThirdPartyTitle">
+                    <h3 id="aboutThirdPartyTitle">Third-party licenses</h3>
+                    <div class="about-third-party">
+                        <h4>jsQR 1.4.0</h4>
+                        <p>QR Code decoding library by Cosmo Wolfe and contributors. AuthChainJS uses jsQR as a fallback when the browser's native <code>BarcodeDetector</code> API is unavailable or cannot decode QR codes.</p>
+                        <p>Source: <a href="https://github.com/cozmo/jsQR" target="_blank" rel="noopener noreferrer">github.com/cozmo/jsQR</a></p>
+                        <p>License: Apache License, Version 2.0 — <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener noreferrer">official license text</a>.</p>
+                        <details class="about-license-disclosure">
+                            <summary>Apache License 2.0</summary>
+                            <pre class="about-license-text">Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
 
@@ -856,16 +856,16 @@ SOFTWARE.</pre>
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.</pre>
-            </details>
-          </div>
+                        </details>
+                    </div>
+                </section>
+            </div>
         </section>
-      </div>
-    </section>
-  </main>
+    </main>
 
-  <footer class="wallet-footer">
-    <p>&copy; 2026 Lauro Moraes. All rights reserved.</p>
-  </footer>
+    <footer class="wallet-footer">
+        <p>&copy; 2026 Lauro Moraes. All rights reserved.</p>
+    </footer>
 </div>
 
 <script type="module" src="./js/index.mjs"></script>

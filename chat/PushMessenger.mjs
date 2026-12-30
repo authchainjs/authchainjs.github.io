@@ -8,8 +8,18 @@
  */
 import { WalletStore } from '../wallet-store.mjs'
 import { AuthChainClient } from '../sdk/authchain.mjs'
-import { state, resolvePeerPublicKey } from './state.mjs'
-import { saveMessageToStorage } from './storage.mjs'
+import {
+    state,
+    resolvePeerPublicKey,
+    isConversationActivelyViewed,
+    unreadCountByPeer,
+    notifyHostUnreadCount
+} from './state.mjs'
+import {
+    saveMessageToStorage,
+    getPeerMessages,
+    recordMessageInCache
+} from './storage.mjs'
 import { generateVAPIDKeys, WebPush } from '../js/WebPush.mjs'
 import { base64UrlToBytes, bytesToBase64Url } from '../js/Base64.mjs'
 import PushScopes from '../js/PushScopes.mjs'
@@ -22,7 +32,7 @@ const MAX_TEXT_LENGTH = 1000
  * @return {boolean}
  */
 function isSessionUnlocked() {
-  return Boolean(state.keyBundle && state.keyBundle.privateKeyJwk)
+    return Boolean(state.keyBundle && state.keyBundle.privateKeyJwk)
 }
 
 /**
@@ -35,45 +45,53 @@ function isSessionUnlocked() {
  *   'retry' could not be resolved now (e.g. contact key unavailable): keep it in the inbox.
  */
 async function processInboxItem(item) {
-  const contactId = item.contactId
-  if (!WalletStore.isValidPeerKey(contactId)) return 'drop'
+    const contactId = item.contactId
+    if (!WalletStore.isValidPeerKey(contactId)) return 'drop'
 
-  const scopedMsgId = `in_${contactId}_${item.msgId}`
-  const existing = await WalletStore.messages.get(scopedMsgId)
-  if (existing) return 'done'
+    const scopedMsgId = `in_${contactId}_${item.msgId}`
+    const existing = await WalletStore.messages.get(scopedMsgId)
+    if (existing) return 'done'
 
-  const peerPublicKey = await resolvePeerPublicKey(contactId)
-  if (!peerPublicKey) return 'retry'
+    const peerPublicKey = await resolvePeerPublicKey(contactId)
+    if (!peerPublicKey) return 'retry'
 
-  let clear
-  try {
-    const plainText = await AuthChainClient.decryptE2EE({
-      myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
-      peerPublicKey,
-      envelope: item.envelope
-    })
-    clear = JSON.parse(plainText)
-  } catch (_) {
-    return 'drop'
-  }
-  if (!clear || typeof clear !== 'object' || clear.kind !== 'text') return 'drop'
+    let clear
+    try {
+        const plainText = await AuthChainClient.decryptE2EE({
+            myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
+            peerPublicKey,
+            envelope: item.envelope
+        })
+        clear = JSON.parse(plainText)
+    } catch (_) {
+        return 'drop'
+    }
+    if (!clear || typeof clear !== 'object' || clear.kind !== 'text') return 'drop'
 
-  await saveMessageToStorage({
-    msgId: scopedMsgId,
-    wireMsgId: item.msgId,
-    peerId: contactId,
-    direction: 'in',
-    kind: 'text',
-    text: WalletStore.cleanText(clear.text || '', MAX_TEXT_LENGTH),
-    replyTo: null,
-    forwarded: Boolean(clear.forwarded),
-    createdAt: Number.isFinite(item.createdAt) ? item.createdAt : Date.now(),
-    acked: true,
-    read: false,
-    viaPush: true,
-    ackPending: true
-  })
-  return 'done'
+    const isVisibleNow = isConversationActivelyViewed(contactId)
+    const inboundRecord = {
+        msgId: scopedMsgId,
+        wireMsgId: item.msgId,
+        peerId: contactId,
+        direction: 'in',
+        kind: 'text',
+        text: WalletStore.cleanText(clear.text || '', MAX_TEXT_LENGTH),
+        replyTo: null,
+        forwarded: Boolean(clear.forwarded),
+        createdAt: Number.isFinite(item.createdAt) ? item.createdAt : Date.now(),
+        acked: true,
+        read: isVisibleNow,
+        viaPush: true,
+        ackPending: true
+    }
+    await getPeerMessages(contactId).catch(() => {})
+    await saveMessageToStorage(inboundRecord)
+    recordMessageInCache(inboundRecord)
+    if (!isVisibleNow) {
+        unreadCountByPeer.set(contactId, (unreadCountByPeer.get(contactId) || 0) + 1)
+        notifyHostUnreadCount()
+    }
+    return 'done'
 }
 
 /**
@@ -82,27 +100,27 @@ async function processInboxItem(item) {
  * @return {Promise<number>} Number of messages moved to the history.
  */
 async function runDrain() {
-  if (!isSessionUnlocked()) return 0
-  const attempted = new Set()
-  let stored = 0
-  while (true) {
-    const batch = await WalletStore.pushInbox.listPending(100, attempted)
-    if (!batch.length) break
-    for (const item of batch) {
-      attempted.add(item.id)
-      let outcome = 'retry'
-      try {
-        outcome = await processInboxItem(item)
-      } catch (_) {
-        outcome = 'retry'
-      }
-      if (outcome === 'done' || outcome === 'drop') {
-        await WalletStore.pushInbox.remove([item.id])
-      }
-      if (outcome === 'done') stored++
+    if (!isSessionUnlocked()) return 0
+    const attempted = new Set()
+    let stored = 0
+    while (true) {
+        const batch = await WalletStore.pushInbox.listPending(100, attempted)
+        if (!batch.length) break
+        for (const item of batch) {
+            attempted.add(item.id)
+            let outcome = 'retry'
+            try {
+                outcome = await processInboxItem(item)
+            } catch (_) {
+                outcome = 'retry'
+            }
+            if (outcome === 'done' || outcome === 'drop') {
+                await WalletStore.pushInbox.remove([item.id])
+            }
+            if (outcome === 'done') stored++
+        }
     }
-  }
-  return stored
+    return stored
 }
 
 /**
@@ -111,10 +129,10 @@ async function runDrain() {
  * @return {Promise<number>} Number of messages moved to the history.
  */
 export async function drainPushInbox() {
-  if (typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function') {
-    return navigator.locks.request(INBOX_LOCK, runDrain)
-  }
-  return runDrain()
+    if (typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function') {
+        return navigator.locks.request(INBOX_LOCK, runDrain)
+    }
+    return runDrain()
 }
 
 
@@ -144,16 +162,16 @@ const LOCAL_SEAL_INFO = new TextEncoder().encode('authchain-push-local-v1')
  * @return {Promise<CryptoKey|null>} Null while the session is locked.
  */
 async function localSealKey() {
-  if (!isSessionUnlocked()) return null
-  const ikm = base64UrlToBytes(state.keyBundle.privateKeyJwk.d)
-  const base = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveKey'])
-  return crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: LOCAL_SEAL_INFO },
-    base,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt']
-  )
+    if (!isSessionUnlocked()) return null
+    const ikm = base64UrlToBytes(state.keyBundle.privateKeyJwk.d)
+    const base = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveKey'])
+    return crypto.subtle.deriveKey(
+        { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: LOCAL_SEAL_INFO },
+        base,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+    )
 }
 
 /**
@@ -163,11 +181,11 @@ async function localSealKey() {
  * @return {Promise<{iv: string, ciphertext: string}>}
  */
 async function sealLocal(plain) {
-  const key = await localSealKey()
-  if (!key) throw new Error('Session is locked.')
-  const iv = crypto.getRandomValues(new Uint8Array(12))
-  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plain)))
-  return { iv: bytesToBase64Url(iv), ciphertext: bytesToBase64Url(ciphertext) }
+    const key = await localSealKey()
+    if (!key) throw new Error('Session is locked.')
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plain)))
+    return { iv: bytesToBase64Url(iv), ciphertext: bytesToBase64Url(ciphertext) }
 }
 
 /**
@@ -177,14 +195,14 @@ async function sealLocal(plain) {
  * @return {Promise<string>}
  */
 async function openLocal(sealed) {
-  const key = await localSealKey()
-  if (!key) throw new Error('Session is locked.')
-  const plain = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: base64UrlToBytes(sealed.iv) },
-    key,
-    base64UrlToBytes(sealed.ciphertext)
-  )
-  return new TextDecoder().decode(plain)
+    const key = await localSealKey()
+    if (!key) throw new Error('Session is locked.')
+    const plain = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: base64UrlToBytes(sealed.iv) },
+        key,
+        base64UrlToBytes(sealed.ciphertext)
+    )
+    return new TextDecoder().decode(plain)
 }
 
 /**
@@ -194,8 +212,8 @@ async function openLocal(sealed) {
  * @return {object|null}
  */
 function findContact(contactId) {
-  const contacts = (state.wallet && state.wallet.contacts) || []
-  return contacts.find(contact => contact.id === contactId) || null
+    const contacts = (state.wallet && state.wallet.contacts) || []
+    return contacts.find(contact => contact.id === contactId) || null
 }
 
 /**
@@ -203,8 +221,8 @@ function findContact(contactId) {
  * @private
  */
 async function loadRecord(contactId) {
-  const existing = await WalletStore.pushScope.get(contactId)
-  return existing || { id: `push:${contactId}`, _type: 'push_scope', contactId, blocked: false, ownScope: null, peerScope: null }
+    const existing = await WalletStore.pushScope.get(contactId)
+    return existing || { id: `push:${contactId}`, _type: 'push_scope', contactId, blocked: false, ownScope: null, peerScope: null }
 }
 
 /**
@@ -215,19 +233,19 @@ async function loadRecord(contactId) {
  * @return {Promise<object>} The updated record.
  */
 async function ensureOwnScope(contactId, record) {
-  if (record.ownScope) return record
-  const keys = await generateVAPIDKeys()
-  await PushScopes.registerScope(contactId)
-  const subscription = await PushScopes.subscribeScope(contactId, keys.publicKey)
-  return {
-    ...record,
-    ownScope: {
-      sent: false,
-      publicKey: keys.publicKey,
-      privateSealed: await sealLocal(keys.privateKey),
-      subscription: subscription.toJSON()
+    if (record.ownScope) return record
+    const keys = await generateVAPIDKeys()
+    await PushScopes.registerScope(contactId)
+    const subscription = await PushScopes.subscribeScope(contactId, keys.publicKey)
+    return {
+        ...record,
+        ownScope: {
+            sent: false,
+            publicKey: keys.publicKey,
+            privateSealed: await sealLocal(keys.privateKey),
+            subscription: subscription.toJSON()
+        }
     }
-  }
 }
 
 /**
@@ -237,17 +255,17 @@ async function ensureOwnScope(contactId, record) {
  * @return {Promise<object|null>} The record, or null when nothing can be configured now.
  */
 export async function ensurePushSetup(contactId) {
-  if (!WalletStore.isValidPeerKey(contactId)) return null
-  if (!isSessionUnlocked() || !PushScopes.isSupported()) return null
-  const contact = findContact(contactId)
-  if (!contact || contact.status !== 'accepted') return null
+    if (!WalletStore.isValidPeerKey(contactId)) return null
+    if (!isSessionUnlocked() || !PushScopes.isSupported()) return null
+    const contact = findContact(contactId)
+    if (!contact || contact.status !== 'accepted') return null
 
-  let record = await loadRecord(contactId)
-  record.displayName = (contact.nickname || '').trim() || `Contact ${contactId.slice(0, 6)}`
-  record.blocked = contact.status === 'blocked'
-  record = await ensureOwnScope(contactId, record)
-  await WalletStore.pushScope.put(record)
-  return record
+    let record = await loadRecord(contactId)
+    record.displayName = (contact.nickname || '').trim() || `Contact ${contactId.slice(0, 6)}`
+    record.blocked = false
+    record = await ensureOwnScope(contactId, record)
+    await WalletStore.pushScope.put(record)
+    return record
 }
 
 /**
@@ -256,24 +274,24 @@ export async function ensurePushSetup(contactId) {
  * @return {Promise<boolean>} True when the setup message was sent.
  */
 export async function sendPushSetup(contactId) {
-  const record = await ensurePushSetup(contactId)
-  if (!record || !record.ownScope || record.ownScope.sent) return false
-  const privateKey = await openLocal(record.ownScope.privateSealed)
-  const envelope = await AuthChainClient.encryptE2EE({
-    myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
-    mySigningKey: state.keyBundle.signingKey,
-    peerPublicKey: await resolvePeerPublicKey(contactId),
-    data: {
-      kind: 'push-setup',
-      endpoint: record.ownScope.subscription.endpoint,
-      keys: record.ownScope.subscription.keys,
-      vapidPublicKey: record.ownScope.publicKey,
-      vapidPrivateKey: privateKey,
-      subject: PUSH_SUBJECT
-    }
-  })
-  state.client.sendData(contactId, { type: 'push-setup', envelope })
-  return true
+    const record = await ensurePushSetup(contactId)
+    if (!record || !record.ownScope || record.ownScope.sent) return false
+    const privateKey = await openLocal(record.ownScope.privateSealed)
+    const envelope = await AuthChainClient.encryptE2EE({
+        myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
+        mySigningKey: state.keyBundle.signingKey,
+        peerPublicKey: await resolvePeerPublicKey(contactId),
+        data: {
+            kind: 'push-setup',
+            endpoint: record.ownScope.subscription.endpoint,
+            keys: record.ownScope.subscription.keys,
+            vapidPublicKey: record.ownScope.publicKey,
+            vapidPrivateKey: privateKey,
+            subject: PUSH_SUBJECT
+        }
+    })
+    state.client.sendData(contactId, { type: 'push-setup', envelope })
+    return true
 }
 
 /**
@@ -281,34 +299,34 @@ export async function sendPushSetup(contactId) {
  * @private
  */
 async function receivePushSetup(contactId, envelope) {
-  const peerPublicKey = await resolvePeerPublicKey(contactId)
-  const clear = JSON.parse(await AuthChainClient.decryptE2EE({
-    myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
-    peerPublicKey,
-    envelope
-  }))
-  if (!clear || typeof clear.endpoint !== 'string' || !clear.endpoint.startsWith('https://')) return false
-  if (typeof clear.vapidPublicKey !== 'string' || typeof clear.vapidPrivateKey !== 'string') return false
-  if (!clear.keys || typeof clear.keys.p256dh !== 'string' || typeof clear.keys.auth !== 'string') return false
+    const peerPublicKey = await resolvePeerPublicKey(contactId)
+    const clear = JSON.parse(await AuthChainClient.decryptE2EE({
+        myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
+        peerPublicKey,
+        envelope
+    }))
+    if (!clear || typeof clear.endpoint !== 'string' || !clear.endpoint.startsWith('https://')) return false
+    if (typeof clear.vapidPublicKey !== 'string' || typeof clear.vapidPrivateKey !== 'string') return false
+    if (!clear.keys || typeof clear.keys.p256dh !== 'string' || typeof clear.keys.auth !== 'string') return false
 
-  const record = await loadRecord(contactId)
-  record.peerScope = {
-    endpoint: clear.endpoint,
-    keys: { p256dh: clear.keys.p256dh, auth: clear.keys.auth },
-    vapidPublicKey: clear.vapidPublicKey,
-    vapidPrivateSealed: await sealLocal(clear.vapidPrivateKey),
-    subject: typeof clear.subject === 'string' ? clear.subject : PUSH_SUBJECT
-  }
-  await WalletStore.pushScope.put(record)
+    const record = await loadRecord(contactId)
+    record.peerScope = {
+        endpoint: clear.endpoint,
+        keys: { p256dh: clear.keys.p256dh, auth: clear.keys.auth },
+        vapidPublicKey: clear.vapidPublicKey,
+        vapidPrivateSealed: await sealLocal(clear.vapidPrivateKey),
+        subject: typeof clear.subject === 'string' ? clear.subject : PUSH_SUBJECT
+    }
+    await WalletStore.pushScope.put(record)
 
-  const ack = await AuthChainClient.encryptE2EE({
-    myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
-    mySigningKey: state.keyBundle.signingKey,
-    peerPublicKey,
-    data: { kind: 'push-setup-ack' }
-  })
-  state.client.sendData(contactId, { type: 'push-setup-ack', envelope: ack })
-  return true
+    const ack = await AuthChainClient.encryptE2EE({
+        myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
+        mySigningKey: state.keyBundle.signingKey,
+        peerPublicKey,
+        data: { kind: 'push-setup-ack' }
+    })
+    state.client.sendData(contactId, { type: 'push-setup-ack', envelope: ack })
+    return true
 }
 
 /**
@@ -316,18 +334,18 @@ async function receivePushSetup(contactId, envelope) {
  * @private
  */
 async function receivePushSetupAck(contactId, envelope) {
-  const peerPublicKey = await resolvePeerPublicKey(contactId)
-  const clear = JSON.parse(await AuthChainClient.decryptE2EE({
-    myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
-    peerPublicKey,
-    envelope
-  }))
-  if (!clear || clear.kind !== 'push-setup-ack') return false
-  const record = await loadRecord(contactId)
-  if (!record.ownScope) return false
-  record.ownScope = { ...record.ownScope, sent: true }
-  await WalletStore.pushScope.put(record)
-  return true
+    const peerPublicKey = await resolvePeerPublicKey(contactId)
+    const clear = JSON.parse(await AuthChainClient.decryptE2EE({
+        myPrivateKeyJwk: state.keyBundle.privateKeyJwk,
+        peerPublicKey,
+        envelope
+    }))
+    if (!clear || clear.kind !== 'push-setup-ack') return false
+    const record = await loadRecord(contactId)
+    if (!record.ownScope) return false
+    record.ownScope = { ...record.ownScope, sent: true }
+    await WalletStore.pushScope.put(record)
+    return true
 }
 
 /**
@@ -338,14 +356,14 @@ async function receivePushSetupAck(contactId, envelope) {
  * @return {Promise<boolean>}
  */
 export async function handlePushSetupMessage(contactId, msg) {
-  if (!msg || !msg.envelope || !isSessionUnlocked()) return false
-  try {
-    if (msg.type === 'push-setup') return await receivePushSetup(contactId, msg.envelope)
-    if (msg.type === 'push-setup-ack') return await receivePushSetupAck(contactId, msg.envelope)
-  } catch (_) {
+    if (!msg || !msg.envelope || !isSessionUnlocked()) return false
+    try {
+        if (msg.type === 'push-setup') return await receivePushSetup(contactId, msg.envelope)
+        if (msg.type === 'push-setup-ack') return await receivePushSetupAck(contactId, msg.envelope)
+    } catch (_) {
+        return false
+    }
     return false
-  }
-  return false
 }
 
 /**
@@ -354,7 +372,7 @@ export async function handlePushSetupMessage(contactId, msg) {
  * @return {boolean}
  */
 export function isPushReady(record) {
-  return Boolean(record && record.peerScope && record.peerScope.endpoint && !record.peerScope.invalid)
+    return Boolean(record && record.peerScope && record.peerScope.endpoint && !record.peerScope.invalid)
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -366,8 +384,8 @@ let pushClient = null
 
 /** One WebPush client for the app, bound to the proxy. */
 function getPushClient() {
-  if (!pushClient) pushClient = new WebPush(PUSH_PROXY_URL)
-  return pushClient
+    if (!pushClient) pushClient = new WebPush(PUSH_PROXY_URL)
+    return pushClient
 }
 
 /**
@@ -378,39 +396,39 @@ function getPushClient() {
  * @return {Promise<{sent: boolean, reason: string, status?: number}>}
  */
 export async function sendPushForMessage(peerId, message) {
-  if (message.kind !== 'text' || typeof message.text !== 'string') return { sent: false, reason: 'not-text' }
-  if (message.text.length > MAX_PUSH_TEXT_LENGTH) return { sent: false, reason: 'text-too-long' }
-  if (!isSessionUnlocked()) return { sent: false, reason: 'session-locked' }
+    if (message.kind !== 'text' || typeof message.text !== 'string') return { sent: false, reason: 'not-text' }
+    if (message.text.length > MAX_PUSH_TEXT_LENGTH) return { sent: false, reason: 'text-too-long' }
+    if (!isSessionUnlocked()) return { sent: false, reason: 'session-locked' }
 
-  const record = await WalletStore.pushScope.get(peerId)
-  if (!isPushReady(record)) return { sent: false, reason: 'not-ready' }
+    const record = await WalletStore.pushScope.get(peerId)
+    if (!isPushReady(record)) return { sent: false, reason: 'not-ready' }
 
-  const body = JSON.stringify({ v: 1, msgId: message.msgId, createdAt: message.createdAt, envelope: message.envelope })
-  if (body.length > MAX_PUSH_BODY_CHARS) return { sent: false, reason: 'body-too-large' }
+    const body = JSON.stringify({ v: 1, msgId: message.msgId, createdAt: message.createdAt, envelope: message.envelope })
+    if (body.length > MAX_PUSH_BODY_CHARS) return { sent: false, reason: 'body-too-large' }
 
-  const privateKey = await openLocal(record.peerScope.vapidPrivateSealed)
-  try {
-    const response = await getPushClient().sendNotification(
-      { endpoint: record.peerScope.endpoint, keys: record.peerScope.keys },
-      body,
-      {
-        vapidDetails: {
-          subject: record.peerScope.subject || PUSH_SUBJECT,
-          publicKey: record.peerScope.vapidPublicKey,
-          privateKey
+    try {
+        const privateKey = await openLocal(record.peerScope.vapidPrivateSealed)
+        const response = await getPushClient().sendNotification(
+            { endpoint: record.peerScope.endpoint, keys: record.peerScope.keys },
+            body,
+            {
+                vapidDetails: {
+                    subject: record.peerScope.subject || PUSH_SUBJECT,
+                    publicKey: record.peerScope.vapidPublicKey,
+                    privateKey
+                }
+            }
+        )
+        return { sent: true, reason: 'accepted', status: response.statusCode }
+    } catch (error) {
+        const status = error && error.statusCode ? error.statusCode : 0
+        if (status === 404 || status === 410) {
+            // The contact's scope is gone: stop trying until a new setup arrives. The message stays in the outbox.
+            await WalletStore.pushScope.put({ ...record, peerScope: { ...record.peerScope, invalid: true } })
+            return { sent: false, reason: 'scope-gone', status }
         }
-      }
-    )
-    return { sent: true, reason: 'accepted', status: response.statusCode }
-  } catch (error) {
-    const status = error && error.statusCode ? error.statusCode : 0
-    if (status === 404 || status === 410) {
-      // The contact's scope is gone: stop trying until a new setup arrives. The message stays in the outbox.
-      await WalletStore.pushScope.put({ ...record, peerScope: { ...record.peerScope, invalid: true } })
-      return { sent: false, reason: 'scope-gone', status }
+        return { sent: false, reason: 'failed', status }
     }
-    return { sent: false, reason: 'failed', status }
-  }
 }
 
 /**
@@ -419,7 +437,7 @@ export async function sendPushForMessage(peerId, message) {
  * @return {Promise<void>}
  */
 export async function markPushSent(msgRecord) {
-  await saveMessageToStorage({ ...msgRecord, pushSent: true })
+    await saveMessageToStorage({ ...msgRecord, pushSent: true })
 }
 
 
@@ -434,34 +452,34 @@ export async function markPushSent(msgRecord) {
  * @return {Promise<void>}
  */
 export async function updateComposerPushHint(kind = 'text') {
-  const hint = document.getElementById('pushComposerHint')
-  const input = document.getElementById('msgInput')
-  if (!hint || !input) return
-  const peerId = state.activePeerId
-  const isSelf = Boolean(peerId && state.wallet && state.wallet.identity && state.wallet.identity.id === peerId)
-  const isOnline = Boolean(state.client && peerId && state.client.isPeerOpen(peerId))
-  const contact = peerId ? findContact(peerId) : null
-  const hidden = !peerId || isSelf || isOnline || !contact || contact.status !== 'accepted'
-  if (hidden) {
-    hint.classList.add('hidden')
-    input.removeAttribute('maxlength')
-    return
-  }
-  if (kind !== 'text') {
-    input.removeAttribute('maxlength')
-    hint.textContent = 'Offline · file pending until they are online'
+    const hint = document.getElementById('pushComposerHint')
+    const input = document.getElementById('msgInput')
+    if (!hint || !input) return
+    const peerId = state.activePeerId
+    const isSelf = Boolean(peerId && state.wallet && state.wallet.identity && state.wallet.identity.id === peerId)
+    const isOnline = Boolean(state.client && peerId && state.client.isPeerOpen(peerId))
+    const contact = peerId ? findContact(peerId) : null
+    const hidden = !peerId || isSelf || isOnline || !contact || contact.status !== 'accepted'
+    if (hidden) {
+        hint.classList.add('hidden')
+        input.removeAttribute('maxlength')
+        return
+    }
+    if (kind !== 'text') {
+        input.removeAttribute('maxlength')
+        hint.textContent = 'Offline · file pending until they are online'
+        hint.classList.remove('hidden')
+        return
+    }
+    const record = await WalletStore.pushScope.get(peerId)
+    if (isPushReady(record)) {
+        input.maxLength = MAX_PUSH_TEXT_LENGTH
+        hint.textContent = `Offline · sent as notification · ${input.value.length}/${MAX_PUSH_TEXT_LENGTH}`
+    } else {
+        input.removeAttribute('maxlength')
+        hint.textContent = 'Offline · pending until they are online'
+    }
     hint.classList.remove('hidden')
-    return
-  }
-  const record = await WalletStore.pushScope.get(peerId)
-  if (isPushReady(record)) {
-    input.maxLength = MAX_PUSH_TEXT_LENGTH
-    hint.textContent = `Offline · sent as notification · ${input.value.length}/${MAX_PUSH_TEXT_LENGTH}`
-  } else {
-    input.removeAttribute('maxlength')
-    hint.textContent = 'Offline · pending until they are online'
-  }
-  hint.classList.remove('hidden')
 }
 
 /**
@@ -469,10 +487,10 @@ export async function updateComposerPushHint(kind = 'text') {
  * Call once when the chat page starts.
  */
 export function wirePushComposerHint() {
-  const input = document.getElementById('msgInput')
-  const sendButton = document.getElementById('btnSendText')
-  if (input) input.addEventListener('input', () => { updateComposerPushHint('text') })
-  if (sendButton) sendButton.addEventListener('click', () => { setTimeout(() => { updateComposerPushHint('text') }, 0) })
+    const input = document.getElementById('msgInput')
+    const sendButton = document.getElementById('btnSendText')
+    if (input) input.addEventListener('input', () => { updateComposerPushHint('text') })
+    if (sendButton) sendButton.addEventListener('click', () => { setTimeout(() => { updateComposerPushHint('text') }, 0) })
 }
 
 
@@ -489,21 +507,21 @@ export function wirePushComposerHint() {
  * @return {Promise<void>}
  */
 export async function setPushBlocked(contactId, blocked) {
-  if (!WalletStore.isValidPeerKey(contactId)) return
-  const record = await WalletStore.pushScope.get(contactId)
-  if (!record) return
-  if (blocked) {
-    await PushScopes.cancelSubscription(contactId).catch(() => {})
-    record.blocked = true
-  } else {
-    record.blocked = false
-    if (record.ownScope) {
-      await PushScopes.registerScope(contactId)
-      const subscription = await PushScopes.subscribeScope(contactId, record.ownScope.publicKey)
-      record.ownScope = { ...record.ownScope, subscription: subscription.toJSON(), sent: false }
+    if (!WalletStore.isValidPeerKey(contactId)) return
+    const record = await WalletStore.pushScope.get(contactId)
+    if (!record) return
+    if (blocked) {
+        await PushScopes.cancelSubscription(contactId).catch(() => {})
+        record.blocked = true
+    } else {
+        record.blocked = false
+        if (record.ownScope) {
+            await PushScopes.registerScope(contactId)
+            const subscription = await PushScopes.subscribeScope(contactId, record.ownScope.publicKey)
+            record.ownScope = { ...record.ownScope, subscription: subscription.toJSON(), sent: false }
+        }
     }
-  }
-  await WalletStore.pushScope.put(record)
+    await WalletStore.pushScope.put(record)
 }
 
 /**
@@ -512,10 +530,10 @@ export async function setPushBlocked(contactId, blocked) {
  * @return {Promise<void>}
  */
 export async function removePushForContact(contactId) {
-  if (!WalletStore.isValidPeerKey(contactId)) return
-  await PushScopes.removeScope(contactId).catch(() => {})
-  await WalletStore.pushInbox.removeForContact(contactId).catch(() => {})
-  await WalletStore.pushScope.remove(contactId).catch(() => {})
+    if (!WalletStore.isValidPeerKey(contactId)) return
+    await PushScopes.removeScope(contactId).catch(() => {})
+    await WalletStore.pushInbox.removeForContact(contactId).catch(() => {})
+    await WalletStore.pushScope.remove(contactId).catch(() => {})
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -530,18 +548,18 @@ export async function removePushForContact(contactId) {
  * @return {Promise<number>} Number of acknowledgements sent.
  */
 export async function sendPendingPushAcks(peerId) {
-  if (!state.client || !state.client.isPeerOpen(peerId)) return 0
-  const headers = await WalletStore.messages.listHeadersByPeer(peerId)
-  let sent = 0
-  for (const header of headers) {
-    if (header.direction !== 'in' || header.ackPending !== true) continue
-    const full = await WalletStore.messages.get(header.msgId)
-    if (!full || full.ackPending !== true || !full.wireMsgId) continue
-    state.client.sendData(peerId, { type: 'ack', msgId: full.wireMsgId })
-    await saveMessageToStorage({ ...full, ackPending: false })
-    sent++
-  }
-  return sent
+    if (!state.client || !state.client.isPeerOpen(peerId)) return 0
+    const headers = await WalletStore.messages.listHeadersByPeer(peerId)
+    let sent = 0
+    for (const header of headers) {
+        if (header.direction !== 'in' || header.ackPending !== true) continue
+        const full = await WalletStore.messages.get(header.msgId)
+        if (!full || full.ackPending !== true || !full.wireMsgId) continue
+        state.client.sendData(peerId, { type: 'ack', msgId: full.wireMsgId })
+        await saveMessageToStorage({ ...full, ackPending: false })
+        sent++
+    }
+    return sent
 }
 
 /**
@@ -550,12 +568,12 @@ export async function sendPendingPushAcks(peerId) {
  * @return {Promise<number>} Number of messages moved from the inbox.
  */
 export async function pushBootstrap() {
-  if (!isSessionUnlocked()) return 0
-  const contacts = (state.wallet && state.wallet.contacts) || []
-  for (const contact of contacts) {
-    if (contact.status === 'accepted') await ensurePushSetup(contact.id).catch(() => {})
-  }
-  return drainPushInbox().catch(() => 0)
+    if (!isSessionUnlocked()) return 0
+    const contacts = (state.wallet && state.wallet.contacts) || []
+    for (const contact of contacts) {
+        if (contact.status === 'accepted') await ensurePushSetup(contact.id).catch(() => {})
+    }
+    return drainPushInbox().catch(() => 0)
 }
 
 const PushMessenger = { drainPushInbox, ensurePushSetup, sendPushSetup, handlePushSetupMessage, isPushReady, sendPushForMessage, markPushSent, updateComposerPushHint, wirePushComposerHint, setPushBlocked, removePushForContact, sendPendingPushAcks, pushBootstrap }

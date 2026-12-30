@@ -31,9 +31,9 @@ self.addEventListener('activate', event => event.waitUntil(self.clients.claim())
  * @return {string|null} The contact ID, or null when the scope is not a valid contact scope.
  */
 function contactIdFromScope() {
-  const match = /\/push\/([^/]+)\/$/.exec(new URL(self.registration.scope).pathname)
-  if (!match || !PEER_KEY_RE.test(match[1])) return null
-  return match[1]
+    const match = /\/push\/([^/]+)\/$/.exec(new URL(self.registration.scope).pathname)
+    if (!match || !PEER_KEY_RE.test(match[1])) return null
+    return match[1]
 }
 
 /**
@@ -42,8 +42,8 @@ function contactIdFromScope() {
  * @return {Promise<boolean>}
  */
 async function messengerDbExists() {
-  const handler = MISH(DB_NAME, DB_VERSION)
-  return handler.exists()
+    const handler = MISH(DB_NAME, DB_VERSION)
+    return handler.exists()
 }
 
 /**
@@ -51,14 +51,14 @@ async function messengerDbExists() {
  * @return {Promise<object>}
  */
 function getSessionDb() {
-  if (sessionDb && sessionDb.opened) return Promise.resolve(sessionDb)
-  if (!sessionDbPromise) {
-    const handler = MISH(DB_NAME, DB_VERSION)
-    sessionDbPromise = handler.open([{ tbn: 'session', keyPath: 'id' }])
-      .then(connection => { sessionDb = connection; return connection })
-      .finally(() => { sessionDbPromise = null })
-  }
-  return sessionDbPromise
+    if (sessionDb && sessionDb.opened) return Promise.resolve(sessionDb)
+    if (!sessionDbPromise) {
+        const handler = MISH(DB_NAME, DB_VERSION)
+        sessionDbPromise = handler.open([{ tbn: 'session', keyPath: 'id' }])
+            .then(connection => { sessionDb = connection; return connection })
+            .finally(() => { sessionDbPromise = null })
+    }
+    return sessionDbPromise
 }
 
 /**
@@ -68,14 +68,14 @@ function getSessionDb() {
  * @return {{msgId: string, createdAt: number, envelope: object}|null}
  */
 function parseEnvelope(text) {
-  if (typeof text !== 'string' || text.length > MAX_ENVELOPE_CHARS) return null
-  let body
-  try { body = JSON.parse(text) } catch (_) { return null }
-  if (!body || typeof body !== 'object' || body.v !== 1) return null
-  if (typeof body.msgId !== 'string' || !MSG_ID_RE.test(body.msgId)) return null
-  if (!body.envelope || typeof body.envelope !== 'object' || Array.isArray(body.envelope)) return null
-  const createdAt = Number.isFinite(body.createdAt) ? body.createdAt : Date.now()
-  return { msgId: body.msgId, createdAt, envelope: body.envelope }
+    if (typeof text !== 'string' || text.length > MAX_ENVELOPE_CHARS) return null
+    let body
+    try { body = JSON.parse(text) } catch (_) { return null }
+    if (!body || typeof body !== 'object' || body.v !== 1) return null
+    if (typeof body.msgId !== 'string' || !MSG_ID_RE.test(body.msgId)) return null
+    if (!body.envelope || typeof body.envelope !== 'object' || Array.isArray(body.envelope)) return null
+    const createdAt = Number.isFinite(body.createdAt) ? body.createdAt : Date.now()
+    return { msgId: body.msgId, createdAt, envelope: body.envelope }
 }
 
 /**
@@ -84,9 +84,9 @@ function parseEnvelope(text) {
  * @return {Promise<object|null>}
  */
 async function readPushRecord(contactId) {
-  const db = await getSessionDb()
-  const record = await db.read({ tbn: 'session', method: 'one', tbk: `push:${contactId}` })
-  return record || null
+    const db = await getSessionDb()
+    const record = await db.read({ tbn: 'session', method: 'one', tbk: `push:${contactId}` })
+    return record || null
 }
 
 /**
@@ -96,17 +96,17 @@ async function readPushRecord(contactId) {
  * @return {Promise<void>}
  */
 async function writeInboxEntry(contactId, envelope) {
-  const db = await getSessionDb()
-  const record = {
-    id: `inbox:${envelope.msgId}`,
-    _type: 'push_inbox',
-    contactId,
-    msgId: envelope.msgId,
-    createdAt: envelope.createdAt,
-    receivedAt: Date.now(),
-    envelope: envelope.envelope
-  }
-  await db.update([{ tbn: 'session', tbk: record.id, tbv: record }], 'put')
+    const db = await getSessionDb()
+    const record = {
+        id: `inbox:${envelope.msgId}`,
+        _type: 'push_inbox',
+        contactId,
+        msgId: envelope.msgId,
+        createdAt: envelope.createdAt,
+        receivedAt: Date.now(),
+        envelope: envelope.envelope
+    }
+    await db.update([{ tbn: 'session', tbk: record.id, tbv: record }], 'put')
 }
 
 /**
@@ -115,8 +115,8 @@ async function writeInboxEntry(contactId, envelope) {
  * @return {Promise<void>}
  */
 async function notifyOpenClients(contactId) {
-  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-  for (const client of windows) client.postMessage({ type: 'push-inbox-updated', contactId })
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    for (const client of windows) client.postMessage({ type: 'push-inbox-updated', contactId })
 }
 
 /**
@@ -125,9 +125,9 @@ async function notifyOpenClients(contactId) {
  * @return {Promise<void>}
  */
 async function showSilentPlaceholder() {
-  await self.registration.showNotification('', { silent: true, tag: 'authchain-silent', renotify: false })
-  const placeholders = await self.registration.getNotifications({ tag: 'authchain-silent' })
-  placeholders.forEach(notification => notification.close())
+    await self.registration.showNotification('', { silent: true, tag: 'authchain-silent', renotify: false })
+    const placeholders = await self.registration.getNotifications({ tag: 'authchain-silent' })
+    placeholders.forEach(notification => notification.close())
 }
 
 /**
@@ -139,14 +139,14 @@ async function showSilentPlaceholder() {
  * @return {Promise<void>}
  */
 function showMessageNotification(contactId, title, msgId) {
-  return self.registration.showNotification(title, {
-    body: GENERIC_BODY,
-    icon: GENERIC_ICON,
-    badge: GENERIC_BADGE,
-    tag: `contact:${contactId}`,
-    renotify: false,
-    data: { msgId, contactId }
-  })
+    return self.registration.showNotification(title, {
+        body: GENERIC_BODY,
+        icon: GENERIC_ICON,
+        badge: GENERIC_BADGE,
+        tag: `contact:${contactId}`,
+        renotify: false,
+        data: { msgId, contactId }
+    })
 }
 
 /**
@@ -156,45 +156,45 @@ function showMessageNotification(contactId, title, msgId) {
  * @return {Promise<void>}
  */
 async function handlePush(event) {
-  const contactId = contactIdFromScope()
-  if (!contactId) {
-    await showMessageNotification('', GENERIC_BODY, '')
-    return
-  }
+    const contactId = contactIdFromScope()
+    if (!contactId) {
+        await showMessageNotification('', GENERIC_BODY, '')
+        return
+    }
 
-  let envelope = null
-  try {
-    envelope = event.data ? parseEnvelope(await event.data.text()) : null
-  } catch (_) {
-    envelope = null
-  }
+    let envelope = null
+    try {
+        envelope = event.data ? parseEnvelope(await event.data.text()) : null
+    } catch (_) {
+        envelope = null
+    }
 
-  let record = null
-  let canStore = false
-  try {
-    canStore = await messengerDbExists()
-    if (canStore) record = await readPushRecord(contactId)
-  } catch (_) {
-    canStore = false
-  }
+    let record = null
+    let canStore = false
+    try {
+        canStore = await messengerDbExists()
+        if (canStore) record = await readPushRecord(contactId)
+    } catch (_) {
+        canStore = false
+    }
 
-  if (record && record.blocked === true) {
-    await showSilentPlaceholder()
-    return
-  }
+    if (record && record.blocked === true) {
+        await showSilentPlaceholder()
+        return
+    }
 
-  if (!envelope || !canStore) {
-    await showMessageNotification(contactId, displayNameOf(record, contactId), envelope ? envelope.msgId : '')
-    return
-  }
+    if (!envelope || !canStore) {
+        await showMessageNotification(contactId, displayNameOf(record, contactId), envelope ? envelope.msgId : '')
+        return
+    }
 
-  try {
-    await writeInboxEntry(contactId, envelope)
-  } catch (_) {
-    // The notification is still shown; the message stays on the sender's outbox until it is acknowledged.
-  }
-  await showMessageNotification(contactId, displayNameOf(record, contactId), envelope.msgId)
-  await notifyOpenClients(contactId)
+    try {
+        await writeInboxEntry(contactId, envelope)
+    } catch (_) {
+        // The notification is still shown; the message stays on the sender's outbox until it is acknowledged.
+    }
+    await showMessageNotification(contactId, displayNameOf(record, contactId), envelope.msgId)
+    await notifyOpenClients(contactId)
 }
 
 /**
@@ -204,19 +204,19 @@ async function handlePush(event) {
  * @return {string}
  */
 function displayNameOf(record, contactId) {
-  if (record && typeof record.displayName === 'string' && record.displayName.trim()) {
-    return record.displayName.trim().slice(0, 80)
-  }
-  return `Contact ${contactId.slice(0, 6)}`
+    if (record && typeof record.displayName === 'string' && record.displayName.trim()) {
+        return record.displayName.trim().slice(0, 80)
+    }
+    return `Contact ${contactId.slice(0, 6)}`
 }
 
 self.addEventListener('push', event => {
-  event.waitUntil(handlePush(event))
+    event.waitUntil(handlePush(event))
 })
 
 /** The browser replaced this subscription. Subscribe again with the same VAPID key and keep the scope. */
 self.addEventListener('pushsubscriptionchange', event => {
-  event.waitUntil(handleSubscriptionChange())
+    event.waitUntil(handleSubscriptionChange())
 })
 
 /**
@@ -225,17 +225,17 @@ self.addEventListener('pushsubscriptionchange', event => {
  * @return {Promise<void>}
  */
 async function handleSubscriptionChange() {
-  const contactId = contactIdFromScope()
-  if (!contactId || !(await messengerDbExists())) return
-  const record = await readPushRecord(contactId)
-  if (!record || !record.ownScope || record.blocked === true) return
-  const subscription = await self.registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: base64UrlToBytes(record.ownScope.publicKey)
-  })
-  const db = await getSessionDb()
-  const updated = { ...record, ownScope: { ...record.ownScope, subscription: subscription.toJSON(), sent: false } }
-  await db.update([{ tbn: 'session', tbk: updated.id, tbv: updated }], 'put')
+    const contactId = contactIdFromScope()
+    if (!contactId || !(await messengerDbExists())) return
+    const record = await readPushRecord(contactId)
+    if (!record || !record.ownScope || record.blocked === true) return
+    const subscription = await self.registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: base64UrlToBytes(record.ownScope.publicKey)
+    })
+    const db = await getSessionDb()
+    const updated = { ...record, ownScope: { ...record.ownScope, subscription: subscription.toJSON(), sent: false } }
+    await db.update([{ tbn: 'session', tbk: updated.id, tbv: updated }], 'put')
 }
 
 /**
@@ -244,28 +244,28 @@ async function handleSubscriptionChange() {
  * @return {Uint8Array}
  */
 function base64UrlToBytes(value) {
-  const base64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
-  const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-  return bytes
+    const base64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
+    const binary = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+    return bytes
 }
 
 self.addEventListener('notificationclick', event => {
-  event.notification.close()
-  const { contactId } = event.notification.data || {}
-  const target = new URL('chat.html', self.registration.scope.replace(/push\/[^/]+\/$/, ''))
-  if (PEER_KEY_RE.test(contactId || '')) target.searchParams.set('to', contactId)
-  event.waitUntil((async () => {
-    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    const existing = windows.find(client => client.url.startsWith(target.origin + target.pathname))
-    if (existing) {
-      await existing.focus()
-      existing.postMessage({ type: 'push-open-contact', contactId: contactId || '' })
-      return
-    }
-    await self.clients.openWindow(target.href)
-  })())
+    event.notification.close()
+    const { contactId } = event.notification.data || {}
+    const target = new URL('chat.html', self.registration.scope.replace(/push\/[^/]+\/$/, ''))
+    if (PEER_KEY_RE.test(contactId || '')) target.searchParams.set('to', contactId)
+    event.waitUntil((async () => {
+        const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+        const existing = windows.find(client => client.url.startsWith(target.origin + target.pathname))
+        if (existing) {
+            await existing.focus()
+            existing.postMessage({ type: 'push-open-contact', contactId: contactId || '' })
+            return
+        }
+        await self.clients.openWindow(target.href)
+    })())
 })
 
 export { SW_VERSION }

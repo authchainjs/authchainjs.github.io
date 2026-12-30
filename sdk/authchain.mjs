@@ -763,6 +763,16 @@ const promise = (async () => {
             }
         }
 
+        /**
+         * Verify an ECDSA signature and decrypt a binary E2EE envelope using the conversation AES-GCM key.
+         * @param {object} options - Binary decryption options.
+         * @param {object} options.myPrivateKeyJwk - Local ECDH P-256 private JWK.
+         * @param {object} options.peerPublicKey - Sender's public P-256 coordinates.
+         * @param {Uint8Array|string} options.iv - AES-GCM initialization vector bytes or Base64URL string.
+         * @param {Uint8Array|ArrayBuffer} options.cipherBytes - Encrypted binary payload.
+         * @param {string} options.signature - Base64URL ECDSA signature over `iv || cipherBytes`.
+         * @returns {Promise<Uint8Array>} Decrypted binary payload.
+         */
         static async decryptE2EEBinary({ myPrivateKeyJwk, peerPublicKey, iv, cipherBytes, signature }) {
             if (!iv || !cipherBytes || !signature) {
                 throw new Error('Incomplete binary E2EE envelope.')
@@ -2438,6 +2448,11 @@ _pruneIncomingChunks(remoteId = null) {
             unreadListeners: new Set()
         }
 
+        /**
+         * Normalize a configured SDK node URL to an HTTP(S) origin without credentials.
+         * @param {string} rawUrl - Candidate node URL or WebSocket endpoint.
+         * @returns {string} Normalized origin string, or empty string when invalid.
+         */
         function normalizeSdkNodeUrl(rawUrl) {
             if (typeof rawUrl !== 'string') return ''
             const trimmed = rawUrl.trim()
@@ -3553,22 +3568,21 @@ const onKeydown = event => {
         }
 
         /**
-         * Run the origin-validated popup protocol for login, incremental plugin authorization, signed actions, or plugin installation.
+         * Open the authorization popup and run the origin-validated handshake for login, plugins, signing, or preferences.
+         * @param {object} options - Handshake options.
+         * @param {string} options.mode - Handshake mode (`login`, `plugins`, `sign`, `plugin`, or `preference`).
+         * @param {string[]} [options.scopes] - Requested profile scopes.
+         * @param {*} [options.payload] - Payload to sign when mode is `sign`.
+         * @param {string} [options.reason] - Human-readable signing reason.
+         * @param {object} [options.plugin] - Plugin descriptor when mode is `plugin`.
+         * @param {string[]} [options.excludedPlugins] - Plugin keys excluded from incremental authorization.
+         * @param {boolean} [options.enabled] - Preference boolean when mode is `preference`.
+         * @returns {Promise<*>} Resolves with the verified popup handshake result.
          */
-        /**
- * Open the authorization popup and establish its message handshake with the requesting host.
- * @param {*} mode - mode value.
- * @param {*} scopes - scopes value.
- * @param {*} payload - payload value.
- * @param {*} reason - reason value.
- * @param {*} plugin - plugin value.
- * @param {*} excludedPlugins - excludedPlugins value.
- * @param {*} enabled - enabled value.
- */
-function openPopupHandshake({ mode, scopes, payload, reason, plugin, excludedPlugins, enabled }) {
-            return new Promise(async (resolve, reject) => {
-                const portalOrigin = new URL(state.portalUrl, window.location.href).origin
-                const nodeHint = await resolveHealthyNode().catch(() => '')
+        async function openPopupHandshake({ mode, scopes, payload, reason, plugin, excludedPlugins, enabled }) {
+            const portalOrigin = new URL(state.portalUrl, window.location.href).origin
+            const nodeHint = await resolveHealthyNode().catch(() => '')
+            return new Promise((resolve, reject) => {
                 const query = new URLSearchParams({
                     mode,
                     origin: window.location.origin,
@@ -4438,11 +4452,6 @@ const onChatMsg = (event) => {
                 return openPopupHandshake({ mode: 'login', scopes })
             },
 
-            /**
-             * Open the wallet's incremental plugin-authorization flow for this website.
-             * 
-             * @returns {Promise<object>} Resolves with the updated authenticated session and authorized plugin list.
-             */
             /**
              * Confirm and permanently clear this website's Pluggeding storage and authorized plugin list.
              *

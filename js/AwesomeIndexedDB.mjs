@@ -119,9 +119,12 @@ function normalizeSchema(schema) {
     });
 }
 
+/**
+ * Minimalistic IndexedDB wrapper managing database upgrades, transactions, and BroadcastChannel notifications.
+ */
 class IDBStorage {
     /**
-     * function Object() { [native code] }
+     * Create a new IDBStorage instance bound to a specific database name and version.
      * @param {string} name - Database name.
      * @param {number} [version=1] - Database version; invalid values fall back to 1.
      * @param {Function|boolean} [logging=false] - Logger function, or false to disable logs.
@@ -349,7 +352,7 @@ class IDBStorage {
      * @private
      * @param {string} method - Name of the calling method, used in the error message.
      * @throws {Error} If there is no open connection.
- * @returns {*} Return value.
+     * @returns {void}
      */
     _assertOpen(method) {
         if (!this.db) throw makeError(`[IDBStorage.${method}]: ${CRUD_ERROR}`);
@@ -361,7 +364,7 @@ class IDBStorage {
      * @param {string} name - Object Store name.
      * @throws {TypeError} If the name is empty.
      * @throws {Error} If the store does not exist; it must be included in the schema and the version increased.
- * @returns {*} Return value.
+     * @returns {void}
      */
     _assertStore(name) {
         if (typeof name !== 'string' || !name.trim()) throw new TypeError('A non-empty "tbn" Object Store name is required.');
@@ -451,10 +454,10 @@ class IDBStorage {
                     // Preserve the original open(schema) behavior: entries that
                     // contain `tbk` also seed records after the stores exist.
                     const seedData = definitions.filter(item => Object.prototype.hasOwnProperty.call(item, 'tbk'));
-/**
- * Finish open.
- * @returns {*} Return value.
- */
+                    /**
+                     * Finish opening the database connection and emit the `db-open` event.
+                     * @returns {void}
+                     */
                     const finishOpen = () => {
                         if (settled) return;
                         settled = true;
@@ -503,50 +506,61 @@ class IDBStorage {
     _connection() {
         const handler = this;
         return {
-/**
- * Close.
- * @returns {*} Return value.
- */
+            /**
+             * Close the open database connection.
+             * @returns {void}
+             */
             close() { return handler.close(); },
-/**
- * Create.
- * @param {*} data - Parameter value.
- * @returns {*} Return value.
- */
+            /**
+             * Create one or more initial records in the database.
+             * @param {*} data - Record payload or array of store items.
+             * @returns {Promise<*>} Result of the write operation.
+             */
             create(data) { return handler.create(data); },
-/**
- * Read.
- * @param {*} data - Parameter value.
- * @returns {*} Return value.
- */
+            /**
+             * Read records from an object store or index.
+             * @param {*} data - Query descriptor.
+             * @returns {Promise<*>} Retrieved record(s) or count.
+             */
             read(data) { return handler.read(data); },
-/**
- * Update.
- * @param {*} data - Parameter value.
- * @param {*} method - Parameter value.
- * @returns {*} Return value.
- */
+            /**
+             * Insert or replace records in one or more object stores.
+             * @param {*} data - Write item or array of items.
+             * @param {string} [method] - Update method (`put` or `add`).
+             * @returns {Promise<*>} Result of the write transaction.
+             */
             update(data, method) { return handler.update(data, method); },
-/**
- * Delete.
- * @param {*} data - Parameter value.
- * @returns {*} Return value.
- */
+            /**
+             * Delete one or more records by key.
+             * @param {*} data - Delete descriptor.
+             * @returns {Promise<*>} Result of the delete transaction.
+             */
             delete(data) { return handler.delete(data); },
-/**
- * Modify.
- * @param {*} data - Parameter value.
- * @param {*} mutate - Parameter value.
- * @returns {*} Return value.
- */
+            /**
+             * Read and update a record atomically inside a read-write transaction.
+             * @param {*} data - Query descriptor with store name and key.
+             * @param {Function} mutate - Synchronous transformation function.
+             * @returns {Promise<*>} Stored record after commit.
+             */
             modify(data, mutate) { return handler.modify(data, mutate); },
+            /**
+             * Check whether an index exists on an object store.
+             * @param {string} tbn - Object store name.
+             * @param {string} name - Index name.
+             * @returns {boolean} True when the index exists.
+             */
             hasIndex(tbn, name) { return handler.hasIndex(tbn, name); },
+            /**
+             * Delete all records matching a key range or index value.
+             * @param {*} data - Range delete descriptor.
+             * @returns {Promise<*>} Result of the delete range operation.
+             */
             deleteRange(data) { return handler.deleteRange(data); },
-/**
- * On change.
- * @param {*} callback - Parameter value.
- * @returns {*} Return value.
- */
+            /**
+             * Register a listener for database mutation events.
+             * @param {Function} callback - Listener callback.
+             * @returns {Function} Unsubscribe function.
+             */
             onChange(callback) { return handler.onChange(callback); },
             get objects() { return handler.db ? handler.db.objectStoreNames : []; },
             get opened() { return handler.opened; }
@@ -1022,52 +1036,52 @@ export default function MISH(one, two, tree, indexedDBFactory) {
     if (!(this instanceof MISH)) return new MISH(one, two, tree, indexedDBFactory);
     const handler = new IDBStorage(one, two, tree, indexedDBFactory);
     return {
-/**
- * Open.
- * @param {*} schema - Parameter value.
- * @returns {*} Return value.
- */
+        /**
+         * Open the database using the provided schema definitions.
+         * @param {Array<object>} schema - Store and index definitions.
+         * @returns {Promise<object>} Active database connection handle.
+         */
         open(schema) { return handler.open(schema); },
-/**
- * Close.
- * @returns {*} Return value.
- */
+        /**
+         * Close the open database connection.
+         * @returns {void}
+         */
         close() { return handler.close(); },
-/**
- * Erase.
- * @param {*} list - Parameter value.
- * @returns {*} Return value.
- */
+        /**
+         * Delete specific object stores or database entries.
+         * @param {*} list - Erase specification.
+         * @returns {Promise<*>} Erase completion promise.
+         */
         erase(list) { return handler.erase(list); },
-/**
- * Erase all.
- * @returns {*} Return value.
- */
+        /**
+         * Delete the entire IndexedDB database.
+         * @returns {Promise<void>} Resolves once the database is deleted.
+         */
         eraseAll() { return handler.eraseAll(); },
-/**
- * Exists.
- * @param {*} name - Parameter value.
- * @returns {*} Return value.
- */
+        /**
+         * Check whether the database or a named object store exists.
+         * @param {string} [name] - Optional object store name.
+         * @returns {Promise<boolean>} True if present.
+         */
         exists(name) { return handler.exists(name); },
-/**
- * On change.
- * @param {*} callback - Parameter value.
- * @returns {*} Return value.
- */
+        /**
+         * Register a listener for database mutation events.
+         * @param {Function} callback - Listener callback.
+         * @returns {Function} Unsubscribe function.
+         */
         onChange(callback) { return handler.onChange(callback); },
-/**
- * Modify.
- * @param {*} data - Parameter value.
- * @param {*} mutate - Parameter value.
- * @returns {*} Return value.
- */
+        /**
+         * Read and update a record atomically inside a transaction.
+         * @param {object} data - Target store and key descriptor.
+         * @param {Function} mutate - Synchronous mutation callback.
+         * @returns {Promise<*>} Updated record value.
+         */
         modify(data, mutate) { return handler.modify(data, mutate); },
         // Explicit cleanup for listeners and BroadcastChannel resources.
-/**
- * Dispose.
- * @returns {*} Return value.
- */
+        /**
+         * Release listeners, BroadcastChannel handles, and close the connection.
+         * @returns {void}
+         */
         dispose() { return handler.dispose(); }
     };
 }

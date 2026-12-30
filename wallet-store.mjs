@@ -60,18 +60,36 @@ function broadcastSessionState(type, identityId) {
         ? new BroadcastChannel('authchain_wallet_backend_v1')
         : null
 
+    /**
+     * Determine whether an incoming node-selection BroadcastChannel event supersedes the latest tracked event.
+     * @param {number} ts - Event timestamp in milliseconds.
+     * @param {string} tabId - Originating tab identifier.
+     * @returns {boolean} True when the event is newer than the last applied event.
+     */
     function isNewerNodeEvent(ts, tabId) {
         if (!Number.isFinite(ts) || ts <= 0) return true
         if (ts !== lastNodeEventTs) return ts > lastNodeEventTs
         return String(tabId || '') >= lastNodeEventTabId
     }
 
+    /**
+     * Notify registered listeners of an active node URL change.
+     * @param {string} url - Normalized active node URL, or empty string when cleared.
+     * @param {string} [source='local'] - Origin of the update (`local` or `remote`).
+     * @returns {void}
+     */
     function notifyActiveNodeChange(url, source = 'local') {
         nodeChangeListeners.forEach(listener => {
             try { listener({ url: url || '', source }) } catch (_) {}
         })
     }
 
+    /**
+     * Update the in-memory active node URL, notify local listeners, and optionally broadcast to sibling tabs.
+     * @param {string} rawUrl - Candidate node URL, or empty string to clear.
+     * @param {object} [options] - Application and broadcast options.
+     * @returns {string} Resulting active node URL.
+     */
     function applyActiveNode(rawUrl, { broadcast = false, forceBroadcast = false, source = 'local', ts = 0, tabId = '' } = {}) {
         const cleanUrl = rawUrl ? sanitizeNodeUrl(rawUrl) : ''
         if (rawUrl && !cleanUrl) return activeNodeUrl
@@ -547,9 +565,6 @@ function broadcastSessionState(type, identityId) {
     }
 
     /**
-     * Create a wallet object with the default schema and empty identity, profile, contact, plugin, and authorization collections.
-     */
-    /**
      * Create the canonical empty wallet record.
      *
      * @returns {WalletRecord} A versioned wallet with empty profile, identity, contacts, plugins, and host grants.
@@ -737,9 +752,6 @@ function broadcastSessionState(type, identityId) {
         return out
     }
 
-    /**
-     * Convert an untrusted wallet value into the canonical version-1 wallet schema.
-     */
     /**
      * @typedef {object} WalletRecord
      * @property {number} version - Wallet schema version.
@@ -998,12 +1010,23 @@ function broadcastSessionState(type, identityId) {
         }
     }
 
+    /**
+     * Check whether a backbone identifier is a real node ID rather than a fallback URL.
+     * @param {*} value - Candidate node ID value.
+     * @returns {boolean} True when non-empty and not an HTTP/WebSocket URL.
+     */
     function isRealNodeId(value) {
         if (typeof value !== 'string') return false
         const trimmed = value.trim()
         return Boolean(trimmed && !/^(?:https?|wss?):\/\//i.test(trimmed))
     }
 
+    /**
+     * Return a shallow Fisher-Yates shuffled copy of an array.
+     * @template T
+     * @param {T[]} items - Input array.
+     * @returns {T[]} Shuffled copy.
+     */
     function shuffleArray(items) {
         const copy = items.slice()
         for (let i = copy.length - 1; i > 0; i--) {
@@ -1230,7 +1253,7 @@ function broadcastSessionState(type, identityId) {
             url: cleanUrl,
             lastSeenAt: Date.now()
         }).catch(() => {});
-        syncBackbonesFromNode(cleanUrl, { nodeId }).catch(() => {});
+        syncBackbonesFromNode(cleanUrl).catch(() => {});
         return cleanUrl;
     }
 
@@ -1278,6 +1301,12 @@ function broadcastSessionState(type, identityId) {
         throw lastError || new Error('No AuthChainJS backbone is currently available.');
     }
 
+    /**
+     * Trigger a background synchronization of federation backbones from a verified node URL.
+     * @param {string} nodeUrl - Normalized node base URL.
+     * @param {object|null} [health=null] - Optional pre-fetched `/health` payload.
+     * @returns {void}
+     */
     function scheduleBackboneSync(nodeUrl, health = null) {
         syncBackbonesFromNode(nodeUrl, { health }).catch(() => {})
     }
@@ -1634,9 +1663,6 @@ const encodeCanvas = (mime) => new Promise((resolve) => {
     }
 
     // IndexedDB helpers for offline Outbox Queue & Chat Messages
-    /**
-     * Open (and reuse) the wallet's IndexedDB database and create the outbox, messages, and session stores when needed.
-     */
     /**
      * Schema of the messenger database. Defined here, opened once through the AwesomeIndexedDB library.
      */
@@ -2860,16 +2886,12 @@ const drawFinder = (r0, c0) => {
             listByPeer: (toId) => dbGetByIndex('outbox', 'toId', toId)
         },
         /**
-         * @namespace WalletStore.messages
-         * @property {(message: object) => Promise<object>} save - Persist a message record.
-         * @property {(msgId: string) => Promise<object|null>} get - Retrieve a single message record by ID.
-         * @property {() => Promise<object[]>} listAll - Retrieve all stored message records.
-         * @property {(peerId: string) => Promise<object[]>} listByPeer - Retrieve stored message records for one peer.
-         * @property {(peerId: string, limit?: number, beforeCreatedAt?: number|null) => Promise<{items: object[], hasMore: boolean}>} listRecentByPeer - Retrieve a chronological page of recent messages for one peer.
-         * @property {(peerId: string) => Promise<{lastMsg: object|null, unreadCount: number}>} getPeerSummary - Retrieve the latest message preview and unread count for a peer.
-         * @property {(peerId: string) => Promise<string[]>} markInboundRead - Mark unread inbound messages as read and return their wire IDs.
-         * @property {(msgId: string) => Promise<void>} remove - Delete a message by ID.
-         * @property {(peerId: string) => Promise<void>} clearPeer - Delete every stored message belonging to a peer.
+         * @namespace WalletStore.mediaChunks
+         * @property {(record: object) => Promise<object>} save - Persist a received binary attachment chunk.
+         * @property {() => Promise<object[]>} listAll - Retrieve all stored media chunk records.
+         * @property {(transferId: string) => Promise<number>} count - Count stored chunks for a transfer.
+         * @property {(transferId: string) => Promise<object[]>} list - Retrieve ordered chunks for a transfer.
+         * @property {(transferId: string) => Promise<void>} clear - Delete all chunks belonging to a transfer.
          */
         mediaChunks: {
             save: (record) => dbPut('media_chunks', record),
@@ -2878,16 +2900,43 @@ const drawFinder = (r0, c0) => {
             list: async (transferId) => (await dbGetByIndex('media_chunks', 'transferId', transferId)).sort((a, b) => a.index - b.index),
             clear: (transferId) => dbDeleteByIndex('media_chunks', 'transferId', transferId)
         },
+        /**
+         * @namespace WalletStore.pushScope
+         * @property {(contactId: string) => Promise<object|null>} get - Load the push record for a contact.
+         * @property {(record: object) => Promise<object>} put - Persist a contact push record.
+         * @property {(contactId: string) => Promise<void>} remove - Remove a contact push record.
+         */
         pushScope: {
             get: (contactId) => dbGet('session', 'push:' + contactId),
             put: (record) => dbPut('session', record),
             remove: (contactId) => dbDeleteKeys('session', 'push:' + contactId)
         },
+        /**
+         * @namespace WalletStore.pushInbox
+         * @property {(limit?: number, exclude?: Set<string>|null) => Promise<object[]>} listPending - List pending encrypted push inbox entries.
+         * @property {(ids: string[]) => Promise<void>} remove - Delete processed or dropped inbox records by key.
+         * @property {(contactId: string) => Promise<void>} removeForContact - Delete all pending push inbox records from a contact.
+         */
         pushInbox: {
             listPending: (limit = 100, exclude = null) => dbListPushInbox(limit, exclude),
             remove: (ids) => dbDeleteKeys('session', ids),
             removeForContact: (contactId) => dbDeleteInboxForContact(contactId)
         },
+        /**
+         * @namespace WalletStore.messages
+         * @property {(message: object) => Promise<object>} save - Persist a message record.
+         * @property {(message: object, outboxItem: object) => Promise<object>} saveAndQueue - Persist a message and its outbox entry atomically.
+         * @property {(msgId: string) => Promise<object|null>} get - Retrieve a single message record by ID.
+         * @property {() => Promise<object[]>} listAll - Retrieve all stored message records.
+         * @property {(peerId: string) => Promise<object[]>} listByPeer - Retrieve stored message records for one peer.
+         * @property {(peerId: string) => Promise<object[]>} listHeadersByPeer - Retrieve message metadata headers for one peer without blobs.
+         * @property {(peerId: string, limit?: number, beforeCreatedAt?: number|null, excludeIds?: Set<string>|null) => Promise<{items: object[], hasMore: boolean}>} listRecentByPeer - Retrieve a chronological page of recent messages for one peer.
+         * @property {(peerId: string, opts?: object) => Promise<object[]>} listMediaMetadataByPeer - Retrieve media attachment metadata for one peer.
+         * @property {(peerId: string) => Promise<{lastMsg: object|null, unreadCount: number}>} getPeerSummary - Retrieve the latest message preview and unread count for a peer.
+         * @property {(peerId: string) => Promise<string[]>} markInboundRead - Mark unread inbound messages as read and return their wire IDs.
+         * @property {(msgId: string) => Promise<void>} remove - Delete a message by ID.
+         * @property {(peerId: string) => Promise<void>} clearPeer - Delete every stored message belonging to a peer.
+         */
         messages: {
             save: (msg) => dbPut('messages', msg),
             saveAndQueue: (msg, outboxItem) => dbSaveMessageAndOutbox(msg, outboxItem),

@@ -7,160 +7,160 @@
 <!doctype html>
 <html lang="en-US">
 <head>
-  <meta charset="UTF-8" />
-  <link rel="icon" type="image/webp" href="./assets/authchainjs.webp" />
-  <link rel="icon" href="./authchainjs.ico" sizes="any" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Authorize with AuthChainJS</title>
-  <link rel="stylesheet" href="./styles.css" />
-  <link rel="stylesheet" href="./css/authchain.css">
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/webp" href="./assets/authchainjs.webp" />
+    <link rel="icon" href="./authchainjs.ico" sizes="any" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Authorize with AuthChainJS</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./css/authchain.css">
 </head>
 <body class="auth-page">
-  <div class="popup-wrap">
-    <div class="inl-342ce139">
-      <strong class="inl-be8ffda6">AuthChainJS</strong>
-      <span class="meta-line mono" id="originBadge">Invalid origin</span>
+    <div class="popup-wrap">
+        <div class="inl-342ce139">
+            <strong class="inl-be8ffda6">AuthChainJS</strong>
+            <span class="meta-line mono" id="originBadge">Invalid origin</span>
+        </div>
+
+        <div id="popupNotice" class="notice hidden" role="status" aria-live="polite"></div>
+
+        <!-- ONBOARDING: FIRST VISIT WITHOUT A WALLET -->
+        <section id="viewOnboard" class="panel hidden">
+            <div class="panel-header">
+                <h1 class="panel-title">Create a Quick Identity</h1>
+                <span class="meta-line">First visit</span>
+            </div>
+            <p class="meta-line inl-291b7bbb">You don't have an AuthChainJS wallet in this browser yet. Create one now or import your backup to continue.</p>
+            <div class="account-banner inl-c0d97ae7">
+                <button
+                    type="button"
+                    id="btnPickObAvatar"
+                    class="account-avatar-btn"
+                    title="Choose avatar image"
+                    aria-label="Choose avatar image"
+                >
+                    <div class="account-avatar" id="obAvatarBox">
+                        <img src="./assets/wallet-avatar.svg" alt="Avatar" referrerpolicy="no-referrer" />
+                    </div>
+                    <span class="avatar-camera-badge" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                            <circle cx="12" cy="13" r="4"></circle>
+                        </svg>
+                    </span>
+                </button>
+                <div class="account-banner-info">
+                    <div class="account-name inl-6c28d089" id="obBannerTitle">New Identity</div>
+                    <div class="account-alias mono">Tap the avatar to choose a photo</div>
+                </div>
+            </div>
+            <input
+                id="obAvatarFileInput"
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                class="hidden"
+                aria-hidden="true"
+                tabindex="-1"
+            />
+            <div class="field">
+                <label for="obNickname">Username</label>
+                <input id="obNickname" type="text" maxlength="80" placeholder="e.g. Guest" />
+            </div>
+            <div class="field">
+                <label for="obPassphrase">Create a passphrase</label>
+                <input id="obPassphrase" type="password" autocomplete="new-password" placeholder="Passphrase to protect your local key" minlength="6" maxlength="256" />
+            </div>
+            <div class="field">
+                <label for="obNode">AuthChainJS Node</label>
+                <input id="obNode" type="url" />
+            </div>
+            <div class="btn-row inl-3ef1fa1a">
+                <button type="button" id="btnOnboardCreate" class="btn btn-primary inl-7623f055">Create Wallet & Continue</button>
+            </div>
+            <div class="field inl-76084ee4">
+                <label for="obImportFile">Or import an existing JSON backup</label>
+                <input id="obImportFile" type="file" accept="application/json,.json" />
+            </div>
+        </section>
+
+        <!-- LOGIN / SCOPES -->
+        <section id="viewLogin" class="panel hidden">
+            <div class="panel-header">
+                <h1 class="panel-title">Confirm Identity</h1>
+                <span class="meta-line mono" id="loginBlockMeta"></span>
+            </div>
+            <p class="inl-cc33e143">The website <strong id="loginTargetSite"></strong> is requesting authentication with your wallet <strong id="loginNickView"></strong>.</p>
+            <div class="field">
+                <label>Data authorized for sharing with this website:</label>
+                <div id="scopesChecklist"></div>
+            </div>
+            <div class="field" id="pluginShareField">
+                <label>Plugins this site will be able to use:</label>
+                <p class="meta-line inl-ad54e396">Select only the plugins you want to share with this origin. Your current permissions will be preserved.</p>
+                <div id="pluginsChecklist" class="plugin-share-list"></div>
+            </div>
+            <div class="field" id="loginPassField">
+                <label for="loginPassphrase">Enter your passphrase to sign the challenge</label>
+                <input id="loginPassphrase" type="password" autocomplete="current-password" placeholder="Your wallet passphrase" />
+            </div>
+            <div id="loginUnlockedHint" class="notice ok hidden">Session unlocked in this browser. Click below to authorize.</div>
+            <div class="btn-row">
+                <button type="button" id="btnCancelLogin" class="btn">Cancel</button>
+                <button type="button" id="btnApproveLogin" class="btn btn-primary inl-7623f055">Authorize & Sign In</button>
+            </div>
+        </section>
+
+        <!-- HOST CHAT INVITE PREFERENCE -->
+        <section id="viewPreference" class="panel hidden">
+            <div class="panel-header">
+                <h1 class="panel-title">Chat Invitation Permission</h1>
+                <span class="meta-line">Wallet preference</span>
+            </div>
+            <p class="inl-cc33e143" id="chatInvitePreferenceText"></p>
+            <p class="meta-line">This choice is saved in your wallet preferences and can be changed at any time.</p>
+            <div class="btn-row">
+                <button type="button" id="btnCancelPreference" class="btn">Cancel</button>
+                <button type="button" id="btnApprovePreference" class="btn btn-primary inl-7623f055">Confirm choice</button>
+            </div>
+        </section>
+
+        <!-- SIGN ACTION (COMMENTS, ETC.) -->
+        <section id="viewSign" class="panel hidden">
+            <div class="panel-header">
+                <h1 class="panel-title">Sign Action</h1>
+                <span class="meta-line">ECDSA P-256</span>
+            </div>
+            <p class="inl-cc33e143" id="signReasonText"></p>
+            <div class="field">
+                <label>Content to be signed:</label>
+                <pre class="code-box" id="signPayloadPreview"></pre>
+            </div>
+            <div class="field" id="signPassField">
+                <label for="signPassphrase">Wallet passphrase</label>
+                <input id="signPassphrase" type="password" autocomplete="current-password" placeholder="Enter your passphrase to sign" />
+            </div>
+            <div id="signUnlockedHint" class="notice ok hidden">Session unlocked in this browser. Click below to sign.</div>
+            <div class="btn-row">
+                <button type="button" id="btnCancelSign" class="btn">Cancel</button>
+                <button type="button" id="btnApproveSign" class="btn btn-primary inl-7623f055">Sign Action</button>
+            </div>
+        </section>
+
+        <!-- PLUGIN LINK (plugaddin.github.io) -->
+        <section id="viewPlugin" class="panel hidden">
+            <div class="panel-header">
+                <h1 class="panel-title">Link Plugin to Wallet</h1>
+                <span class="meta-line">plugins[]</span>
+            </div>
+            <p class="inl-cc33e143">This site is requesting to add or update this plugin in your local wallet:</p>
+            <pre class="code-box inl-a82d7062" id="pluginPreviewBox"></pre>
+            <div class="btn-row">
+                <button type="button" id="btnCancelPlugin" class="btn">Decline</button>
+                <button type="button" id="btnApprovePlugin" class="btn btn-primary inl-7623f055">Allow & Save to Wallet</button>
+            </div>
+        </section>
     </div>
 
-    <div id="popupNotice" class="notice hidden" role="status" aria-live="polite"></div>
-
-    <!-- ONBOARDING: FIRST VISIT WITHOUT A WALLET -->
-    <section id="viewOnboard" class="panel hidden">
-      <div class="panel-header">
-        <h1 class="panel-title">Create a Quick Identity</h1>
-        <span class="meta-line">First visit</span>
-      </div>
-      <p class="meta-line inl-291b7bbb">You don't have an AuthChainJS wallet in this browser yet. Create one now or import your backup to continue.</p>
-      <div class="account-banner inl-c0d97ae7">
-        <button
-          type="button"
-          id="btnPickObAvatar"
-          class="account-avatar-btn"
-          title="Choose avatar image"
-          aria-label="Choose avatar image"
-        >
-          <div class="account-avatar" id="obAvatarBox">
-            <img src="./assets/wallet-avatar.svg" alt="Avatar" referrerpolicy="no-referrer" />
-          </div>
-          <span class="avatar-camera-badge" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-              <circle cx="12" cy="13" r="4"></circle>
-            </svg>
-          </span>
-        </button>
-        <div class="account-banner-info">
-          <div class="account-name inl-6c28d089" id="obBannerTitle">New Identity</div>
-          <div class="account-alias mono">Tap the avatar to choose a photo</div>
-        </div>
-      </div>
-      <input
-        id="obAvatarFileInput"
-        type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif"
-        class="hidden"
-        aria-hidden="true"
-        tabindex="-1"
-      />
-      <div class="field">
-        <label for="obNickname">Username</label>
-        <input id="obNickname" type="text" maxlength="80" placeholder="e.g. Guest" />
-      </div>
-      <div class="field">
-        <label for="obPassphrase">Create a passphrase</label>
-        <input id="obPassphrase" type="password" autocomplete="new-password" placeholder="Passphrase to protect your local key" minlength="6" maxlength="256" />
-      </div>
-      <div class="field">
-        <label for="obNode">AuthChainJS Node</label>
-        <input id="obNode" type="url" />
-      </div>
-      <div class="btn-row inl-3ef1fa1a">
-        <button type="button" id="btnOnboardCreate" class="btn btn-primary inl-7623f055">Create Wallet & Continue</button>
-      </div>
-      <div class="field inl-76084ee4">
-        <label for="obImportFile">Or import an existing JSON backup</label>
-        <input id="obImportFile" type="file" accept="application/json,.json" />
-      </div>
-    </section>
-
-    <!-- LOGIN / SCOPES -->
-    <section id="viewLogin" class="panel hidden">
-      <div class="panel-header">
-        <h1 class="panel-title">Confirm Identity</h1>
-        <span class="meta-line mono" id="loginBlockMeta"></span>
-      </div>
-      <p class="inl-cc33e143">The website <strong id="loginTargetSite"></strong> is requesting authentication with your wallet <strong id="loginNickView"></strong>.</p>
-      <div class="field">
-        <label>Data authorized for sharing with this website:</label>
-        <div id="scopesChecklist"></div>
-      </div>
-      <div class="field" id="pluginShareField">
-        <label>Plugins this site will be able to use:</label>
-        <p class="meta-line inl-ad54e396">Select only the plugins you want to share with this origin. Your current permissions will be preserved.</p>
-        <div id="pluginsChecklist" class="plugin-share-list"></div>
-      </div>
-      <div class="field" id="loginPassField">
-        <label for="loginPassphrase">Enter your passphrase to sign the challenge</label>
-        <input id="loginPassphrase" type="password" autocomplete="current-password" placeholder="Your wallet passphrase" />
-      </div>
-      <div id="loginUnlockedHint" class="notice ok hidden">Session unlocked in this browser. Click below to authorize.</div>
-      <div class="btn-row">
-        <button type="button" id="btnCancelLogin" class="btn">Cancel</button>
-        <button type="button" id="btnApproveLogin" class="btn btn-primary inl-7623f055">Authorize & Sign In</button>
-      </div>
-    </section>
-
-    <!-- HOST CHAT INVITE PREFERENCE -->
-    <section id="viewPreference" class="panel hidden">
-      <div class="panel-header">
-        <h1 class="panel-title">Chat Invitation Permission</h1>
-        <span class="meta-line">Wallet preference</span>
-      </div>
-      <p class="inl-cc33e143" id="chatInvitePreferenceText"></p>
-      <p class="meta-line">This choice is saved in your wallet preferences and can be changed at any time.</p>
-      <div class="btn-row">
-        <button type="button" id="btnCancelPreference" class="btn">Cancel</button>
-        <button type="button" id="btnApprovePreference" class="btn btn-primary inl-7623f055">Confirm choice</button>
-      </div>
-    </section>
-
-    <!-- SIGN ACTION (COMMENTS, ETC.) -->
-    <section id="viewSign" class="panel hidden">
-      <div class="panel-header">
-        <h1 class="panel-title">Sign Action</h1>
-        <span class="meta-line">ECDSA P-256</span>
-      </div>
-      <p class="inl-cc33e143" id="signReasonText"></p>
-      <div class="field">
-        <label>Content to be signed:</label>
-        <pre class="code-box" id="signPayloadPreview"></pre>
-      </div>
-      <div class="field" id="signPassField">
-        <label for="signPassphrase">Wallet passphrase</label>
-        <input id="signPassphrase" type="password" autocomplete="current-password" placeholder="Enter your passphrase to sign" />
-      </div>
-      <div id="signUnlockedHint" class="notice ok hidden">Session unlocked in this browser. Click below to sign.</div>
-      <div class="btn-row">
-        <button type="button" id="btnCancelSign" class="btn">Cancel</button>
-        <button type="button" id="btnApproveSign" class="btn btn-primary inl-7623f055">Sign Action</button>
-      </div>
-    </section>
-
-    <!-- PLUGIN LINK (plugaddin.github.io) -->
-    <section id="viewPlugin" class="panel hidden">
-      <div class="panel-header">
-        <h1 class="panel-title">Link Plugin to Wallet</h1>
-        <span class="meta-line">plugins[]</span>
-      </div>
-      <p class="inl-cc33e143">This site is requesting to add or update this plugin in your local wallet:</p>
-      <pre class="code-box inl-a82d7062" id="pluginPreviewBox"></pre>
-      <div class="btn-row">
-        <button type="button" id="btnCancelPlugin" class="btn">Decline</button>
-        <button type="button" id="btnApprovePlugin" class="btn btn-primary inl-7623f055">Allow & Save to Wallet</button>
-      </div>
-    </section>
-  </div>
-
-  <script type="module" src="./js/auth.mjs"></script>
+    <script type="module" src="./js/auth.mjs"></script>
 </body>
 </html>

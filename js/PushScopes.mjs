@@ -21,11 +21,11 @@ const PEER_KEY_RE = /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/
  * @return {boolean}
  */
 export function isSupported() {
-  return typeof navigator !== 'undefined' &&
-    'serviceWorker' in navigator &&
-    typeof window !== 'undefined' &&
-    'PushManager' in window &&
-    typeof Notification !== 'undefined'
+    return typeof navigator !== 'undefined' &&
+        'serviceWorker' in navigator &&
+        typeof window !== 'undefined' &&
+        'PushManager' in window &&
+        typeof Notification !== 'undefined'
 }
 
 /**
@@ -36,9 +36,9 @@ export function isSupported() {
  * @throws {TypeError} If the ID is not a valid peer key.
  */
 function requireContactId(contactId) {
-  const id = typeof contactId === 'string' ? contactId.trim() : ''
-  if (!PEER_KEY_RE.test(id)) throw new TypeError('contactId must be a peer key in the form x.y.')
-  return id
+    const id = typeof contactId === 'string' ? contactId.trim() : ''
+    if (!PEER_KEY_RE.test(id)) throw new TypeError('contactId must be a peer key in the form x.y.')
+    return id
 }
 
 /**
@@ -47,8 +47,8 @@ function requireContactId(contactId) {
  * @return {string} Absolute scope URL ending with a slash.
  */
 export function scopeUrlFor(contactId) {
-  const id = requireContactId(contactId)
-  return new URL(`push/${id}/`, SITE_ROOT_URL).href
+    const id = requireContactId(contactId)
+    return new URL(`push/${id}/`, SITE_ROOT_URL).href
 }
 
 /**
@@ -58,13 +58,13 @@ export function scopeUrlFor(contactId) {
  * @throws {Error} If Service Workers are not supported.
  */
 export async function registerScope(contactId) {
-  if (!isSupported()) throw new Error('Service Workers or Push are not supported in this browser.')
-  const scope = scopeUrlFor(contactId)
-  return navigator.serviceWorker.register(SW_SCRIPT_URL.href, {
-    type: 'module',
-    scope: new URL(scope).pathname,
-    updateViaCache: 'none'
-  })
+    if (!isSupported()) throw new Error('Service Workers or Push are not supported in this browser.')
+    const scope = scopeUrlFor(contactId)
+    return navigator.serviceWorker.register(SW_SCRIPT_URL.href, {
+        type: 'module',
+        scope: new URL(scope).pathname,
+        updateViaCache: 'none'
+    })
 }
 
 /**
@@ -73,9 +73,9 @@ export async function registerScope(contactId) {
  * @return {Promise<ServiceWorkerRegistration|null>}
  */
 export async function getScope(contactId) {
-  if (!isSupported()) return null
-  const registration = await navigator.serviceWorker.getRegistration(scopeUrlFor(contactId))
-  return registration && registration.scope === scopeUrlFor(contactId) ? registration : null
+    if (!isSupported()) return null
+    const registration = await navigator.serviceWorker.getRegistration(scopeUrlFor(contactId))
+    return registration && registration.scope === scopeUrlFor(contactId) ? registration : null
 }
 
 /**
@@ -84,8 +84,8 @@ export async function getScope(contactId) {
  * @return {Promise<PushSubscription|null>}
  */
 export async function getSubscription(contactId) {
-  const registration = await getScope(contactId)
-  return registration ? registration.pushManager.getSubscription() : null
+    const registration = await getScope(contactId)
+    return registration ? registration.pushManager.getSubscription() : null
 }
 
 /**
@@ -96,12 +96,12 @@ export async function getSubscription(contactId) {
  * @throws {Error} If the scope is not registered or the subscription fails.
  */
 export async function subscribeScope(contactId, vapidPublicKey) {
-  const registration = await getScope(contactId)
-  if (!registration) throw new Error('No Service Worker scope for this contact. Call registerScope first.')
-  return registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: base64UrlToUint8Array(vapidPublicKey)
-  })
+    const registration = await getScope(contactId)
+    if (!registration) throw new Error('No Service Worker scope for this contact. Call registerScope first.')
+    return registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: base64UrlToUint8Array(vapidPublicKey)
+    })
 }
 
 /**
@@ -110,9 +110,9 @@ export async function subscribeScope(contactId, vapidPublicKey) {
  * @return {Promise<boolean>} True when a subscription was cancelled.
  */
 export async function cancelSubscription(contactId) {
-  const subscription = await getSubscription(contactId)
-  if (!subscription) return false
-  return subscription.unsubscribe()
+    const subscription = await getSubscription(contactId)
+    if (!subscription) return false
+    return subscription.unsubscribe()
 }
 
 /**
@@ -121,10 +121,10 @@ export async function cancelSubscription(contactId) {
  * @return {Promise<boolean>} True when the scope was unregistered.
  */
 export async function removeScope(contactId) {
-  await cancelSubscription(contactId)
-  const registration = await getScope(contactId)
-  if (!registration) return false
-  return registration.unregister()
+    await cancelSubscription(contactId)
+    const registration = await getScope(contactId)
+    if (!registration) return false
+    return registration.unregister()
 }
 
 /**
@@ -132,14 +132,14 @@ export async function removeScope(contactId) {
  * @return {Promise<string[]>}
  */
 export async function listScopes() {
-  if (!isSupported()) return []
-  const registrations = await navigator.serviceWorker.getRegistrations()
-  const prefix = new URL('push/', SITE_ROOT_URL).pathname
-  return registrations
-    .map(registration => new URL(registration.scope).pathname)
-    .filter(path => path.startsWith(prefix))
-    .map(path => path.slice(prefix.length).replace(/\/$/, ''))
-    .filter(id => PEER_KEY_RE.test(id))
+    if (!isSupported()) return []
+    const registrations = await navigator.serviceWorker.getRegistrations()
+    const prefix = new URL('push/', SITE_ROOT_URL).pathname
+    return registrations
+        .map(registration => new URL(registration.scope).pathname)
+        .filter(path => path.startsWith(prefix))
+        .map(path => path.slice(prefix.length).replace(/\/$/, ''))
+        .filter(id => PEER_KEY_RE.test(id))
 }
 
 /**
@@ -149,24 +149,24 @@ export async function listScopes() {
  * @return {Uint8Array}
  */
 function base64UrlToUint8Array(value) {
-  const base64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
-  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')
-  const binary = atob(padded)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-  return bytes
+    const base64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')
+    const binary = atob(padded)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+    return bytes
 }
 
 const PushScopes = {
-  isSupported,
-  scopeUrlFor,
-  registerScope,
-  getScope,
-  getSubscription,
-  subscribeScope,
-  cancelSubscription,
-  removeScope,
-  listScopes
+    isSupported,
+    scopeUrlFor,
+    registerScope,
+    getScope,
+    getSubscription,
+    subscribeScope,
+    cancelSubscription,
+    removeScope,
+    listScopes
 }
 
 export default PushScopes
