@@ -177,6 +177,40 @@ function createStorageDiagnostics() {
     return entries.map(entry => `[${entry.time}] ${entry.label}\n${entry.details}`).join('\n\n');
   }
 
+  async function refreshConversationState() {
+    try {
+      const messages = await WalletStore.messages.listAll();
+      const peerCounts = {};
+      messages.forEach(message => {
+        const peerId = message && typeof message.peerId === 'string' ? message.peerId : '';
+        if (peerId) peerCounts[peerId] = (peerCounts[peerId] || 0) + 1;
+      });
+
+      const activePeerId = String(state.activePeerId || '');
+      const activeMessages = activePeerId
+        ? messages.filter(message => message && message.peerId === activePeerId)
+        : [];
+      const renderedMessageIds = Array.from(document.querySelectorAll('#messagesList .wa-message-row[data-msg-id]'))
+        .map(element => element.dataset.msgId)
+        .filter(Boolean);
+
+      log('05 — Active conversation state', {
+        identityId: String(state.wallet && state.wallet.identity && state.wallet.identity.id || ''),
+        activePeerId,
+        renderedPeerId: String(state.renderedPeerId || ''),
+        recordsByPeerId: Object.fromEntries(Object.entries(peerCounts).sort(([a], [b]) => a.localeCompare(b))),
+        activePeerRecordsFound: activeMessages.length,
+        activePeerMessageIds: activeMessages.map(message => message.msgId).filter(Boolean).sort(),
+        renderedMessageCount: renderedMessageIds.length,
+        renderedMessageIds
+      });
+    } catch (error) {
+      log('05 — Active conversation state', {
+        error: error && error.message ? error.message : String(error)
+      });
+    }
+  }
+
   async function refreshDatabase() {
     try {
       const messages = await WalletStore.messages.listAll();
@@ -254,7 +288,7 @@ function createStorageDiagnostics() {
     document.body.appendChild(panel);
   }
 
-  return { log, refreshDatabase, snapshot };
+  return { log, refreshDatabase, refreshConversationState, snapshot };
 }
 
 const storageDiagnostics = createStorageDiagnostics();
@@ -523,6 +557,7 @@ async function bootMessenger({ skipEmbedCheck = false } = {}) {
   if (cachedBundle && cachedBundle.signingKey && cachedBundle.privateKeyJwk) {
     try {
       await enterMessengerWithBundle(cachedBundle);
+      await storageDiagnostics.refreshConversationState();
       return;
     } catch (_) {
       if (isBackgroundMode) {
@@ -616,6 +651,7 @@ document.getElementById('unlockForm').addEventListener('submit', async (ev) => {
       await WalletStore.saveSessionKeys(state.wallet.identity.id, bundle).catch(() => {});
     }
     await enterMessengerWithBundle(bundle);
+    await storageDiagnostics.refreshConversationState();
   } catch (_) {
     btn.disabled = false;
     showUnlockNotice('Incorrect passphrase or connection error.', 'error');
@@ -710,6 +746,7 @@ async function reconcileMessengerSession() {
 
     if (!state.keyBundle || state.isManuallyLocked || state.sessionSupersededByOtherTab) {
       await enterMessengerWithBundle(bundle);
+      await storageDiagnostics.refreshConversationState();
       return;
     }
 
