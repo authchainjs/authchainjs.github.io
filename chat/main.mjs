@@ -150,150 +150,6 @@ if (!isExplicitEmbed) {
 })();
 
 /**
- * Display temporary storage diagnostics in the standalone or embedded messenger.
- * @returns {{ log: Function, refreshDatabase: Function, snapshot: Function }}
- */
-function createStorageDiagnostics() {
-  const entries = [];
-  let panel = null;
-  let output = null;
-
-  function render() {
-    if (output) output.value = entries.map(entry => {
-      return `[${entry.time}] ${entry.label}\n${entry.details}`;
-    }).join('\n\n');
-  }
-
-  function log(label, details) {
-    entries.push({
-      time: new Date().toLocaleTimeString(),
-      label,
-      details: typeof details === 'string' ? details : JSON.stringify(details, null, 2)
-    });
-    render();
-  }
-
-  function snapshot() {
-    return entries.map(entry => `[${entry.time}] ${entry.label}\n${entry.details}`).join('\n\n');
-  }
-
-  async function refreshConversationState() {
-    try {
-      const messages = await WalletStore.messages.listAll();
-      const peerCounts = {};
-      messages.forEach(message => {
-        const peerId = message && typeof message.peerId === 'string' ? message.peerId : '';
-        if (peerId) peerCounts[peerId] = (peerCounts[peerId] || 0) + 1;
-      });
-
-      const activePeerId = String(state.activePeerId || '');
-      const activeMessages = activePeerId
-        ? messages.filter(message => message && message.peerId === activePeerId)
-        : [];
-      const renderedMessageIds = Array.from(document.querySelectorAll('#messagesList .wa-message-row[data-msg-id]'))
-        .map(element => element.dataset.msgId)
-        .filter(Boolean);
-
-      log('05 — Active conversation state', {
-        identityId: String(state.wallet && state.wallet.identity && state.wallet.identity.id || ''),
-        activePeerId,
-        renderedPeerId: String(state.renderedPeerId || ''),
-        recordsByPeerId: Object.fromEntries(Object.entries(peerCounts).sort(([a], [b]) => a.localeCompare(b))),
-        activePeerRecordsFound: activeMessages.length,
-        activePeerMessageIds: activeMessages.map(message => message.msgId).filter(Boolean).sort(),
-        renderedMessageCount: renderedMessageIds.length,
-        renderedMessageIds
-      });
-    } catch (error) {
-      log('05 — Active conversation state', {
-        error: error && error.message ? error.message : String(error)
-      });
-    }
-  }
-
-  async function refreshDatabase() {
-    try {
-      const messages = await WalletStore.messages.listAll();
-      const messageIds = messages
-        .map(message => message && message.msgId)
-        .filter(messageId => typeof messageId === 'string' && messageId.length > 0)
-        .sort();
-      const digestInput = new TextEncoder().encode(messageIds.join('\\n'));
-      const digest = await globalThis.crypto.subtle.digest('SHA-256', digestInput);
-      const fingerprint = Array.from(new Uint8Array(digest))
-        .map(byte => byte.toString(16).padStart(2, '0'))
-        .join('');
-
-      log('04 — IndexedDB message store fingerprint', {
-        databaseName: 'authchain_messenger_db',
-        databaseVersion: 1,
-        recordsFound: messages.length,
-        recordsWithMessageId: messageIds.length,
-        fingerprintAlgorithm: 'SHA-256(msgId list sorted lexicographically)',
-        fingerprint
-      });
-    } catch (error) {
-      log('04 — IndexedDB message store fingerprint', {
-        opened: false,
-        error: error && error.message ? error.message : String(error)
-      });
-    }
-  }
-
-  if (!isBackgroundMode && document.body) {
-    panel = document.createElement('details');
-    panel.open = true;
-    panel.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:2147483647;width:min(420px,calc(100vw - 16px));max-height:55vh;background:#101820;color:#e8f0f2;border:1px solid #607d8b;border-radius:8px;padding:8px;font:12px/1.4 monospace;box-shadow:0 4px 20px #0008;';
-    const heading = document.createElement('summary');
-    heading.textContent = 'AuthChainJS · Storage diagnostics';
-    heading.style.cssText = 'cursor:pointer;font-weight:700;padding:4px;';
-    output = document.createElement('textarea');
-    output.readOnly = true;
-    output.setAttribute('aria-label', 'Storage diagnostic results');
-    output.style.cssText = 'display:block;box-sizing:border-box;width:100%;height:190px;margin-top:8px;background:#17232d;color:#d8f3dc;border:1px solid #526777;border-radius:4px;padding:8px;font:11px/1.4 monospace;white-space:pre;overflow:auto;';
-    const copy = document.createElement('button');
-    copy.type = 'button';
-    copy.textContent = 'Copy diagnostics';
-    copy.style.cssText = 'margin-top:8px;padding:7px 10px;border:0;border-radius:4px;background:#c9e4de;color:#102a2a;font-weight:700;';
-    copy.addEventListener('click', async () => {
-      const diagnosticText = snapshot();
-      output.value = diagnosticText;
-      output.focus();
-      output.select();
-      output.setSelectionRange(0, diagnosticText.length);
-
-      try {
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          await navigator.clipboard.writeText(diagnosticText);
-          copy.textContent = 'Copied';
-          return;
-        }
-      } catch (_) {
-        // Continue with the selection-based fallback.
-      }
-
-      try {
-        const copied = document.execCommand('copy');
-        if (copied) {
-          copy.textContent = 'Copied';
-          return;
-        }
-      } catch (_) {
-        // Keep the diagnostic text selected for manual copying.
-      }
-
-      copy.textContent = 'Text selected — long-press to copy';
-    });
-    panel.append(heading, output, copy);
-    document.body.appendChild(panel);
-  }
-
-  return { log, refreshDatabase, refreshConversationState, snapshot };
-}
-
-const storageDiagnostics = createStorageDiagnostics();
-
-/**
  * Resolve a usable browser storage handle for the embedded messenger context.
 
  */
@@ -307,41 +163,21 @@ async function tryGetStorageHandle() {
       localStorage: true,
       indexedDB: true
     });
-    storageDiagnostics.log('02 — Storage Access API request', {
-      request: 'cookies, localStorage, indexedDB',
-      returnedHandle: Boolean(handle),
-      localStorageReceived: Boolean(handle && handle.localStorage),
-      indexedDBReceived: Boolean(handle && handle.indexedDB)
-    });
-    if (handle && handle.localStorage && handle.indexedDB) {
+        if (handle && handle.localStorage && handle.indexedDB) {
       return handle;
     }
   } catch (err) {
-    storageDiagnostics.log('02 — Storage Access API request', {
-      request: 'cookies, localStorage, indexedDB',
-      errorName: err && err.name,
-      error: err && err.message
-    });
-    if (err && err.name === 'NotAllowedError') {
+        if (err && err.name === 'NotAllowedError') {
       return { denied: true };
     }
   }
   try {
     const handle = await document.requestStorageAccess({ all: true });
-    storageDiagnostics.log('02 — Storage Access API fallback', {
-      returnedHandle: Boolean(handle),
-      localStorageReceived: Boolean(handle && handle.localStorage),
-      indexedDBReceived: Boolean(handle && handle.indexedDB)
-    });
-    if (handle && handle.localStorage && handle.indexedDB) {
+        if (handle && handle.localStorage && handle.indexedDB) {
       return handle;
     }
   } catch (err) {
-    storageDiagnostics.log('02 — Storage Access API fallback', {
-      errorName: err && err.name,
-      error: err && err.message
-    });
-    if (err && err.name === 'NotAllowedError') {
+        if (err && err.name === 'NotAllowedError') {
       return { denied: true };
     }
   }
@@ -460,19 +296,10 @@ async function bootMessenger({ skipEmbedCheck = false } = {}) {
     if (typeof document.hasStorageAccess === 'function') {
       try {
         shouldTrySilentAccess = await document.hasStorageAccess();
-        storageDiagnostics.log('01 — Initial storage access', {
-          hasStorageAccess: shouldTrySilentAccess
-        });
-      } catch (error) {
-        storageDiagnostics.log('01 — Initial storage access', {
-          error: error && error.message ? error.message : String(error)
-        });
-      }
+              } catch (error) {
+              }
     } else {
-      storageDiagnostics.log('01 — Initial storage access', {
-        hasStorageAccessApi: false
-      });
-    }
+          }
 
     if (!shouldTrySilentAccess && navigator.permissions && typeof navigator.permissions.query === 'function') {
       try {
@@ -493,12 +320,7 @@ async function bootMessenger({ skipEmbedCheck = false } = {}) {
       if (handle && handle.localStorage && handle.indexedDB) {
         WalletStore.setStorageBackend({ localStorage: handle.localStorage, indexedDB: handle.indexedDB });
         const configuredBackend = WalletStore.getStorageBackend();
-        storageDiagnostics.log('03 — IndexedDB factory configuration', {
-          factoryReceived: Boolean(handle.indexedDB),
-          factoryConfigured: Boolean(configuredBackend.indexedDB),
-          sameReference: configuredBackend.indexedDB === handle.indexedDB
-        });
-        silentGranted = true;
+                silentGranted = true;
       }
     }
 
@@ -515,15 +337,7 @@ async function bootMessenger({ skipEmbedCheck = false } = {}) {
 
   state.wallet = WalletStore.loadWallet();
   const activeBackend = WalletStore.getStorageBackend();
-  storageDiagnostics.log('03 — Messenger storage context', {
-    origin: window.location.origin,
-    embedded: isEmbedded,
-    explicitEmbed: isExplicitEmbed,
-    backgroundMode: isBackgroundMode,
-    indexedDBAvailable: Boolean(activeBackend.indexedDB),
-    localStorageAvailable: Boolean(activeBackend.localStorage)
-  });
-  await storageDiagnostics.refreshDatabase();
+
   reportEmbeddedHostAuthorization(state.wallet);
   if (!state.wallet.identity || !state.wallet.encryptedPrivateKey) {
     if (isBackgroundMode) {
@@ -557,7 +371,7 @@ async function bootMessenger({ skipEmbedCheck = false } = {}) {
   if (cachedBundle && cachedBundle.signingKey && cachedBundle.privateKeyJwk) {
     try {
       await enterMessengerWithBundle(cachedBundle);
-      await storageDiagnostics.refreshConversationState();
+
       return;
     } catch (_) {
       if (isBackgroundMode) {
@@ -581,12 +395,7 @@ document.getElementById('btnGrantStorageAccess').addEventListener('click', async
     if (typeof WalletStore.setStorageBackend === 'function') {
       WalletStore.setStorageBackend({ localStorage: handle.localStorage, indexedDB: handle.indexedDB });
       const configuredBackend = WalletStore.getStorageBackend();
-      storageDiagnostics.log('03 — IndexedDB factory configuration', {
-        factoryReceived: Boolean(handle.indexedDB),
-        factoryConfigured: Boolean(configuredBackend.indexedDB),
-        sameReference: configuredBackend.indexedDB === handle.indexedDB
-      });
-    }
+          }
     await bootMessenger({ skipEmbedCheck: true });
     return;
   }
@@ -651,7 +460,7 @@ document.getElementById('unlockForm').addEventListener('submit', async (ev) => {
       await WalletStore.saveSessionKeys(state.wallet.identity.id, bundle).catch(() => {});
     }
     await enterMessengerWithBundle(bundle);
-    await storageDiagnostics.refreshConversationState();
+
   } catch (_) {
     btn.disabled = false;
     showUnlockNotice('Incorrect passphrase or connection error.', 'error');
@@ -746,7 +555,7 @@ async function reconcileMessengerSession() {
 
     if (!state.keyBundle || state.isManuallyLocked || state.sessionSupersededByOtherTab) {
       await enterMessengerWithBundle(bundle);
-      await storageDiagnostics.refreshConversationState();
+
       return;
     }
 
