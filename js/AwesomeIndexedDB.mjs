@@ -13,7 +13,7 @@ const CHANNEL_PROTOCOL_VERSION = 1;
 
 /**
  * Creates a unique identifier for an IndexedDB wrapper instance.
- * @returns {void} No value is returned.
+ * @returns {string} A UUID or timestamp-based fallback identifier.
  */
 function createInstanceId() {
     try {
@@ -58,8 +58,8 @@ function buildKeyRange(spec) {
 /**
  * Creates an Error object and attaches an optional cause.
  * @param {*} message Message to display.
- * @param {*} cause Input value.
- * @returns {void} No value is returned.
+ * @param {*} cause Original error or cause value.
+ * @returns {Error} The created error.
  */
 function makeError(message, cause) {
     const error = new Error(message);
@@ -69,8 +69,8 @@ function makeError(message, cause) {
 
 /**
  * Converts an IndexedDB request into a promise.
- * @param {*} request IndexedDB request.
- * @returns {void} No value is returned.
+ * @param {IDBRequest} request IndexedDB request.
+ * @returns {Promise<*>} Resolves with the request result or rejects with its error.
  */
 function requestResult(request) {
     return new Promise((resolve, reject) => {
@@ -81,8 +81,8 @@ function requestResult(request) {
 
 /**
  * Converts an IndexedDB transaction lifecycle into a promise.
- * @param {*} transaction IndexedDB transaction.
- * @returns {void} No value is returned.
+ * @param {IDBTransaction} transaction IndexedDB transaction.
+ * @returns {Promise<boolean>} Resolves when the transaction completes.
  */
 function transactionResult(transaction) {
     return new Promise((resolve, reject) => {
@@ -95,7 +95,8 @@ function transactionResult(transaction) {
 /**
  * Validates and normalizes the object-store schema.
  * @param {*} schema Object-store schema.
- * @returns {void} No value is returned.
+ * @returns {Array<Object>} Validated store definitions.
+ * @throws {TypeError} If the schema or any store/index definition is invalid.
  */
 function normalizeSchema(schema) {
     if (schema === false || schema == null) return [];
@@ -376,7 +377,7 @@ class IDBStorage {
     /**
      * Opens the database and creates or upgrades its object stores.
      * @param {Array<Object>} [schema=[]] - Store definitions. Each entry requires a "tbn" name and may include "keyPath", "autoIncrement" and "tbk"/"tbv" seed data.
-     * @return {Promise<Object>} Resolves with the connection object (read, create, update, delete, close, onChange).
+     * @return {Promise<Object>} Resolves with the connection handle (create, read, update, delete, modify, hasIndex, deleteRange, close, onChange, objects and opened).
      * @throws {TypeError} If the schema is invalid.
      * @description If the connection is already open, the method only checks the stores in the schema. Entries with "tbk" are used as initial data after the stores are created.
      */
@@ -501,7 +502,7 @@ class IDBStorage {
     /**
      * Returns the public connection object used by consumers of this instance.
      * @private
-     * @return {Object} Object with close, create, read, update, delete, onChange and a read-only objects getter.
+     * @return {Object} Connection handle exposing CRUD, modify, index inspection, range deletion, change notifications and connection state.
      */
     _connection() {
         const handler = this;
@@ -649,10 +650,11 @@ class IDBStorage {
     }
 
     /**
-     * Reads records from an object store using the requested lookup method.
-     * @param {Object} data - Query object with "tbn" (store name), "tbk" (key) and optional "method".
-     * @param {string} [data.method='one'] - 'one' returns one value, 'all' or 'getAll' return every value, 'count' returns the number of records, and 'like' returns {key, value} for keys that start with "tbk", and 'keys' returns only the keys (optionally those that start with "tbk") without loading the values.
-     * @return {Promise<*>} The result, depending on the method. Returns false when 'one' finds nothing.
+     * Reads records from an object store or index using the requested lookup method.
+     * @param {Object} data - Query descriptor. `tbn` is required; `tbk`, `tbi`, `range`, `direction`, `skip`, `visit` and `write` depend on the selected method.
+     * @param {string} [data.method='one'] - Supported methods: `one`, `all`, `getAll`, `count`, `like`, `keys`, `many`, `index`, `indexCount`, `indexKeys` and `cursor`.
+     * @returns {Promise<*>} The method result: a record, array, count, key list, cursor visit count, or `false` when `one` finds no record.
+     * @description `many` accepts an array of keys in `tbk`; index methods require `tbi`; `cursor` requires a synchronous `visit(value, cursor)` callback and can update records only with `write: true`.
      * @throws {TypeError} If the query is invalid.
      */
     async read(data) {
@@ -852,7 +854,8 @@ class IDBStorage {
      * Checks whether an Object Store has an index with the given name.
      * @param {string} tbn - Object Store name.
      * @param {string} name - Index name.
-     * @return {boolean} False when the store or the index does not exist.
+     * @return {boolean} True when the index exists; false when the store or index does not exist.
+     * @throws {Error} If this instance has no open database connection.
      */
     hasIndex(tbn, name) {
         this._assertOpen('hasIndex');
@@ -866,10 +869,12 @@ class IDBStorage {
      * @param {Object} data
      * @param {string} data.tbn - Object Store name.
      * @param {string} [data.tbi] - Optional index name; the range then applies to the index values.
-     * @param {*} [data.tbk] - A string key prefix (primary keys only), or an exact key (with or without an index).
-     * @param {Object} [data.range] - Explicit bounds: { lower, upper, lowerOpen, upperOpen }. Takes precedence over tbk.
+     * @param {*} [data.tbk] - A string prefix for primary keys, or an exact key/key range accepted by IndexedDB.
+     * @param {Object} [data.range] - Explicit bounds: `{ lower, upper, lowerOpen, upperOpen }`. Takes precedence over `tbk`.
      * @return {Promise<number>} Number of deleted records.
-     * @description Without tbk or range, every record in the store is deleted.
+     * @throws {TypeError} If the descriptor is invalid.
+     * @throws {Error} If the database is not open or the requested index does not exist.
+     * @description Without `tbk` or `range`, every record in the store is deleted. When `tbi` is supplied, matching index entries are deleted by their primary keys.
      */
     async deleteRange(data) {
         this._assertOpen('deleteRange');
@@ -961,7 +966,7 @@ class IDBStorage {
     /**
      * Deletes the requested database or databases.
      * @param {string|string[]|false} [list=false] - Database name, list of names, or false to delete the current database.
-     * @return {Promise<boolean|string[]>} A boolean when a single name is given, otherwise the array of deleted names.
+     * @return {Promise<boolean|string[]>} True when a single database is deleted; false when it does not exist; or the names deleted when an array is supplied.
      */
     async erase(list = false) {
         const names = Array.isArray(list) ? unique(list.filter(name => typeof name === 'string' && name.trim()))
@@ -1027,10 +1032,11 @@ class IDBStorage {
 /**
  * Minimalistic IndexedDB Storage Handler (MISH).
  * @param {string} one Database name.
- * @param {number} two Database version (positive integer).
- * @param {Function|boolean} tree Optional logging callback, or false to disable logs.
- * @param {IDBFactory} indexedDBFactory Optional IndexedDB factory for this instance.
- * @returns {object} Public database storage API.
+ * @param {number} [two=1] Database version (positive integer).
+ * @param {Function|boolean} [tree=false] Optional logging callback, or false to disable logs.
+ * @param {IDBFactory} [indexedDBFactory] Optional IndexedDB factory for this instance.
+ * @returns {object} Public API for opening, inspecting and deleting databases, subscribing to changes and disposing the instance.
+ * @description `open()` resolves to a connection handle that exposes `create`, `read`, `update`, `delete`, `modify`, `hasIndex`, `deleteRange`, `close`, `onChange`, `objects` and `opened`.
  */
 export default function MISH(one, two, tree, indexedDBFactory) {
     if (!(this instanceof MISH)) return new MISH(one, two, tree, indexedDBFactory);
@@ -1048,22 +1054,37 @@ export default function MISH(one, two, tree, indexedDBFactory) {
          */
         close() { return handler.close(); },
         /**
-         * Delete specific object stores or database entries.
-         * @param {*} list - Erase specification.
-         * @returns {Promise<*>} Erase completion promise.
+         * Delete one database or a list of databases.
+         * @param {string|string[]|false} [list=false] - Database name, names, or false for this instance's database.
+         * @returns {Promise<boolean|string[]>} True/false for one database, or the names successfully deleted for an array.
          */
         erase(list) { return handler.erase(list); },
         /**
-         * Delete the entire IndexedDB database.
-         * @returns {Promise<void>} Resolves once the database is deleted.
+         * Delete every database visible to this origin.
+         * @returns {Promise<string[]>} Names of the databases deleted.
+         * @throws {Error} If the browser does not support `IDBFactory.databases()`.
          */
         eraseAll() { return handler.eraseAll(); },
         /**
-         * Check whether the database or a named object store exists.
-         * @param {string} [name] - Optional object store name.
-         * @returns {Promise<boolean>} True if present.
+         * Check whether a database exists.
+         * @param {string} [name] - Database name; defaults to this instance's database.
+         * @returns {Promise<boolean>} True when the database exists.
          */
         exists(name) { return handler.exists(name); },
+        /**
+         * Check whether an index exists on an object store.
+         * @param {string} tbn - Object store name.
+         * @param {string} name - Index name.
+         * @returns {boolean} True when the index exists; otherwise false.
+         * @throws {Error} If the database connection is not open.
+         */
+        hasIndex(tbn, name) { return handler.hasIndex(tbn, name); },
+        /**
+         * Delete records matching a primary-key or index-value range.
+         * @param {Object} data - Range deletion descriptor containing `tbn` and optional `tbi`, `tbk` or `range`.
+         * @returns {Promise<number>} Number of deleted records.
+         */
+        deleteRange(data) { return handler.deleteRange(data); },
         /**
          * Register a listener for database mutation events.
          * @param {Function} callback - Listener callback.
