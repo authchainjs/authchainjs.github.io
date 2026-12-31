@@ -549,13 +549,14 @@ class IDBStorage {
              * Check whether an index exists on an object store.
              * @param {string} tbn - Object store name.
              * @param {string} name - Index name.
-             * @returns {boolean} True when the index exists.
+             * @returns {boolean} True when the index exists; otherwise false.
+             * @throws {Error} If the database connection is not open.
              */
             hasIndex(tbn, name) { return handler.hasIndex(tbn, name); },
             /**
-             * Delete all records matching a key range or index value.
-             * @param {*} data - Range delete descriptor.
-             * @returns {Promise<*>} Result of the delete range operation.
+             * Delete records matching a primary-key or index-value range.
+             * @param {Object} data - Range deletion descriptor containing `tbn` and optional `tbi`, `tbk` or `range`.
+             * @returns {Promise<number>} Number of deleted records.
              */
             deleteRange(data) { return handler.deleteRange(data); },
             /**
