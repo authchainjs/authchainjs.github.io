@@ -23,8 +23,9 @@ function createInstanceId() {
 }
 
 /**
- * Checks whether IndexedDB is available in the current global scope.
- * @return {boolean}
+ * Checks whether an IndexedDB factory is available.
+ * @param {IDBFactory|null|undefined} indexedDBFactory - Factory to validate.
+ * @return {boolean} True when a factory is provided.
  */
 const hasIndexedDB = indexedDBFactory => !!indexedDBFactory;
 /**
@@ -376,7 +377,7 @@ class IDBStorage {
 
     /**
      * Opens the database and creates or upgrades its object stores.
-     * @param {Array<Object>} [schema=[]] - Store definitions. Each entry requires a "tbn" name and may include "keyPath", "autoIncrement" and "tbk"/"tbv" seed data.
+     * @param {Array<Object>} [schema=[]] - Store definitions. Each entry requires a "tbn" name and may include "keyPath", "autoIncrement", "indexes" and "tbk"/"tbv" seed data.
      * @return {Promise<Object>} Resolves with the connection handle (create, read, update, delete, modify, hasIndex, deleteRange, close, onChange, objects and opened).
      * @throws {TypeError} If the schema is invalid.
      * @description If the connection is already open, the method only checks the stores in the schema. Entries with "tbk" are used as initial data after the stores are created.
@@ -869,7 +870,7 @@ class IDBStorage {
      * @param {Object} data
      * @param {string} data.tbn - Object Store name.
      * @param {string} [data.tbi] - Optional index name; the range then applies to the index values.
-     * @param {*} [data.tbk] - A string prefix for primary keys, or an exact key/key range accepted by IndexedDB.
+     * @param {*} [data.tbk] - A string prefix for primary keys when no index is selected; with `tbi`, an exact index key or an IndexedDB key range.
      * @param {Object} [data.range] - Explicit bounds: `{ lower, upper, lowerOpen, upperOpen }`. Takes precedence over `tbk`.
      * @return {Promise<number>} Number of deleted records.
      * @throws {TypeError} If the descriptor is invalid.
